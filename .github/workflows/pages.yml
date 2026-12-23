@@ -30,6 +30,7 @@ jobs:
         run: |
           ./target/release/maxel build examples/showroom.maxel -o dist
           ./target/release/maxel build examples/watch.maxel -o dist/watch
+          ./target/release/maxel build examples/ui3d.maxel -o dist/ui3d
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -19,7 +19,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     let known_nodes: HashSet<&str> = [
         "section", "row", "stack", "grid", "card", "heading", "text", "badge", "button",
         "stage", "camera", "light.studio", "mesh", "model", "assembly", "part", "post", "overlay",
-        "swatch", "file",
+        "swatch", "file", "input", "table", "tr",
     ]
     .into_iter()
     .collect();
@@ -204,7 +204,7 @@ fn check_expr(
             let reserved = [
                 "center", "start", "end", "between", "mobile", "sans", "sans-serif", "serif",
                 "monospace", "soft", "none", "fullscreen", "top-left", "bottom-center",
-                "agx", "aces", "studio", "cinematic", "neon", "noir",
+                "agx", "aces", "studio", "cinematic", "neon", "noir", "3d", "flat",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {

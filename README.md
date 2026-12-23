@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler (~514 KB) → clean static `dist/` ready for any browser and any host. No `node_modules`.
 
-**[Live Demo (3D Showroom)](https://meexss.github.io/maxel/)** · **[Watch Demo](https://meexss.github.io/maxel/watch/)** · **[Русская версия (README.ru.md)](README.ru.md)** · **[Language Spec (SPEC.md)](SPEC.md)** · **[Contributing](CONTRIBUTING.md)** · **[Security](SECURITY.md)**
+**[Live Demo (3D Showroom)](https://meexss.github.io/maxel/)** · **[Real 3D UI Demo (H1/Input/Table)](https://meexss.github.io/maxel/ui3d/)** · **[Watch Demo](https://meexss.github.io/maxel/watch/)** · **[Русская версия (README.ru.md)](README.ru.md)** · **[Language Spec (SPEC.md)](SPEC.md)** · **[Contributing](CONTRIBUTING.md)** · **[Security](SECURITY.md)**
 
 ---
 
@@ -64,7 +64,8 @@ Open `http://127.0.0.1:4173/` and:
 
 | File | Description | Output |
 |---|---|---|
-| `examples/showroom.maxel` | Fullscreen AI 3D Showroom with PBR, Bloom, AgX, color filters, and drag-and-drop `.glb` | ~40.7 KB |
+| `examples/ui3d.maxel` | Real 3D semantic UI: extruded `<h1>`, live two-way `input`, tactile `button`, Z-lift `table` (0 WebGL!) | ~13.5 KB |
+| `examples/showroom.maxel` | Fullscreen AI 3D Showroom with PBR, Bloom, AgX, color filters, and drag-and-drop `.glb` | ~57.8 KB |
 | `examples/watch.maxel` | Hybrid landing page: semantic HTML/CSS + reactive state + spring buttons + 3D watch stage | ~23.7 KB |
 
 ## Roadmap
@@ -74,6 +75,7 @@ Open `http://127.0.0.1:4173/` and:
 - [x] Fullscreen WebGL2 stage with analytic Studio IBL, FBO Bloom, AgX, and 4 color-grading filters
 - [x] Self-contained `.glb` (glTF 2.0) drag-and-drop loader for Blender / Blender MCP
 - [x] Embedded `.glb` textures (`baseColor`, `normalMap`, `metallicRoughness`, `emissive`) + node hierarchy & `part "body"` targeting + live Parts Inspector
+- [x] Real 3D semantic UI (`mode: 3d`, `depth`, `tilt`) for `heading`, `input` (`bind:`), `button`, `card`, and `table` (zero WebGL overhead)
 - [ ] Procedural `assembly` CSG/modeling operations (`loft`, `bevel`, `subdiv`, `lathe`, `mirror.x`)
 - [ ] WebGPU backend with automatic WebGL2 fallback
 - [ ] Browser WASM playground (live `.maxel` editor + 1-click deploy)

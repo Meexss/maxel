@@ -192,30 +192,41 @@ impl Parser {
         let mut props = Vec::new();
         let mut on_click = Vec::new();
 
-        // Optional `( prop: expr, ..., on click { ... } )`
+        // Optional `( prop: expr, ..., on click { ... } )` — or bare row values for `tr ("a", "b", ...)`
         if matches!(self.peek().kind, TokenKind::LParen) {
             self.bump();
-            while !matches!(self.peek().kind, TokenKind::RParen | TokenKind::Eof) {
-                if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "on") {
-                    self.bump();
-                    let (ev, ev_span) = self.expect_ident("Expected event name after `on`, e.g. `on click { ... }`.")?;
-                    if ev != "click" {
-                        return Err(ParseError {
-                            message: format!("Unsupported event `{ev}` in Maxel v0.1"),
-                            span: ev_span,
-                            fix_hint: "Use `on click { ... }`.".into(),
-                        });
+            if kind == "tr" {
+                let mut idx = 0usize;
+                while !matches!(self.peek().kind, TokenKind::RParen | TokenKind::Eof) {
+                    let tspan = self.peek().span;
+                    let val = self.parse_expr()?;
+                    props.push(Prop { name: idx.to_string(), value: val, span: tspan });
+                    idx += 1;
+                    self.eat_comma();
+                }
+            } else {
+                while !matches!(self.peek().kind, TokenKind::RParen | TokenKind::Eof) {
+                    if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "on") {
+                        self.bump();
+                        let (ev, ev_span) = self.expect_ident("Expected event name after `on`, e.g. `on click { ... }`.")?;
+                        if ev != "click" {
+                            return Err(ParseError {
+                                message: format!("Unsupported event `{ev}` in Maxel v0.4"),
+                                span: ev_span,
+                                fix_hint: "Use `on click { ... }`.".into(),
+                            });
+                        }
+                        self.expect(&TokenKind::LBrace, "Open event handler with `{`.")?;
+                        on_click.extend(self.parse_stmts()?);
+                        self.expect(&TokenKind::RBrace, "Close event handler with `}`.")?;
+                        self.eat_comma();
+                    } else {
+                        let (pname, pspan) = self.expect_ident("Expected property name inside `(...)`.")?;
+                        self.expect(&TokenKind::Colon, "Separate property name and value with `:`.")?;
+                        let pvalue = self.parse_expr()?;
+                        props.push(Prop { name: pname, value: pvalue, span: pspan });
+                        self.eat_comma();
                     }
-                    self.expect(&TokenKind::LBrace, "Open event handler with `{`.")?;
-                    on_click.extend(self.parse_stmts()?);
-                    self.expect(&TokenKind::RBrace, "Close event handler with `}`.")?;
-                    self.eat_comma();
-                } else {
-                    let (pname, pspan) = self.expect_ident("Expected property name inside `(...)`.")?;
-                    self.expect(&TokenKind::Colon, "Separate property name and value with `:`.")?;
-                    let pvalue = self.parse_expr()?;
-                    props.push(Prop { name: pname, value: pvalue, span: pspan });
-                    self.eat_comma();
                 }
             }
             self.expect(&TokenKind::RParen, "Close node properties with `)`.")?;
@@ -337,6 +348,9 @@ impl Parser {
             TokenKind::Str(s) => Ok(Expr::Str(s)),
             TokenKind::Color(c) => Ok(Expr::Color(c)),
             TokenKind::Number(n, unit) => {
+                if unit == "d" && (n - 3.0).abs() < 1e-9 {
+                    return Ok(Expr::Ident("3d".into()));
+                }
                 if unit.is_empty() && matches!(self.peek().kind, TokenKind::DotDot) {
                     self.bump();
                     let end = match self.bump().kind {

@@ -36,5 +36,7 @@ jobs:
           if [ -f "./target/release/maxel.exe" ]; then BIN="./target/release/maxel.exe"; fi
           "$BIN" check examples/showroom.maxel --json
           "$BIN" check examples/watch.maxel --json
+          "$BIN" check examples/ui3d.maxel --json
           "$BIN" build examples/showroom.maxel -o dist
           "$BIN" build examples/watch.maxel -o dist_watch
+          "$BIN" build examples/ui3d.maxel -o dist_ui3d

@@ -186,7 +186,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
 
 fn usage() {
     println!(
-        "maxel v0.3.0 — declarative UI + spring motion + 3D compiler\n\n\
+        "maxel v0.4.0 — declarative UI + spring motion + 3D compiler\n\n\
          USAGE:\n  \
            maxel check <file.maxel> [--json]\n  \
            maxel build <file.maxel> [-o dist]\n  \
@@ -324,6 +324,25 @@ mod tests {
         let diags = checker::check_program(&prog);
         let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
         assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+    }
+
+    #[test]
+    fn parses_and_checks_ui3d_example() {
+        let src = include_str!("../examples/ui3d.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_ui3d");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert_eq!(stats.stage_bytes, 0, "pure 3D UI needs zero WebGL stage bytes");
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        assert!(html.contains("data-sc-3d=\"text\""));
+        assert!(html.contains("data-sc-bind=\"headline\""));
+        assert!(html.contains("<table>"));
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]

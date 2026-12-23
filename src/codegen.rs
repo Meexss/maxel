@@ -286,22 +286,128 @@ impl<'a> Codegen<'a> {
                 format!("<div class=\"{cls}\">{body}</div>")
             }
             "card" => {
+                let is3d = self.is_3d(node);
                 decls.push("display:flex;flex-direction:column;box-shadow:0 16px 48px rgba(0,0,0,0.28)".into());
                 let body = self.render_children(node);
+                let mut attrs = String::new();
+                if is3d {
+                    let depth = self.depth_px(node, 14);
+                    let tilt = self.tilt_deg(node, 9.0);
+                    let wall = make_slab_extrusion(depth, "#0b1322", "#1e2f4b");
+                    decls.push(format!("position:relative;transform-style:preserve-3d;transform:perspective(1100px) rotateX(var(--rx,4deg)) rotateY(var(--ry,-4deg));box-shadow:{wall};will-change:transform"));
+                    attrs = format!(" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"");
+                    extra_css.push_str(&format!(".{cls}::after{{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,20%),rgba(255,255,255,.16),transparent 55%);mix-blend-mode:screen}}"));
+                }
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", decls.join(";")));
-                format!("<article class=\"{cls}\">{body}</article>")
+                format!("<article class=\"{cls}\"{attrs}>{body}</article>")
             }
             "heading" => {
                 self.heading_count += 1;
                 let tag = if self.heading_count == 1 { "h1" } else { "h2" };
-                decls.push("line-height:1.06;letter-spacing:-0.03em;margin:0;text-shadow:0 4px 28px rgba(0,0,0,0.45)".into());
+                let is3d = self.is_3d(node);
                 let (html_text, maybe_bind) = self.render_text(node.label.as_deref().unwrap_or(""));
                 if let Some((id, expr)) = maybe_bind {
                     data_id_attr = format!(" data-sc-id=\"{id}\"");
                     self.bindings.push(Binding { id, attr: "text", expr });
                 }
+                if is3d {
+                    let depth = self.depth_px(node, 18);
+                    let tilt = self.tilt_deg(node, 14.0);
+                    let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                    let ext = make_text_extrusion(depth, &accent);
+                    decls.push(format!("line-height:1.02;letter-spacing:-0.03em;margin:0;display:inline-block;position:relative;transform-style:preserve-3d;transform:perspective(950px) rotateX(var(--rx,8deg)) rotateY(var(--ry,-10deg)) translateZ(20px);text-shadow:{ext};will-change:transform;cursor:default"));
+                    data_id_attr.push_str(&format!(" data-sc-3d=\"text\" data-sc-tilt=\"{tilt}\""));
+                } else {
+                    decls.push("line-height:1.06;letter-spacing:-0.03em;margin:0;text-shadow:0 4px 28px rgba(0,0,0,0.45)".into());
+                }
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", decls.join(";")));
                 format!("<{tag} class=\"{cls}\"{data_id_attr}>{html_text}</{tag}>")
+            }
+            "input" => {
+                let is3d = self.is_3d(node);
+                let depth = self.depth_px(node, 12);
+                let tilt = self.tilt_deg(node, 7.0);
+                let placeholder = match self.prop(node, "placeholder") {
+                    Some(Expr::Str(s)) => html_escape(s),
+                    _ => "".into(),
+                };
+                let label_html = node.label.as_deref().map(|l| format!("<span class=\"sc-in-label\">{}</span>", html_escape(l))).unwrap_or_default();
+                let bind_attr = match self.prop(node, "bind") {
+                    Some(Expr::Ident(st)) => format!(" data-sc-bind=\"{st}\""),
+                    _ => String::new(),
+                };
+                let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| "rgba(15,22,36,0.92)".into());
+                let fg = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("fg", "#F4F7FC"));
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "14px".into());
+                if is3d {
+                    let wall = make_slab_extrusion(depth, "#0a1626", &accent);
+                    self.css_rules.push(format!(
+                        ".{cls}{{display:flex;flex-direction:column;gap:8px;width:100%;transform-style:preserve-3d;transform:perspective(950px) rotateX(var(--rx,4deg)) rotateY(var(--ry,-4deg));transition:transform .28s cubic-bezier(.2,1.3,.3,1);will-change:transform}}.{cls}:focus-within{{transform:perspective(950px) rotateX(0deg) rotateY(0deg) translateZ(18px) scale(1.015)}}.{cls} .sc-in-field{{width:100%;padding:15px 18px;border-radius:{radius};border:1px solid rgba(255,255,255,.16);background:{bg};color:{fg};font:600 16px/1.2 inherit;outline:none;box-shadow:{wall};transition:border-color .22s ease,box-shadow .22s ease}}.{cls} .sc-in-field:focus{{border-color:{accent};box-shadow:0 0 0 3px rgba(94,234,212,.22),{wall}}}"
+                    ));
+                    format!("<label class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\">{label_html}<input class=\"sc-in-field\" type=\"text\" placeholder=\"{placeholder}\"{bind_attr}></label>")
+                } else {
+                    self.css_rules.push(format!(
+                        ".{cls}{{display:flex;flex-direction:column;gap:6px;width:100%}}.{cls} .sc-in-field{{width:100%;padding:13px 16px;border-radius:{radius};border:1px solid rgba(255,255,255,.14);background:{bg};color:{fg};font:500 15px/1.2 inherit;outline:none}}.{cls} .sc-in-field:focus{{border-color:{accent}}}"
+                    ));
+                    format!("<label class=\"{cls}\">{label_html}<input class=\"sc-in-field\" type=\"text\" placeholder=\"{placeholder}\"{bind_attr}></label>")
+                }
+            }
+            "table" => {
+                let is3d = self.is_3d(node);
+                let depth = self.depth_px(node, 14);
+                let tilt = self.tilt_deg(node, 6.0);
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let cols: Vec<String> = match self.prop(node, "cols") {
+                    Some(Expr::Tuple(items)) | Some(Expr::List(items)) => items
+                        .iter()
+                        .map(|e| match e {
+                            Expr::Str(s) => html_escape(s),
+                            other => html_escape(&self.css_val(other, "")),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let thead = if !cols.is_empty() {
+                    let ths = cols.iter().map(|c| format!("<th>{c}</th>")).collect::<Vec<_>>().join("");
+                    format!("<thead><tr>{ths}</tr></thead>")
+                } else {
+                    String::new()
+                };
+                let mut rows_html = String::new();
+                for ch in &node.children {
+                    if ch.kind == "tr" {
+                        let mut tds = String::new();
+                        for p in &ch.props {
+                            let val = match &p.value {
+                                Expr::Str(s) => {
+                                    let (t, mb) = self.render_text(s);
+                                    if let Some((id, expr)) = mb {
+                                        self.bindings.push(Binding { id: id.clone(), attr: "text", expr });
+                                        format!("<span data-sc-id=\"{id}\">{t}</span>")
+                                    } else {
+                                        t
+                                    }
+                                }
+                                other => html_escape(&self.css_val(other, "")),
+                            };
+                            tds.push_str(&format!("<td>{val}</td>"));
+                        }
+                        rows_html.push_str(&format!("<tr>{tds}</tr>"));
+                    }
+                }
+                if is3d {
+                    let wall = make_slab_extrusion(depth, "#0a1422", &accent);
+                    self.css_rules.push(format!(
+                        ".{cls}{{width:100%;border-radius:20px;background:rgba(13,19,32,.88);border:1px solid rgba(255,255,255,.14);padding:8px;transform-style:preserve-3d;transform:perspective(1100px) rotateX(var(--rx,6deg)) rotateY(var(--ry,-4deg));box-shadow:{wall};will-change:transform;transition:transform .28s cubic-bezier(.2,1.25,.3,1)}}.{cls} table{{width:100%;border-collapse:separate;border-spacing:0 8px;transform-style:preserve-3d}}.{cls} th{{text-align:left;padding:12px 16px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;font-weight:700}}.{cls} tbody tr{{background:rgba(255,255,255,.04);transition:transform .26s cubic-bezier(.2,1.35,.3,1),background .2s ease,box-shadow .26s ease;transform:translateZ(6px);cursor:default}}.{cls} tbody tr:hover{{transform:translateZ(26px) scale(1.015);background:rgba(94,234,212,.11);box-shadow:0 16px 34px rgba(0,0,0,.45),0 0 0 1px rgba(94,234,212,.38)}}.{cls} td{{padding:14px 16px;font-size:14.5px;color:#EAF0FA;border-top:1px solid rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.05)}}.{cls} td:first-child{{border-radius:12px 0 0 12px;font-weight:700;color:#fff}}.{cls} td:last-child{{border-radius:0 12px 12px 0;color:{accent};font-weight:600}}"
+                    ));
+                    format!("<div class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"><table>{thead}<tbody>{rows_html}</tbody></table></div>")
+                } else {
+                    self.css_rules.push(format!(
+                        ".{cls}{{width:100%;overflow-x:auto;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(13,19,32,.75)}}.{cls} table{{width:100%;border-collapse:collapse}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.06)}}.{cls} th{{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#93A0B8}}"
+                    ));
+                    format!("<div class=\"{cls}\"><table>{thead}<tbody>{rows_html}</tbody></table></div>")
+                }
             }
             "text" => {
                 decls.push("line-height:1.55;margin:0;text-shadow:0 2px 16px rgba(0,0,0,0.5)".into());
@@ -356,9 +462,16 @@ impl<'a> Codegen<'a> {
                 )
             }
             "button" => {
+                let is3d = self.is_3d(node);
                 decls.push("display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:700;user-select:none;white-space:nowrap;pointer-events:auto".into());
                 if self.prop(node, "border").is_none() {
                     decls.push("border:1px solid transparent".into());
+                }
+                if is3d {
+                    let depth = self.depth_px(node, 8);
+                    let wall = make_slab_extrusion(depth, "#0b5c55", "#0e7d74");
+                    decls.push(format!("transform:translateY(-2px);box-shadow:{wall};transition:transform .14s cubic-bezier(.2,1.4,.3,1),box-shadow .14s ease"));
+                    extra_css.push_str(&format!(".{cls}:hover{{transform:translateY(-4px)}}.{cls}:active{{transform:translateY({}px);box-shadow:0 2px 6px rgba(0,0,0,.4)}}", (depth / 2).max(2)));
                 }
                 if !node.on_click.is_empty() {
                     let id = self.ensure_id(&mut data_id_attr);
@@ -505,6 +618,18 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    fn is_3d(&self, node: &Node) -> bool {
+        matches!(self.prop(node, "mode"), Some(Expr::Ident(s)) if s == "3d")
+    }
+
+    fn depth_px(&self, node: &Node, default: i32) -> i32 {
+        self.prop(node, "depth").and_then(expr_num).map(|n| n.round().clamp(2.0, 36.0) as i32).unwrap_or(default)
+    }
+
+    fn tilt_deg(&self, node: &Node, default: f64) -> f64 {
+        self.prop(node, "tilt").and_then(expr_num).map(|n| n.clamp(1.0, 28.0)).unwrap_or(default)
+    }
+
     fn render_children(&mut self, node: &Node) -> String {
         node.children.iter().map(|c| self.render_node(c)).collect::<Vec<_>>().join("")
     }
@@ -526,7 +651,12 @@ impl<'a> Codegen<'a> {
                 }
                 let trimmed = name.trim();
                 js_tpl.push_str(&format!("${{S.{trimmed}}}"));
-                let init_val = self.states.iter().find(|(k, _)| k == trimmed).map(|(_, v)| v.as_str()).unwrap_or("0");
+                let init_val = self
+                    .states
+                    .iter()
+                    .find(|(k, _)| k == trimmed)
+                    .map(|(_, v)| v.trim_matches('"'))
+                    .unwrap_or("0");
                 init_html.push_str(&html_escape(init_val));
             } else {
                 init_html.push_str(&html_escape(&c.to_string()));
@@ -663,8 +793,9 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
         ""
     };
 
+    let ui3d_css = ".sc-in-label{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;transform:translateZ(6px)}.sc-root{display:flex;flex-direction:column}";
     let css = format!(
-        "*,*::before,*::after{{box-sizing:border-box}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}background:{bg};-webkit-font-smoothing:antialiased}}.sc-root{{display:flex;flex-direction:column}}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
+        "*,*::before,*::after{{box-sizing:border-box}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}background:radial-gradient(ellipse 80% 55% at 50% -10%,rgba(94,234,212,.14),transparent 65%),{bg};-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
         cg.css_rules.join("\n")
     );
 
@@ -700,6 +831,32 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
       el.classList.toggle("active", Number(S[k]) === i);
     }});
   }}
+  function bindInputs() {{
+    document.querySelectorAll("[data-sc-bind]").forEach((el) => {{
+      const k = el.getAttribute("data-sc-bind");
+      if (S[k] !== undefined) el.value = String(S[k]);
+      el.addEventListener("input", () => {{ S[k] = el.value; update(); }});
+    }});
+  }}
+  const els3d = Array.from(document.querySelectorAll("[data-sc-3d]"));
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (els3d.length && !reduced) {{
+    const st3d = els3d.map((el) => ({{ el, rx: 4, ry: -4, tilt: Number(el.getAttribute("data-sc-tilt")) || 10, kind: el.getAttribute("data-sc-3d") }}));
+    const tick3d = () => {{
+      for (const item of st3d) {{
+        const tx = item.kind === "text" ? (-SIG.py * item.tilt + 6) : (-SIG.py * item.tilt + 4);
+        const ty = SIG.px * item.tilt;
+        item.rx += (tx - item.rx) * 0.12;
+        item.ry += (ty - item.ry) * 0.12;
+        item.el.style.setProperty("--rx", item.rx.toFixed(2) + "deg");
+        item.el.style.setProperty("--ry", item.ry.toFixed(2) + "deg");
+        item.el.style.setProperty("--gx", ((SIG.px * 0.5 + 0.5) * 100).toFixed(1) + "%");
+        item.el.style.setProperty("--gy", ((SIG.py * 0.5 + 0.5) * 100).toFixed(1) + "%");
+      }}
+      requestAnimationFrame(tick3d);
+    }};
+    requestAnimationFrame(tick3d);
+  }}
   function update() {{
 {bindings_js}
     updateSwatches();
@@ -715,6 +872,7 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
     SIG.py = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
   }}, {{ passive: true }});
   onScroll();
+  bindInputs();
 {handlers_js}
   window.__MAXEL__ = {{ state: S, signals: SIG, subscribe: (fn) => subs.push(fn), refresh: update }};
   update();
@@ -816,6 +974,36 @@ fn expr_num(expr: &Expr) -> Option<f64> {
 fn fmt_num(n: f64) -> String {
     if (n - n.round()).abs() < 1e-6 { format!("{}", n.round() as i64) }
     else { format!("{n:.3}").trim_end_matches('0').trim_end_matches('.').to_string() }
+}
+
+fn make_text_extrusion(depth: i32, glow: &str) -> String {
+    let mut parts = Vec::with_capacity(depth as usize + 3);
+    parts.push("0 -1px 0 rgba(255,255,255,0.65)".to_string());
+    for i in 1..=depth {
+        let t = i as f32 / depth.max(1) as f32;
+        let r = (185.0 - t * 155.0).round() as u8;
+        let g = (205.0 - t * 155.0).round() as u8;
+        let b = (225.0 - t * 140.0).round() as u8;
+        parts.push(format!("{i}px {i}px 0 rgb({r},{g},{b})"));
+    }
+    let sh = (depth as f32 * 1.9).round() as i32;
+    let bl = (depth as f32 * 2.4).round() as i32;
+    parts.push(format!("{sh}px {sh}px {bl}px rgba(0,0,0,0.72)"));
+    parts.push(format!("0 0 28px {glow}"));
+    parts.join(",")
+}
+
+fn make_slab_extrusion(depth: i32, dark: &str, edge: &str) -> String {
+    let mut parts = Vec::with_capacity(depth as usize + 3);
+    for i in 1..=depth {
+        let col = if i <= 2 { edge } else { dark };
+        parts.push(format!("0 {i}px 0 {col}"));
+    }
+    let sh = depth * 2 + 10;
+    let bl = depth * 3 + 20;
+    parts.push(format!("0 {sh}px {bl}px rgba(0,0,0,0.58)"));
+    parts.push("inset 0 1px 0 rgba(255,255,255,0.18)".to_string());
+    parts.join(",")
 }
 
 const STAGE_RUNTIME_JS: &str = r##"(() => {

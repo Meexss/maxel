@@ -4,7 +4,7 @@
 
 > Один файл `.maxel` → один компилятор на Rust (~514 КБ, 0 зависимостей) → обычная статика `dist/` для любого браузера и хостинга. Без `node_modules`.
 
-**[Живое демо (3D-шоурум)](https://meexss.github.io/maxel/)** · **[Демо часов](https://meexss.github.io/maxel/watch/)** · **[English README](README.md)** · **[Спецификация (SPEC.md)](SPEC.md)** · **[Как контрибьютить](CONTRIBUTING.md)** · **[Безопасность](SECURITY.md)**
+**[Живое демо (3D-шоурум)](https://meexss.github.io/maxel/)** · **[Живой 3D UI (H1/Input/Table)](https://meexss.github.io/maxel/ui3d/)** · **[Демо часов](https://meexss.github.io/maxel/watch/)** · **[English README](README.md)** · **[Спецификация (SPEC.md)](SPEC.md)** · **[Как контрибьютить](CONTRIBUTING.md)** · **[Безопасность](SECURITY.md)**
 
 ---
 
