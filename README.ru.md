@@ -4,7 +4,7 @@
 
 > Один файл `.maxel` → один компилятор на Rust (~514 КБ, 0 зависимостей) → обычная статика `dist/` для любого браузера и хостинга. Без `node_modules`.
 
-**[3D Studio (всё сразу)](https://meexss.github.io/maxel/studio/)** · **[3D-шоурум (.glb)](https://meexss.github.io/maxel/)** · **[3D UI](https://meexss.github.io/maxel/ui3d/)** · **[Гайд для людей](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)** · **[Установка](docs/install.md)** · **[SPEC](SPEC.md)**
+**[3D Studio](https://meexss.github.io/maxel/studio/)** · **[Скульптура без Blender](https://meexss.github.io/maxel/sculpture/)** · **[3D-шоурум (.glb)](https://meexss.github.io/maxel/)** · **[3D UI](https://meexss.github.io/maxel/ui3d/)** · **[Гайд](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)** · **[Установка](docs/install.md)**
 
 ---
 

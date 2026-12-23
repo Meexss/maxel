@@ -18,7 +18,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
 
     let known_nodes: HashSet<&str> = [
         "section", "row", "stack", "grid", "card", "heading", "text", "badge", "button",
-        "stage", "camera", "light.studio", "mesh", "model", "assembly", "part", "post", "overlay",
+        "stage", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
     ]
     .into_iter()
@@ -85,14 +85,14 @@ fn check_node(
         });
     }
 
-    if node.kind == "part" && !in_model {
+    if (node.kind == "part" || node.kind == "shape") && !in_model {
         diags.push(Diagnostic {
             severity: "error",
             rule: "part-outside-model".into(),
-            message: "`part` must be placed inside a `model`, `assembly`, or `mesh` block.".into(),
+            message: format!("`{}` must be placed inside a `model`, `assembly`, or `mesh` block.", node.kind),
             line: node.span.line,
             col: node.span.col,
-            fix_hint: "Wrap `part \"body\" (...)` inside `model \"...\" { ... }` or `assembly \"car\" { ... }`.".into(),
+            fix_hint: format!("Wrap `{} \"body\" (...)` inside `model \"...\" {{ ... }}` or `assembly \"car\" {{ ... }}`.", node.kind),
         });
     }
 
@@ -207,7 +207,8 @@ fn check_expr(
                 "agx", "aces", "studio", "cinematic", "neon", "noir", "3d", "flat",
                 "slide-up", "slide-left", "slide-right", "fly-in", "zoom-in", "flip-in",
                 "arc-in", "twist-arc", "float", "stretch", "squeeze", "pulse", "orbit-arc",
-                "x", "y", "z",
+                "x", "y", "z", "lathe", "bevel", "extrude",
+                "carpaint", "chrome", "glass", "matte", "carbon", "emissive", "gold", "copper",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {

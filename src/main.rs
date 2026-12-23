@@ -258,7 +258,7 @@ page "/" {
 
 fn usage() {
     println!(
-        "maxel v0.5.0 — declarative 3D UI + spring motion + Blender .glb compiler\n\n\
+        "maxel v0.6.0 — declarative 3D UI + procedural assembly + Blender .glb compiler\n\n\
          USAGE:\n  \
            maxel init  <dir>\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -444,6 +444,24 @@ mod tests {
         assert!(html.contains("data-sc-bind-bool=\"turbo\""));
         assert!(html.contains("data-sc-enter=\"twist-arc\""));
         assert!(html.contains("assets/cover.svg"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn parses_and_checks_sculpture_v6_example() {
+        let src = include_str!("../examples/sculpture.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_sculpture");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert!(stats.stage_bytes > 0);
+        let stage = fs::read_to_string(tmp.join("stage.js")).unwrap();
+        assert!(stage.contains("op:\"lathe\""));
+        assert!(stage.contains("mirrorX:true"));
         let _ = fs::remove_dir_all(&tmp);
     }
 

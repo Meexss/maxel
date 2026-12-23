@@ -1,4 +1,4 @@
-# Maxel Language Specification (v0.5)
+# Maxel Language Specification (v0.6)
 
 Maxel is a single-file declarative language for fast, responsive websites, unified reactive state, spring physics, and cinematic 3D stages with Blender / Blender MCP (`.glb`) interoperability.
 
@@ -41,6 +41,7 @@ Conditional expressions in props: `lights ? theme.accent : rgba(255, 255, 255, 0
 | `camera (...)` | Stage camera | `fov`, `pos: (x, y, z)` |
 | `light.studio (...)` | Analytic studio IBL intensity | `intensity` |
 | `assembly "..." (...)` / `model "..." (...)` | Procedural 3D object or `.glb` scene | `paint`, `lights`, `spinning`, `variant`, `rotY`, `rotX`, `scale`, `color`, `motion` |
+| `shape "<name>" (...)` | Declarative geometry op inside `assembly` | `op: lathe \| bevel \| extrude`, `profile: ((r,y), ...)`, `segments`, `subdiv`, `bevel`, `size`, `pos`, `mirror: x`, `material: carpaint \| chrome \| glass \| matte \| carbon \| emissive \| gold \| copper`, `color` |
 | `part "<name>" (...)` | Target named `.glb` node/material (supports trailing `*` wildcard) | `color`, `metal`, `roughness`, `emissive`, `visible` |
 | `post { ... }` | Multi-pass post-processing | `tone: agx`, `bloom`, `grade`, `vignette`, `grain` |
 | `swatch (...)` | Color picker bound to state | `state`, `colors: ("#...", ...)` |

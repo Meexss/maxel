@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler (~514 KB) → clean static `dist/` ready for any browser and any host. No `node_modules`.
 
-**[Live Studio (Full 3D UI + Arcs)](https://meexss.github.io/maxel/studio/)** · **[3D Showroom (.glb)](https://meexss.github.io/maxel/)** · **[Real 3D UI](https://meexss.github.io/maxel/ui3d/)** · **[Guide (RU)](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Install](docs/install.md)** · **[SPEC](SPEC.md)**
+**[Live Studio](https://meexss.github.io/maxel/studio/)** · **[Sculpture (No Blender)](https://meexss.github.io/maxel/sculpture/)** · **[3D Showroom (.glb)](https://meexss.github.io/maxel/)** · **[Real 3D UI](https://meexss.github.io/maxel/ui3d/)** · **[Guide (RU)](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Install](docs/install.md)**
 
 ---
 
@@ -64,7 +64,8 @@ Open `http://127.0.0.1:4173/` and:
 
 | File | Description | Output |
 |---|---|---|
-| `examples/studio.maxel` | Full v0.5 showcase: 3D H1, `input`, `select`, `textarea`, `toggle`, 3D `image` cover, `arc-in`/`twist-arc` motion, 3D `table` | ~18 KB |
+| `examples/sculpture.maxel` | 100% procedural 3D sculpture (`lathe`, `bevel`, `subdiv`, `mirror: x`, material presets) — zero Blender | ~70 KB |
+| `examples/studio.maxel` | Full v0.5 showcase: 3D H1, `input`, `select`, `textarea`, `toggle`, 3D `image` cover, `arc-in`/`twist-arc` motion, 3D `table` | ~28 KB |
 | `examples/ui3d.maxel` | Real 3D semantic UI: extruded `<h1>`, live two-way `input`, tactile `button`, Z-lift `table` (0 WebGL!) | ~13.5 KB |
 | `examples/showroom.maxel` | Fullscreen AI 3D Showroom with PBR, Bloom, AgX, color filters, and drag-and-drop `.glb` | ~57.8 KB |
 | `examples/watch.maxel` | Hybrid landing page: semantic HTML/CSS + reactive state + spring buttons + 3D watch stage | ~23.7 KB |
@@ -78,7 +79,7 @@ Open `http://127.0.0.1:4173/` and:
 - [x] Embedded `.glb` textures (`baseColor`, `normalMap`, `metallicRoughness`, `emissive`) + node hierarchy & `part "body"` targeting + live Parts Inspector
 - [x] Real 3D semantic UI (`mode: 3d`, `depth`, `tilt`) for `heading`, `input` (`bind:`), `button`, `card`, and `table` (zero WebGL overhead)
 - [x] Full 3D form suite (`select`, `textarea`, `toggle`), 3D `image` cover, arc/twist/axis-stretch animations, `maxel init`, docs & one-line installers
-- [ ] Procedural `assembly` CSG/modeling operations (`loft`, `bevel`, `subdiv`, `lathe`, `mirror.x`)
+- [x] Procedural `assembly` modeling operations (`lathe`, `bevel`, `extrude`, `subdiv` Chaikin smoothing, `mirror: x`, material presets)
 - [ ] WebGPU backend with automatic WebGL2 fallback
 - [ ] Browser WASM playground (live `.maxel` editor + 1-click deploy)
 - [ ] SSE hot reload & `maxel snap` headless screenshot verification for AI agents

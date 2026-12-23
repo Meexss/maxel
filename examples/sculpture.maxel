@@ -1,0 +1,121 @@
+meta {
+  title: "Maxel v0.6 — Procedural Assembly (Lathe, Bevel, Subdiv, Mirror)"
+  lang: "ru"
+  description: "Гладкая детализированная 3D-скульптура, собранная прямо в .maxel без Blender: lathe, bevel, subdiv и mirror.x."
+}
+
+theme {
+  bg: #07090F
+  surface: rgba(12, 16, 26, 0.56)
+  border: rgba(255, 255, 255, 0.12)
+  fg: #F4F7FC
+  muted: #9AA5BC
+  accent: #5EEAD4
+  font: "Inter", "Segoe UI", system-ui, sans-serif
+}
+
+page "/" {
+  state paint = 0
+  state filter = 0
+  state lights = true
+  state spinning = true
+
+  stage fullscreen (env: "studio_night", exposure: 1.08) {
+    camera (fov: 35, pos: (0, 1.45, 5.4))
+    light.studio (intensity: 1.25)
+
+    assembly "turbine" (paint: paint, lights: lights, spinning: spinning) {
+      // Smooth 360° lathe-turned base pedestal (subdiv: 2)
+      shape "base" (
+        op: lathe,
+        profile: ((0.0, 0.0), (1.15, 0.0), (1.18, 0.12), (0.85, 0.24), (0.72, 0.30), (0.0, 0.30)),
+        segments: 48,
+        subdiv: 2,
+        material: carbon,
+        color: #1A2233
+      )
+
+      // Smooth lathe-turned aerodynamic core vessel
+      shape "core" (
+        op: lathe,
+        profile: ((0.0, 0.30), (0.52, 0.34), (0.82, 0.72), (0.62, 1.28), (0.34, 1.66), (0.50, 1.98), (0.44, 2.08), (0.0, 2.06)),
+        segments: 56,
+        subdiv: 2,
+        material: carpaint
+      )
+
+      // Sculpted gold collar ring via lathe
+      shape "collar" (
+        op: lathe,
+        profile: ((0.30, 1.56), (0.52, 1.60), (0.54, 1.72), (0.32, 1.76)),
+        segments: 48,
+        subdiv: 2,
+        material: gold
+      )
+
+      // Mirrored beveled wing fins (mirror: x)
+      shape "fin" (
+        op: extrude,
+        profile: ((-0.35, 0.45), (0.32, 0.50), (0.50, 1.05), (0.12, 1.52), (-0.28, 1.28)),
+        size: (0.14, 1.0, 1.0),
+        bevel: 0.28,
+        subdiv: 2,
+        mirror: x,
+        material: chrome
+      )
+
+      // Mirrored glowing thruster pylons (mirror: x)
+      shape "pylon" (
+        op: bevel,
+        size: (0.20, 0.92, 0.34),
+        bevel: 0.06,
+        pos: (0.98, 0.86, 0.0),
+        mirror: x,
+        material: emissive,
+        color: #5EEAD4
+      )
+    }
+
+    post {
+      tone: agx
+      bloom: 0.30
+      grade: filter
+      vignette: 0.28
+      grain: 0.012
+    }
+  }
+
+  overlay top-left {
+    stack (gap: 8) {
+      badge "MAXEL v0.6 · LATHE · BEVEL · SUBDIV · MIRROR" (bg: rgba(94, 234, 212, 0.12), color: theme.accent, radius: 999, border: rgba(94, 234, 212, 0.28))
+      heading "Без Blender" (size: 28..42, weight: 800)
+      text "100% процедурная 3D-скульптура описана в examples/sculpture.maxel — сглаженные профили lathe, фаски bevel, подразделение subdiv и симметрия mirror.x." (color: theme.muted, size: 13..15, maxWidth: 44ch)
+    }
+  }
+
+  overlay bottom-center {
+    row (gap: 10, align: center, wrap: true, bg: theme.surface, border: theme.border, radius: 18, pad: (10, 14), blur: 18) {
+      swatch (state: paint, colors: ("#E11D48", "#38BDF8", "#10B981", "#CBD5E1", "#F59E0B", "#6366F1"))
+      button "Фильтр" (
+        bg: rgba(255, 255, 255, 0.08),
+        color: theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        on click {
+          filter += 1
+        }
+      )
+      button "Вращение" (
+        bg: spinning ? rgba(255, 255, 255, 0.16) : rgba(255, 255, 255, 0.06),
+        color: theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        on click {
+          spinning = !spinning
+        }
+      )
+    }
+  }
+}

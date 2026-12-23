@@ -21,6 +21,20 @@ struct PartRule {
     visible_expr: Option<String>,
 }
 
+struct ShapeSpec {
+    name: String,
+    op: String,
+    profile: Vec<[f64; 2]>,
+    segments: u32,
+    subdiv: u32,
+    bevel: f64,
+    size: [f64; 3],
+    pos: [f64; 3],
+    mirror_x: bool,
+    material: String,
+    color_expr: Option<String>,
+}
+
 struct StageSpec {
     id: String,
     fullscreen: bool,
@@ -45,6 +59,7 @@ struct StageSpec {
     grade_expr: String,
     glow_expr: Option<String>,
     parts: Vec<PartRule>,
+    shapes: Vec<ShapeSpec>,
 }
 
 struct Binding {
@@ -632,6 +647,7 @@ impl<'a> Codegen<'a> {
                     grade_expr: "0".into(),
                     glow_expr: self.prop(node, "glow").map(|e| self.expr_to_js(e, false)),
                     parts: Vec::new(),
+                    shapes: Vec::new(),
                 };
 
                 for child in &node.children {
@@ -699,6 +715,40 @@ impl<'a> Codegen<'a> {
                                             visible_expr: self.prop(sub, "visible").map(|e| self.expr_to_js(e, false)),
                                         });
                                     }
+                                } else if sub.kind == "shape" {
+                                    let sname = sub.label.clone().unwrap_or_else(|| "shape".into());
+                                    let op = match self.prop(sub, "op") {
+                                        Some(Expr::Ident(s)) => s.clone(),
+                                        _ => "bevel".into(),
+                                    };
+                                    let mut profile = Vec::new();
+                                    if let Some(Expr::Tuple(items)) = self.prop(sub, "profile") {
+                                        for it in items {
+                                            if let Expr::Tuple(pair) = it {
+                                                if pair.len() == 2 {
+                                                    profile.push([expr_num(&pair[0]).unwrap_or(0.0), expr_num(&pair[1]).unwrap_or(0.0)]);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    let segments = self.prop(sub, "segments").and_then(expr_num).map(|n| n.clamp(8.0, 96.0) as u32).unwrap_or(40);
+                                    let subdiv = self.prop(sub, "subdiv").and_then(expr_num).map(|n| n.clamp(0.0, 3.0) as u32).unwrap_or(2);
+                                    let bevel = self.prop(sub, "bevel").and_then(expr_num).unwrap_or(0.04);
+                                    let size = match self.prop(sub, "size") {
+                                        Some(Expr::Tuple(t)) if t.len() == 3 => [expr_num(&t[0]).unwrap_or(1.0), expr_num(&t[1]).unwrap_or(1.0), expr_num(&t[2]).unwrap_or(1.0)],
+                                        _ => [0.5, 0.5, 0.5],
+                                    };
+                                    let pos = match self.prop(sub, "pos") {
+                                        Some(Expr::Tuple(t)) if t.len() == 3 => [expr_num(&t[0]).unwrap_or(0.0), expr_num(&t[1]).unwrap_or(0.0), expr_num(&t[2]).unwrap_or(0.0)],
+                                        _ => [0.0, 0.0, 0.0],
+                                    };
+                                    let mirror_x = matches!(self.prop(sub, "mirror"), Some(Expr::Ident(s)) if s == "x");
+                                    let material = match self.prop(sub, "material") {
+                                        Some(Expr::Ident(s)) => s.clone(),
+                                        _ => "carpaint".into(),
+                                    };
+                                    let color_expr = self.prop(sub, "color").map(|e| self.expr_to_js(e, false));
+                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, material, color_expr });
                                 }
                             }
                         }
@@ -1090,8 +1140,22 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
                     })
                     .collect::<Vec<_>>()
                     .join(",");
+                let shapes_js = st
+                    .shapes
+                    .iter()
+                    .map(|sh| {
+                        let prof = sh.profile.iter().map(|p| format!("[{},{}]", p[0], p[1])).collect::<Vec<_>>().join(",");
+                        let col = sh.color_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
+                        format!(
+                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},material:\"{}\",color:{col}}}",
+                            json_escape(&sh.name), json_escape(&sh.op), sh.segments, sh.subdiv, sh.bevel,
+                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, json_escape(&sh.material)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
                 format!(
-                    "{{id:\"{id}\",fullscreen:{fs},mesh:\"{mesh}\",fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},grade:(S,SIG)=>({gd}),parts:[{parts_js}]}}",
+                    "{{id:\"{id}\",fullscreen:{fs},mesh:\"{mesh}\",fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
                     id = st.id,
                     fs = st.fullscreen,
                     mesh = json_escape(&st.mesh),
@@ -1220,13 +1284,118 @@ __STAGES__
     const F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]];
     for (const [a,b,c,d] of F) { pushTri(pos,nrm,col,mat,V[a],V[b],V[c],color,m); pushTri(pos,nrm,col,mat,V[a],V[c],V[d],color,m); }
   };
-  // Extrude 2D profile (array of [z,y]) along X from -halfW to +halfW with outward-guaranteed normals
-  function pushExtrudeProfile(pos,nrm,col,mat,pts,halfW,color,m,capColor,capM,taperTop=0,yMinTaper=0.55) {
+  const MAT_PRESETS = {
+    carpaint: [0.88, 0.13, 0.0],
+    chrome:   [0.98, 0.06, 0.0],
+    glass:    [0.92, 0.04, 0.0],
+    matte:    [0.05, 0.78, 0.0],
+    carbon:   [0.32, 0.42, 0.0],
+    emissive: [0.12, 0.08, 2.8],
+    gold:     [0.96, 0.14, 0.0],
+    copper:   [0.92, 0.22, 0.0],
+  };
+  // Chaikin corner-cutting subdivision for smooth curved silhouettes & lathe profiles
+  function subdivideProfile(pts, iters = 2, closed = true) {
+    let cur = pts.slice();
+    for (let it = 0; it < iters; it++) {
+      if (cur.length < 3) break;
+      const next = [];
+      if (!closed) next.push(cur[0]);
+      const count = closed ? cur.length : cur.length - 1;
+      for (let i = 0; i < count; i++) {
+        const a = cur[i], b = cur[(i + 1) % cur.length];
+        next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+        next.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+      }
+      if (!closed) next.push(cur[cur.length - 1]);
+      cur = next;
+    }
+    return cur;
+  }
+  // Smooth beveled solid box (chamfered rings across 3 steps — eliminates sharp Lego edges)
+  function pushBeveledBox(pos,nrm,col,mat,cx,cy,cz,sx,sy,sz,bevel,color,m) {
+    const b = Math.min(bevel, Math.min(sx, sy, sz) * 0.42);
+    const ix = sx / 2 - b, iy = sy / 2 - b, iz = sz / 2 - b;
+    const rings = [
+      [-sz/2, ix*0.86, iy*0.86],
+      [-iz,   sx/2,    sy/2],
+      [ iz,   sx/2,    sy/2],
+      [ sz/2, ix*0.86, iy*0.86],
+    ];
+    const loop = (w, h) => {
+      const c = Math.min(b, w * 0.45, h * 0.45);
+      return [
+        [w-c, -h], [w, -h+c], [w, h-c], [w-c, h],
+        [-w+c, h], [-w, h-c], [-w, -h+c], [-w+c, -h],
+      ];
+    };
+    const rPts = rings.map(([dz, rw, rh]) => loop(rw, rh).map(([x, y]) => [cx + x, cy + y, cz + dz]));
+    const N = rPts[0].length;
+    for (let r = 0; r < rPts.length - 1; r++) {
+      const A = rPts[r], B = rPts[r + 1];
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N;
+        pushTri(pos,nrm,col,mat,A[i],B[i],B[j],color,m);
+        pushTri(pos,nrm,col,mat,A[i],B[j],A[j],color,m);
+      }
+    }
+    const cFront = [cx, cy, cz + sz/2], cBack = [cx, cy, cz - sz/2];
+    const F = rPts[rPts.length - 1], K = rPts[0];
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N;
+      pushTri(pos,nrm,col,mat,cFront,F[i],F[j],color,m);
+      pushTri(pos,nrm,col,mat,cBack,K[j],K[i],color,m);
+    }
+  }
+  // Smooth 360° lathe surface of revolution around Y axis with smooth interpolated normals
+  function pushLathe(pos,nrm,col,mat,rawPts,segs,subdiv,ox,oy,oz,color,m) {
+    if (!rawPts || rawPts.length < 2) return;
+    const pts = subdiv > 0 ? subdivideProfile(rawPts, subdiv, false) : rawPts;
+    const ringCount = pts.length;
+    const profN = pts.map((_, i) => {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(ringCount - 1, i + 1)];
+      const dr = p1[0] - p0[0], dy = p1[1] - p0[1];
+      const l = Math.hypot(dr, dy) || 1;
+      return [dy / l, -dr / l]; // outward radial + vertical normal
+    });
+    for (let i = 0; i < ringCount - 1; i++) {
+      const [r0, y0] = pts[i], [r1, y1] = pts[i + 1];
+      const [nr0, ny0] = profN[i], [nr1, ny1] = profN[i + 1];
+      for (let s = 0; s < segs; s++) {
+        const a0 = (s / segs) * Math.PI * 2, a1 = ((s + 1) / segs) * Math.PI * 2;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+        const p00 = [ox + r0*c0, oy + y0, oz + r0*s0];
+        const p10 = [ox + r0*c1, oy + y0, oz + r0*s1];
+        const p11 = [ox + r1*c1, oy + y1, oz + r1*s1];
+        const p01 = [ox + r1*c0, oy + y1, oz + r1*s0];
+        const n00 = norm([nr0*c0, ny0, nr0*s0]);
+        const n10 = norm([nr0*c1, ny0, nr0*s1]);
+        const n11 = norm([nr1*c1, ny1, nr1*s1]);
+        const n01 = norm([nr1*c0, ny1, nr1*s0]);
+        pushTriSmooth(pos,nrm,col,mat,p00,p01,p11,n00,n01,n11,color,m);
+        pushTriSmooth(pos,nrm,col,mat,p00,p11,p10,n00,n11,n10,color,m);
+      }
+    }
+  }
+  // Extrude 2D profile (array of [z,y]) along X with optional Chaikin subdiv + rounded bevel rings
+  function pushExtrudeProfile(pos,nrm,col,mat,rawPts,halfW,color,m,capColor,capM,taperTop=0,yMinTaper=0.55,bevel=0.0,subdiv=0) {
+    const pts = subdiv > 0 ? subdivideProfile(rawPts, subdiv, true) : rawPts;
     const wAt = (y) => y > yMinTaper ? halfW * (1 - taperTop * Math.min(1, (y - yMinTaper) / 0.65)) : halfW;
     const N = pts.length;
-    const left = pts.map(([z,y]) => [-wAt(y), y, z]);
-    const right = pts.map(([z,y]) => [wAt(y), y, z]);
     let cz=0, cy=0; for (const [z,y] of pts) { cz+=z; cy+=y; } cz/=N; cy/=N;
+    const scalePt = (p, f) => [cz + (p[0] - cz) * f, cy + (p[1] - cy) * f];
+    const slices = bevel > 0.001
+      ? [
+          { x: -1.0,  f: 1.0 - bevel * 0.55 },
+          { x: -1.0 + bevel * 0.35, f: 1.0 },
+          { x:  1.0 - bevel * 0.35, f: 1.0 },
+          { x:  1.0,  f: 1.0 - bevel * 0.55 },
+        ]
+      : [ { x: -1.0, f: 1.0 }, { x: 1.0, f: 1.0 } ];
+    const rings = slices.map((sl) => pts.map((p) => {
+      const sp = scalePt(p, sl.f);
+      return [sl.x * wAt(sp[1]), sp[1], sp[0]];
+    }));
     const pushOutward = (a, b, c, outDir, cc, mm) => {
       const e1 = [b[0]-a[0],b[1]-a[1],b[2]-a[2]], e2 = [c[0]-a[0],c[1]-a[1],c[2]-a[2]];
       const nn = norm(cross(e1, e2));
@@ -1234,22 +1403,57 @@ __STAGES__
       if (dot >= 0) pushTri(pos,nrm,col,mat,a,b,c,cc,mm);
       else pushTri(pos,nrm,col,mat,a,c,b,cc,mm);
     };
-    // Side walls (oriented away from profile centroid)
-    for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N;
-      const midY = (pts[i][1] + pts[j][1]) * 0.5 - cy;
-      const midZ = (pts[i][0] + pts[j][0]) * 0.5 - cz;
-      const outDir = [0, midY, midZ];
-      pushOutward(right[i], right[j], left[j], outDir, color, m);
-      pushOutward(right[i], left[j], left[i], outDir, color, m);
+    for (let r = 0; r < rings.length - 1; r++) {
+      const A = rings[r], B = rings[r + 1];
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N;
+        const midY = (A[i][1] + A[j][1]) * 0.5 - cy;
+        const midZ = (A[i][2] + A[j][2]) * 0.5 - cz;
+        const outDir = [0, midY, midZ];
+        pushOutward(B[i], B[j], A[j], outDir, color, m);
+        pushOutward(B[i], A[j], A[i], outDir, color, m);
+      }
     }
-    // Fan caps (left = -X, right = +X)
-    const cl=[-wAt(cy),cy,cz], cr=[wAt(cy),cy,cz];
+    const left = rings[0], right = rings[rings.length - 1];
+    const cl = [-wAt(cy), cy, cz], cr = [wAt(cy), cy, cz];
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
       pushOutward(cr, right[i], right[j], [1,0,0], capColor||color, capM||m);
       pushOutward(cl, left[i], left[j], [-1,0,0], capColor||color, capM||m);
     }
+  }
+  function mirrorLastTrisX(pos, nrm, col, mat, startIdx) {
+    const len = pos.length;
+    for (let i = startIdx; i < len; i += 9) {
+      // Mirror triangle vertices & normals across X, reversing winding (swap v1 <-> v2)
+      const p0 = [-pos[i], pos[i+1], pos[i+2]];
+      const p1 = [-pos[i+6], pos[i+7], pos[i+8]];
+      const p2 = [-pos[i+3], pos[i+4], pos[i+5]];
+      const n0 = [-nrm[i], nrm[i+1], nrm[i+2]];
+      const n1 = [-nrm[i+6], nrm[i+7], nrm[i+8]];
+      const n2 = [-nrm[i+3], nrm[i+4], nrm[i+5]];
+      pos.push(...p0, ...p1, ...p2);
+      nrm.push(...n0, ...n1, ...n2);
+      col.push(col[i],col[i+1],col[i+2], col[i+6],col[i+7],col[i+8], col[i+3],col[i+4],col[i+5]);
+      mat.push(mat[i],mat[i+1],mat[i+2], mat[i+6],mat[i+7],mat[i+8], mat[i+3],mat[i+4],mat[i+5]);
+    }
+  }
+  function buildAssembly(shapes, paintRgb, S, SIG) {
+    const pos=[], nrm=[], col=[], mat=[];
+    for (const sh of shapes) {
+      const startIdx = pos.length;
+      const m = MAT_PRESETS[sh.material] || MAT_PRESETS.carpaint;
+      const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : paintRgb);
+      if (sh.op === "lathe") {
+        pushLathe(pos, nrm, col, mat, sh.profile, sh.segments, sh.subdiv, sh.pos[0], sh.pos[1], sh.pos[2], sc, m);
+      } else if (sh.op === "extrude") {
+        pushExtrudeProfile(pos, nrm, col, mat, sh.profile, sh.size[0] * 0.5, sc, m, sc, m, 0.08, 0.55, sh.bevel, sh.subdiv);
+      } else {
+        pushBeveledBox(pos, nrm, col, mat, sh.pos[0], sh.pos[1], sh.pos[2], sh.size[0], sh.size[1], sh.size[2], sh.bevel, sc, m);
+      }
+      if (sh.mirrorX) mirrorLastTrisX(pos, nrm, col, mat, startIdx);
+    }
+    return { pos:new Float32Array(pos), nrm:new Float32Array(nrm), col:new Float32Array(col), mat:new Float32Array(mat), count:pos.length/3 };
   }
   function pushWheel(pos,nrm,col,mat,cx,cy,cz,rTire,wTire,accent) {
     const segs = 32, hw = wTire / 2, rRim = rTire * 0.66;
@@ -1315,24 +1519,23 @@ __STAGES__
     const tailC = lightsOn ? [1.0, 0.10, 0.16] : [0.25, 0.04, 0.06];
     const tailM = [0.1, 0.1, lightsOn ? 2.8 : 0.0];
 
-    // Sculpted lower supercar body (side profile [z, y], +z = front)
+    // Sculpted lower supercar body (Chaikin subdiv + bevel rings!)
     const lowerProfile = [
       [-2.18, 0.28], [-2.22, 0.56], [-2.08, 0.84], [-1.55, 0.90],
       [-0.60, 0.88], [0.65, 0.86], [1.48, 0.74], [2.10, 0.54],
       [2.26, 0.34], [2.12, 0.20], [-2.06, 0.20]
     ];
-    pushExtrudeProfile(pos,nrm,col,mat,lowerProfile,0.92,paintRgb,bodyM,paintRgb,bodyM,0.08,0.62);
+    pushExtrudeProfile(pos,nrm,col,mat,lowerProfile,0.94,paintRgb,bodyM,paintRgb,bodyM,0.08,0.60,0.10,2);
 
-    // Sculpted fastback cabin greenhouse (dark tinted glass)
+    // Sculpted fastback cabin greenhouse (dark tinted glass, smooth bevelled curve)
     const cabinProfile = [
       [-1.56, 0.86], [-1.18, 1.12], [-0.45, 1.24], [0.22, 1.22],
       [0.86, 0.84]
     ];
-    pushExtrudeProfile(pos,nrm,col,mat,cabinProfile,0.74,glassC,glassM,glassC,glassM,0.22,0.84);
+    pushExtrudeProfile(pos,nrm,col,mat,cabinProfile,0.75,glassC,glassM,glassC,glassM,0.22,0.82,0.08,2);
 
-    // Painted roof panel flush on greenhouse (no protruding ledge)
-    // Front aerodynamic carbon splitter
-    pushBox(pos,nrm,col,mat,0,0.19,2.14,1.88,0.05,0.30,trimC,trimM,0);
+    // Beveled carbon front splitter
+    pushBeveledBox(pos,nrm,col,mat,0,0.19,2.14,1.90,0.055,0.32,0.018,trimC,trimM);
     // Side skirts, mirrors, headlights, diffuser fins & exhaust
     for (const s of [-1, 1]) {
       pushBox(pos,nrm,col,mat,s*0.93,0.22,0.0,0.07,0.08,1.98,trimC,trimM,0);
@@ -1624,7 +1827,7 @@ __STAGES__
     precision highp float;
     in vec3 vWPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat; in vec2 vUv;
     uniform vec3 uCamPos; uniform float uInt; uniform vec3 uAccent;
-    uniform float uIsFloor; uniform float uLightsOn; uniform float uGrade;
+    uniform float uIsFloor; uniform float uIsCar; uniform float uLightsOn; uniform float uGrade;
     uniform sampler2D uBaseTex; uniform float uHasBaseTex;
     uniform sampler2D uMRTex; uniform float uHasMRTex;
     uniform sampler2D uNrmTex; uniform float uHasNrmTex; uniform float uNrmScale;
@@ -1688,11 +1891,13 @@ __STAGES__
         float gx = abs(fract(vWPos.x * 1.0) - 0.5);
         float gz = abs(fract(vWPos.z * 1.0) - 0.5);
         float grid = (1.0 - smoothstep(0.0, 0.025, min(gx, gz))) * exp(-dist * 0.18) * 0.28;
-        float shadow = smoothstep(0.8, 2.65, length(vec2(vWPos.x * 1.35, vWPos.z * 0.78)));
+        float shadow = uIsCar > 0.5
+          ? smoothstep(0.8, 2.65, length(vec2(vWPos.x * 1.35, vWPos.z * 0.78)))
+          : smoothstep(0.35, 2.2, dist);
         float refl = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.55 + 0.12;
         vec3 env = sampleEnv(R, 0.25) * refl * 0.6;
-        float beamF = uLightsOn * exp(-pow((vWPos.z - 4.4) * 0.42, 2.0)) * (exp(-pow((abs(vWPos.x) - 0.66) * 1.35, 2.0))) * smoothstep(1.8, 2.7, vWPos.z);
-        float tailG = uLightsOn * exp(-pow((vWPos.z + 2.9) * 0.85, 2.0)) * exp(-pow(vWPos.x * 0.68, 2.0)) * 0.55;
+        float beamF = uIsCar * uLightsOn * exp(-pow((vWPos.z - 4.4) * 0.42, 2.0)) * (exp(-pow((abs(vWPos.x) - 0.66) * 1.35, 2.0))) * smoothstep(1.8, 2.7, vWPos.z);
+        float tailG = uIsCar * uLightsOn * exp(-pow((vWPos.z + 2.9) * 0.85, 2.0)) * exp(-pow(vWPos.x * 0.68, 2.0)) * 0.55;
         vec3 fcol = (vCol + env) * (0.28 + 0.72 * shadow) + uAccent * grid + vec3(1.1, 1.25, 1.5) * beamF * 1.45 + vec3(1.4, 0.12, 0.18) * tailG;
         fcol = mix(fcol, vec3(0.022, 0.028, 0.045), smoothstep(4.5, 15.0, dist));
         frag = vec4(fcol, 1.0);
@@ -1927,7 +2132,11 @@ __STAGES__
         const key = `${cfg.mesh}:${paintHex}:${lightsOn}`;
         if (key !== builtKey) {
           builtKey = key;
-          heroMesh = makeMeshVao(makeCar(rgb, lightsOn > 0.5));
+          if (cfg.shapes && cfg.shapes.length > 0) {
+            heroMesh = makeMeshVao(buildAssembly(cfg.shapes, rgb, S, SIG));
+          } else {
+            heroMesh = makeMeshVao(makeCar(rgb, lightsOn > 0.5));
+          }
         }
       }
 
@@ -1953,6 +2162,7 @@ __STAGES__
       gl.uniform1f(gl.getUniformLocation(pScene, "uInt"), cfg.intensity);
       gl.uniform3fv(gl.getUniformLocation(pScene, "uAccent"), rgb);
       gl.uniform1f(gl.getUniformLocation(pScene, "uLightsOn"), lightsOn);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uIsCar"), (!customParts && !(cfg.shapes && cfg.shapes.length > 0)) ? 1.0 : 0.0);
       gl.uniform1f(gl.getUniformLocation(pScene, "uGrade"), gradeIdx);
 
       // Bind fallback textures helper
