@@ -1,4 +1,4 @@
-# Maxel Language Specification (v0.4)
+# Maxel Language Specification (v0.5)
 
 Maxel is a single-file declarative language for fast, responsive websites, unified reactive state, spring physics, and cinematic 3D stages with Blender / Blender MCP (`.glb`) interoperability.
 
@@ -52,6 +52,10 @@ Conditional expressions in props: `lights ? theme.accent : rgba(255, 255, 255, 0
 | `card (...) { ... }` | Surface card | `pad`, `gap`, `bg`, `border`, `radius`, `hover`, `motion` |
 | `heading "..." (...)` | `<h1>` / `<h2>` (supports `mode: 3d`, `depth`, `tilt`, `glow`) | `size`, `weight`, `color`, `maxWidth`, `align`, `mode`, `depth`, `tilt`, `glow` |
 | `input "Label" (...)` | Semantic `<input>` with two-way `bind: state` & 3D slab mode | `bind`, `placeholder`, `mode`, `depth`, `tilt`, `bg`, `color`, `radius`, `glow` |
+| `textarea "Label" (...)` | Multi-line `<textarea>` 3D slab with `bind: state` | `bind`, `placeholder`, `rows`, `mode`, `depth`, `tilt`, `glow` |
+| `select "Label" (...)` | Dropdown `<select>` 3D slab with `bind: state` | `bind`, `options: (...)`, `mode`, `depth`, `tilt`, `glow` |
+| `toggle "Label" (...)` | Tactile 3D switch bound to boolean state | `bind`, `mode`, `glow` |
+| `image "Alt" (...)` | `<img>` wrapped in a 3D cover with glare & tilt | `src`, `alt`, `ratio`, `maxWidth`, `radius`, `mode`, `depth`, `tilt`, `glow` |
 | `table (...) { tr (...) }` | Semantic `<table>` with 3D Z-lift rows on hover | `cols: (...)`, `mode`, `depth`, `tilt`, `glow` |
 | `text "..." (...)` | `<p>` | `size`, `weight`, `color`, `maxWidth`, `tabular`, `align` |
 | `badge "..." (...)` | Pill label | `bg`, `color`, `border`, `radius` |
@@ -72,8 +76,16 @@ Conditional expressions in props: `lights ? theme.accent : rgba(255, 255, 255, 0
 
 `0` = `STUDIO`, `1` = `CINEMATIC` (teal & orange), `2` = `NEON`, `3` = `NOIR`.
 
+## Motion & Arc Animations (any node)
+
+- `enter`: `slide-up` | `slide-left` | `slide-right` | `fly-in` | `zoom-in` | `flip-in` | `arc-in` | `twist-arc` (scroll-triggered via `IntersectionObserver`)
+- `delay`: milliseconds before enter animation starts (e.g. `delay: 140`)
+- `animate`: `float` | `pulse` | `stretch` | `squeeze` | `orbit-arc`
+- `axis`: `x` | `y` | `z` (for `stretch` / `squeeze`)
+
 ## CLI
 
+- `maxel init <dir>` — Scaffold a ready-to-run project (`app.maxel` + `assets/`).
 - `maxel check <file.maxel> [--json]` — Parse & validate; `--json` outputs structured diagnostics for AI agents.
-- `maxel build <file.maxel> [-o dist]` — Build static `dist/` folder.
+- `maxel build <file.maxel> [-o dist]` — Build static `dist/` folder (copies adjacent `assets/` automatically).
 - `maxel dev <file.maxel> [-o dist] [-p 4173]` — Rebuild on save and serve locally.

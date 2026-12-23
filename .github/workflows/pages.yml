@@ -31,6 +31,7 @@ jobs:
           ./target/release/maxel build examples/showroom.maxel -o dist
           ./target/release/maxel build examples/watch.maxel -o dist/watch
           ./target/release/maxel build examples/ui3d.maxel -o dist/ui3d
+          ./target/release/maxel build examples/studio.maxel -o dist/studio
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

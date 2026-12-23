@@ -1,6 +1,6 @@
 [package]
 name = "maxel"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 description = "Fast, AI-friendly declarative language compiling UI, spring motion, and 3D scenes to native web standards."
 

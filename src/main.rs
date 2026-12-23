@@ -99,6 +99,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                 if !has_err {
                     match codegen::build_to_dir(&prog, out_dir) {
                         Ok(st) => {
+                            copy_assets_if_present(input, out_dir);
                             println!(
                                 "⚡ Rebuilt in {:.1} ms → {} (html {} B, css {} B, js {} B, stage {} B)",
                                 t0.elapsed().as_secs_f64() * 1000.0,
@@ -184,10 +185,82 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
     }
 }
 
+fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
+    if !src.is_dir() { return Ok(()); }
+    fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(src).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let ty = entry.file_type().map_err(|e| e.to_string())?;
+        let to = dst.join(entry.file_name());
+        if ty.is_dir() {
+            copy_dir_all(&entry.path(), &to)?;
+        } else {
+            fs::copy(entry.path(), &to).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_assets_if_present(input_file: &Path, out_dir: &Path) {
+    if let Some(parent) = input_file.parent() {
+        let assets = parent.join("assets");
+        if assets.is_dir() {
+            let _ = copy_dir_all(&assets, &out_dir.join("assets"));
+        }
+    }
+}
+
+fn init_project(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir.join("assets")).map_err(|e| format!("Cannot create dir: {e}"))?;
+    let starter = r#"meta {
+  title: "My Maxel 3D App"
+  lang: "en"
+  description: "Built with Maxel — zero node_modules, real 3D HTML."
+}
+
+theme {
+  bg: #070A12
+  surface: #0F1626
+  fg: #F5F8FF
+  muted: #9AA6BF
+  accent: #5EEAD4
+  font: "Inter", system-ui, sans-serif
+}
+
+page "/" {
+  state title = "HELLO 3D"
+  state role = "Builder"
+  state glowOn = true
+  state clicks = 0
+
+  section hero (pad: 48..80) {
+    stack (gap: 24, align: center) {
+      badge "MAXEL v0.5 · 0 NODE_MODULES" (bg: rgba(94, 234, 212, 0.14), color: theme.accent, radius: 999)
+      heading "{title}" (mode: 3d, depth: 18, tilt: 12, size: 44..88, weight: 900, glow: theme.accent, align: center, enter: twist-arc)
+      row (gap: 16, align: end, collapse: mobile) {
+        input "Live 3D Title" (mode: 3d, depth: 12, bind: title, placeholder: "Type anything...", glow: theme.accent)
+        select "Role" (mode: 3d, depth: 12, bind: role, options: ("Builder", "Designer", "AI Agent", "3D Artist"), glow: #818CF8)
+        toggle "Live Accent" (mode: 3d, bind: glowOn, glow: theme.accent)
+        button "Clicks: {clicks}" (mode: 3d, depth: 10, bg: theme.accent, color: #071012, radius: 14, pad: (15, 24), on click { clicks += 1 })
+      }
+    }
+  }
+}
+"#;
+    let app_path = dir.join("app.maxel");
+    if app_path.exists() {
+        return Err(format!("`{}` already exists.", app_path.display()));
+    }
+    fs::write(&app_path, starter).map_err(|e| e.to_string())?;
+    println!("✓ Created {} \n\nNext steps:\n  maxel dev {} -p 4173\n  maxel build {} -o dist", app_path.display(), app_path.display(), app_path.display());
+    Ok(())
+}
+
 fn usage() {
     println!(
-        "maxel v0.4.0 — declarative UI + spring motion + 3D compiler\n\n\
+        "maxel v0.5.0 — declarative 3D UI + spring motion + Blender .glb compiler\n\n\
          USAGE:\n  \
+           maxel init  <dir>\n  \
            maxel check <file.maxel> [--json]\n  \
            maxel build <file.maxel> [-o dist]\n  \
            maxel dev   <file.maxel> [-o dist] [-p 4173]"
@@ -202,6 +275,13 @@ fn main() {
     }
     let cmd = args[0].as_str();
     match cmd {
+        "init" => {
+            let dir = args.get(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("my-maxel-app"));
+            if let Err(e) = init_project(&dir) {
+                eprintln!("✗ {e}");
+                std::process::exit(1);
+            }
+        }
         "check" => {
             let file = match args.get(1) {
                 Some(f) => PathBuf::from(f),
@@ -243,6 +323,7 @@ fn main() {
                     if has_err { std::process::exit(1); }
                     match codegen::build_to_dir(&prog, &out) {
                         Ok(st) => {
+                            copy_assets_if_present(&file, &out);
                             let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
                             println!(
                                 "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage)\n   Total uncompressed: {:.1} KB",
@@ -342,6 +423,27 @@ mod tests {
         assert!(html.contains("data-sc-3d=\"text\""));
         assert!(html.contains("data-sc-bind=\"headline\""));
         assert!(html.contains("<table>"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn parses_and_checks_studio_v5_example() {
+        let src = include_str!("../examples/studio.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_studio");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert_eq!(stats.stage_bytes, 0);
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        assert!(html.contains("<select"));
+        assert!(html.contains("<textarea"));
+        assert!(html.contains("data-sc-bind-bool=\"turbo\""));
+        assert!(html.contains("data-sc-enter=\"twist-arc\""));
+        assert!(html.contains("assets/cover.svg"));
         let _ = fs::remove_dir_all(&tmp);
     }
 

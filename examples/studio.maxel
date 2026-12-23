@@ -1,0 +1,140 @@
+meta {
+  title: "Maxel v0.5 — Full 3D Web App Studio"
+  lang: "ru"
+  description: "Функциональный 3D-сайт: объёмный H1, инпуты, выпадающий список, тумблер, textarea, 3D-обложка картинки, 3D-таблица и дуговые анимации."
+}
+
+theme {
+  bg: #060911
+  surface: #0F1626
+  border: rgba(255, 255, 255, 0.14)
+  fg: #F5F8FF
+  muted: #9AA6BF
+  accent: #5EEAD4
+  font: "Inter", "Segoe UI", system-ui, sans-serif
+}
+
+page "/" {
+  state headline = "MAXEL STUDIO"
+  state role = "Вайбкодер"
+  state note = "Один промпт → чистый .maxel → готовая статика dist/ без node_modules."
+  state turbo = true
+  state clicks = 0
+
+  section hero (pad: 40..72) {
+    row (gap: 44, align: center, collapse: mobile) {
+      stack (gap: 20, grow: 1, maxWidth: 620, enter: arc-in) {
+        badge "MAXEL v0.5 · 3D UI + MOTION + DOCS" (bg: rgba(94, 234, 212, 0.12), color: theme.accent, radius: 999, border: rgba(94, 234, 212, 0.30))
+
+        heading "{headline}" (
+          mode: 3d,
+          depth: 18,
+          tilt: 12,
+          size: 42..76,
+          weight: 900,
+          color: #FFFFFF,
+          glow: theme.accent
+        )
+
+        text "Все элементы ниже — настоящий HTML (индексируются, выделяются, работают с клавиатуры), но каждый обёрнут в 3D-объём, пружинную физику и дуговые анимации." (
+          color: theme.muted,
+          size: 15..17,
+          maxWidth: 52ch
+        )
+
+        row (gap: 14, align: end, wrap: true) {
+          input "Заголовок (3D H1)" (
+            mode: 3d,
+            depth: 10,
+            tilt: 7,
+            bind: headline,
+            placeholder: "Меняй 3D заголовок...",
+            glow: theme.accent
+          )
+          select "Кто ты" (
+            mode: 3d,
+            depth: 10,
+            tilt: 7,
+            bind: role,
+            options: ("Вайбкодер", "Разработчик", "Дизайнер", "3D-художник (Blender)"),
+            glow: #818CF8
+          )
+        }
+
+        textarea "Заметка / описание (живое поле)" (
+          mode: 3d,
+          depth: 10,
+          tilt: 5,
+          rows: 2,
+          bind: note,
+          placeholder: "Любой текст...",
+          glow: theme.accent
+        )
+
+        row (gap: 14, align: center, wrap: true) {
+          toggle "3D Режим Turbo" (mode: 3d, bind: turbo, glow: theme.accent)
+          button "Действие ({clicks})" (
+            mode: 3d,
+            depth: 9,
+            bg: theme.accent,
+            color: #061214,
+            radius: 14,
+            pad: (13, 24),
+            on click {
+              clicks += 1
+            }
+          )
+        }
+      }
+
+      image "3D-обложка Maxel" (
+        src: "assets/cover.svg",
+        mode: 3d,
+        depth: 18,
+        tilt: 16,
+        ratio: 4/3,
+        maxWidth: 460,
+        radius: 24,
+        glow: theme.accent,
+        enter: twist-arc,
+        delay: 140,
+        animate: float
+      )
+    }
+  }
+
+  section motion (pad: 24..60, enter: fly-in) {
+    stack (gap: 18) {
+      heading "Анимационный блок: дуги, сжатие и растяжение" (mode: 3d, depth: 8, tilt: 6, size: 26..36, weight: 800, color: #FFFFFF, glow: #818CF8)
+      grid (cols: 3, gap: 20, minItem: 220) {
+        card (mode: 3d, depth: 12, pad: 22, gap: 8, bg: #0F1626, border: rgba(255,255,255,0.14), radius: 18, enter: arc-in, animate: stretch, axis: x) {
+          badge "arc-in + stretch.x" (bg: rgba(94,234,212,0.14), color: theme.accent, radius: 8)
+          heading "Выкрученная дуга" (size: 20, weight: 700)
+          text "Элемент вылетает по изогнутой траектории и мягко дышит по оси X." (color: theme.muted, size: 14)
+        }
+        card (mode: 3d, depth: 12, pad: 22, gap: 8, bg: #0F1626, border: rgba(255,255,255,0.14), radius: 18, enter: twist-arc, delay: 120, animate: squeeze, axis: y) {
+          badge "twist-arc + squeeze.y" (bg: rgba(129,140,248,0.16), color: #A5B4FC, radius: 8)
+          heading "Дуга с разворотом" (size: 20, weight: 700)
+          text "3D-поворот по дуге при появлении + упругое сжатие по оси Y." (color: theme.muted, size: 14)
+        }
+        card (mode: 3d, depth: 12, pad: 22, gap: 8, bg: #0F1626, border: rgba(255,255,255,0.14), radius: 18, enter: flip-in, delay: 220, animate: orbit-arc) {
+          badge "flip-in + orbit-arc" (bg: rgba(244,114,182,0.16), color: #F9A8D4, radius: 8)
+          heading "Орбита по дуге" (size: 20, weight: 700)
+          text "Вылет разворотом по X и плавное движение по круговой дуге." (color: theme.muted, size: 14)
+        }
+      }
+    }
+  }
+
+  section table-demo (pad: 24..72, enter: slide-up) {
+    stack (gap: 16) {
+      heading "Живая 3D-таблица (связана с полями выше)" (mode: 3d, depth: 8, tilt: 6, size: 24..34, weight: 800, color: #FFFFFF, glow: theme.accent)
+      table (mode: 3d, depth: 14, tilt: 5, glow: theme.accent, cols: ("Параметр", "Текущее значение", "Режим", "Назначение")) {
+        tr ("Заголовок H1", "{headline}", "mode: 3d", "Синхронизирован с input")
+        tr ("Выбранная роль", "{role}", "select 3d", "Обновляется из списка")
+        tr ("Заметка", "{note}", "textarea 3d", "Многострочный ввод")
+        tr ("Клики", "{clicks}", "button 3d", "Реактивное состояние")
+      }
+    }
+  }
+}

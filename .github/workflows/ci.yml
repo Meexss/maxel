@@ -37,6 +37,8 @@ jobs:
           "$BIN" check examples/showroom.maxel --json
           "$BIN" check examples/watch.maxel --json
           "$BIN" check examples/ui3d.maxel --json
+          "$BIN" check examples/studio.maxel --json
           "$BIN" build examples/showroom.maxel -o dist
           "$BIN" build examples/watch.maxel -o dist_watch
           "$BIN" build examples/ui3d.maxel -o dist_ui3d
+          "$BIN" build examples/studio.maxel -o dist_studio

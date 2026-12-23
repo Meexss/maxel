@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#091322"/>
+      <stop offset="48%" stop-color="#13223b"/>
+      <stop offset="100%" stop-color="#070a12"/>
+    </linearGradient>
+    <radialGradient id="g1" cx="72%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="#5EEAD4" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#5EEAD4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g2" cx="24%" cy="76%" r="52%">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="prism" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#99F6E4"/>
+      <stop offset="50%" stop-color="#5EEAD4"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <rect width="800" height="600" fill="url(#g1)"/>
+  <rect width="800" height="600" fill="url(#g2)"/>
+  <g opacity="0.2" stroke="#5EEAD4" stroke-width="1">
+    <path d="M0 440 L800 440 M0 490 L800 490 M0 540 L800 540"/>
+    <path d="M120 380 L20 600 M260 380 L210 600 M400 380 L400 600 M540 380 L590 600 M680 380 L780 600"/>
+  </g>
+  <polygon points="400,115 570,220 570,385 400,475 230,385 230,220" fill="none" stroke="url(#prism)" stroke-width="4" opacity="0.9"/>
+  <polygon points="400,160 520,235 520,360 400,430 280,360 280,235" fill="url(#prism)" fill-opacity="0.18" stroke="#fff" stroke-opacity="0.4" stroke-width="2"/>
+  <path d="M400 115 L400 475 M230 220 L570 385 M570 220 L230 385" stroke="#fff" stroke-opacity="0.24" stroke-width="1.5"/>
+  <text x="52" y="76" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="700" letter-spacing="4" fill="#99F6E4">MAXEL v0.5 · 3D COVER</text>
+  <text x="52" y="544" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="900" fill="#ffffff">REAL 3D WEB</text>
+  <text x="52" y="576" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="500" fill="#cbd5e1">Zero node_modules · Semantic HTML · Blender .glb</text>
+</svg>

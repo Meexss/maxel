@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler (~514 KB) → clean static `dist/` ready for any browser and any host. No `node_modules`.
 
-**[Live Demo (3D Showroom)](https://meexss.github.io/maxel/)** · **[Real 3D UI Demo (H1/Input/Table)](https://meexss.github.io/maxel/ui3d/)** · **[Watch Demo](https://meexss.github.io/maxel/watch/)** · **[Русская версия (README.ru.md)](README.ru.md)** · **[Language Spec (SPEC.md)](SPEC.md)** · **[Contributing](CONTRIBUTING.md)** · **[Security](SECURITY.md)**
+**[Live Studio (Full 3D UI + Arcs)](https://meexss.github.io/maxel/studio/)** · **[3D Showroom (.glb)](https://meexss.github.io/maxel/)** · **[Real 3D UI](https://meexss.github.io/maxel/ui3d/)** · **[Guide (RU)](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Install](docs/install.md)** · **[SPEC](SPEC.md)**
 
 ---
 
@@ -64,6 +64,7 @@ Open `http://127.0.0.1:4173/` and:
 
 | File | Description | Output |
 |---|---|---|
+| `examples/studio.maxel` | Full v0.5 showcase: 3D H1, `input`, `select`, `textarea`, `toggle`, 3D `image` cover, `arc-in`/`twist-arc` motion, 3D `table` | ~18 KB |
 | `examples/ui3d.maxel` | Real 3D semantic UI: extruded `<h1>`, live two-way `input`, tactile `button`, Z-lift `table` (0 WebGL!) | ~13.5 KB |
 | `examples/showroom.maxel` | Fullscreen AI 3D Showroom with PBR, Bloom, AgX, color filters, and drag-and-drop `.glb` | ~57.8 KB |
 | `examples/watch.maxel` | Hybrid landing page: semantic HTML/CSS + reactive state + spring buttons + 3D watch stage | ~23.7 KB |
@@ -76,6 +77,7 @@ Open `http://127.0.0.1:4173/` and:
 - [x] Self-contained `.glb` (glTF 2.0) drag-and-drop loader for Blender / Blender MCP
 - [x] Embedded `.glb` textures (`baseColor`, `normalMap`, `metallicRoughness`, `emissive`) + node hierarchy & `part "body"` targeting + live Parts Inspector
 - [x] Real 3D semantic UI (`mode: 3d`, `depth`, `tilt`) for `heading`, `input` (`bind:`), `button`, `card`, and `table` (zero WebGL overhead)
+- [x] Full 3D form suite (`select`, `textarea`, `toggle`), 3D `image` cover, arc/twist/axis-stretch animations, `maxel init`, docs & one-line installers
 - [ ] Procedural `assembly` CSG/modeling operations (`loft`, `bevel`, `subdiv`, `lathe`, `mirror.x`)
 - [ ] WebGPU backend with automatic WebGL2 fallback
 - [ ] Browser WASM playground (live `.maxel` editor + 1-click deploy)
