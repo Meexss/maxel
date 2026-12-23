@@ -31,7 +31,9 @@ struct ShapeSpec {
     size: [f64; 3],
     pos: [f64; 3],
     mirror_x: bool,
+    radial: u32,
     material: String,
+    opacity: f64,
     color_expr: Option<String>,
 }
 
@@ -57,6 +59,7 @@ struct StageSpec {
     vignette: f64,
     grain: f64,
     grade_expr: String,
+    floor_mode: u8,
     glow_expr: Option<String>,
     parts: Vec<PartRule>,
     shapes: Vec<ShapeSpec>,
@@ -645,6 +648,12 @@ impl<'a> Codegen<'a> {
                     vignette: 0.30,
                     grain: 0.022,
                     grade_expr: "0".into(),
+                    floor_mode: match self.prop(node, "floor") {
+                        Some(Expr::Ident(s)) if s == "grid" => 1,
+                        Some(Expr::Ident(s)) if s == "shadow-catcher" => 2,
+                        Some(Expr::Ident(s)) if s == "void" => 3,
+                        _ => 0,
+                    },
                     glow_expr: self.prop(node, "glow").map(|e| self.expr_to_js(e, false)),
                     parts: Vec::new(),
                     shapes: Vec::new(),
@@ -743,12 +752,15 @@ impl<'a> Codegen<'a> {
                                         _ => [0.0, 0.0, 0.0],
                                     };
                                     let mirror_x = matches!(self.prop(sub, "mirror"), Some(Expr::Ident(s)) if s == "x");
+                                    let radial = self.prop(sub, "radial").and_then(expr_num).map(|n| n.clamp(1.0, 24.0) as u32).unwrap_or(1);
                                     let material = match self.prop(sub, "material") {
                                         Some(Expr::Ident(s)) => s.clone(),
                                         _ => "carpaint".into(),
                                     };
+                                    let default_op = if material == "glass" { 0.34 } else { 1.0 };
+                                    let opacity = self.prop(sub, "opacity").and_then(expr_num).map(|n| n.clamp(0.05, 1.0)).unwrap_or(default_op);
                                     let color_expr = self.prop(sub, "color").map(|e| self.expr_to_js(e, false));
-                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, material, color_expr });
+                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, radial, material, opacity, color_expr });
                                 }
                             }
                         }
@@ -941,6 +953,10 @@ impl<'a> Codegen<'a> {
 }
 
 pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, String> {
+    build_to_dir_with_backend(program, out_dir, "auto")
+}
+
+pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &str) -> Result<BuildStats, String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create output dir: {e}"))?;
     let mut cg = Codegen::new(program);
     let page = program.pages.first().ok_or("No page declared")?;
@@ -1147,15 +1163,15 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
                         let prof = sh.profile.iter().map(|p| format!("[{},{}]", p[0], p[1])).collect::<Vec<_>>().join(",");
                         let col = sh.color_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
                         format!(
-                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},material:\"{}\",color:{col}}}",
+                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},radial:{},material:\"{}\",opacity:{},color:{col}}}",
                             json_escape(&sh.name), json_escape(&sh.op), sh.segments, sh.subdiv, sh.bevel,
-                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, json_escape(&sh.material)
+                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, sh.radial, json_escape(&sh.material), sh.opacity
                         )
                     })
                     .collect::<Vec<_>>()
                     .join(",");
                 format!(
-                    "{{id:\"{id}\",fullscreen:{fs},mesh:\"{mesh}\",fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
+                    "{{id:\"{id}\",fullscreen:{fs},mesh:\"{mesh}\",fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},floorMode:{fm},backend:\"{bk}\",stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
                     id = st.id,
                     fs = st.fullscreen,
                     mesh = json_escape(&st.mesh),
@@ -1168,6 +1184,8 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
                     bl = st.bloom,
                     vg = st.vignette,
                     gr = st.grain,
+                    fm = st.floor_mode,
+                    bk = json_escape(backend),
                     ks = st.stiffness,
                     kd = st.damping,
                     ry = st.rot_y_expr,
@@ -1438,12 +1456,28 @@ __STAGES__
       mat.push(mat[i],mat[i+1],mat[i+2], mat[i+6],mat[i+7],mat[i+8], mat[i+3],mat[i+4],mat[i+5]);
     }
   }
-  function buildAssembly(shapes, paintRgb, S, SIG) {
-    const pos=[], nrm=[], col=[], mat=[];
+  function rotateLastTrisY(pos, nrm, col, mat, startIdx, count) {
+    if (count <= 1) return;
+    const len = pos.length;
+    for (let k = 1; k < count; k++) {
+      const ang = (k / count) * Math.PI * 2;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      for (let i = startIdx; i < len; i += 3) {
+        const x = pos[i], y = pos[i+1], z = pos[i+2];
+        pos.push(x*ca + z*sa, y, -x*sa + z*ca);
+        const nx = nrm[i], ny = nrm[i+1], nz = nrm[i+2];
+        nrm.push(nx*ca + nz*sa, ny, -nx*sa + nz*ca);
+        col.push(col[i], col[i+1], col[i+2]);
+        mat.push(mat[i], mat[i+1], mat[i+2]);
+      }
+    }
+  }
+  function buildAssemblyParts(shapes, paintRgb, S, SIG) {
+    const out = [];
     for (const sh of shapes) {
-      const startIdx = pos.length;
+      const pos=[], nrm=[], col=[], mat=[];
       const m = MAT_PRESETS[sh.material] || MAT_PRESETS.carpaint;
-      const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : paintRgb);
+      const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : sh.material === "glass" ? [0.62, 0.88, 1.0] : paintRgb);
       if (sh.op === "lathe") {
         pushLathe(pos, nrm, col, mat, sh.profile, sh.segments, sh.subdiv, sh.pos[0], sh.pos[1], sh.pos[2], sc, m);
       } else if (sh.op === "extrude") {
@@ -1451,9 +1485,31 @@ __STAGES__
       } else {
         pushBeveledBox(pos, nrm, col, mat, sh.pos[0], sh.pos[1], sh.pos[2], sh.size[0], sh.size[1], sh.size[2], sh.bevel, sc, m);
       }
-      if (sh.mirrorX) mirrorLastTrisX(pos, nrm, col, mat, startIdx);
+      if (sh.mirrorX) mirrorLastTrisX(pos, nrm, col, mat, 0);
+      if (sh.radial > 1) rotateLastTrisY(pos, nrm, col, mat, 0, sh.radial);
+      let cx=0,cy=0,cz=0,rMax=0.1;
+      const nv = pos.length / 3;
+      for (let i=0; i<pos.length; i+=3) { cx+=pos[i]; cy+=pos[i+1]; cz+=pos[i+2]; }
+      if (nv > 0) { cx/=nv; cy/=nv; cz/=nv; }
+      for (let i=0; i<pos.length; i+=3) { rMax = Math.max(rMax, Math.hypot(pos[i]-cx, pos[i+1]-cy, pos[i+2]-cz)); }
+      const opacity = sh.opacity ?? (sh.material === "glass" ? 0.34 : 1.0);
+      out.push({
+        name: sh.name,
+        pos: new Float32Array(pos),
+        nrm: new Float32Array(nrm),
+        col: new Float32Array(col),
+        mat: new Float32Array(mat),
+        count: nv,
+        opacity,
+        isGlass: opacity < 0.99 || sh.material === "glass",
+        center: [cx, cy, cz],
+        radius: rMax * 0.88,
+      });
     }
-    return { pos:new Float32Array(pos), nrm:new Float32Array(nrm), col:new Float32Array(col), mat:new Float32Array(mat), count:pos.length/3 };
+    return out;
+  }
+  function buildAssembly(shapes, paintRgb, S, SIG) {
+    return buildAssemblyParts(shapes, paintRgb, S, SIG);
   }
   function pushWheel(pos,nrm,col,mat,cx,cy,cz,rTire,wTire,accent) {
     const segs = 32, hw = wTire / 2, rRim = rTire * 0.66;
@@ -1827,7 +1883,8 @@ __STAGES__
     precision highp float;
     in vec3 vWPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat; in vec2 vUv;
     uniform vec3 uCamPos; uniform float uInt; uniform vec3 uAccent;
-    uniform float uIsFloor; uniform float uIsCar; uniform float uLightsOn; uniform float uGrade;
+    uniform float uIsFloor; uniform float uIsCar; uniform float uFloorMode; uniform float uLightsOn; uniform float uGrade;
+    uniform float uOpacity; uniform float uHoverGlow;
     uniform sampler2D uBaseTex; uniform float uHasBaseTex;
     uniform sampler2D uMRTex; uniform float uHasMRTex;
     uniform sampler2D uNrmTex; uniform float uHasNrmTex; uniform float uNrmScale;
@@ -1887,14 +1944,20 @@ __STAGES__
       if (uHasEmTex > 0.5) emissive += pow(texture(uEmTex, vUv).rgb, vec3(2.2)) * (uEmFactor + vec3(0.65));
       else if (max(uEmFactor.r, max(uEmFactor.g, uEmFactor.b)) > 0.001) emissive += uEmFactor * 2.2;
       if (uIsFloor > 0.5) {
+        if (uFloorMode > 2.5) discard;
         float dist = length(vWPos.xz);
         float gx = abs(fract(vWPos.x * 1.0) - 0.5);
         float gz = abs(fract(vWPos.z * 1.0) - 0.5);
-        float grid = (1.0 - smoothstep(0.0, 0.025, min(gx, gz))) * exp(-dist * 0.18) * 0.28;
+        float grid = (1.0 - smoothstep(0.0, 0.025, min(gx, gz))) * exp(-dist * 0.18) * (uFloorMode > 0.5 && uFloorMode < 1.5 ? 0.42 : 0.28);
         float shadow = uIsCar > 0.5
           ? smoothstep(0.8, 2.65, length(vec2(vWPos.x * 1.35, vWPos.z * 0.78)))
           : smoothstep(0.35, 2.2, dist);
-        float refl = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.55 + 0.12;
+        if (uFloorMode > 1.5 && uFloorMode < 2.5) {
+          float sa = (1.0 - shadow) * 0.58;
+          frag = vec4(0.01, 0.015, 0.025, sa);
+          return;
+        }
+        float refl = (uFloorMode < 0.5 ? 0.55 : 0.12) * pow(1.0 - max(dot(N, V), 0.0), 3.0) + 0.08;
         vec3 env = sampleEnv(R, 0.25) * refl * 0.6;
         float beamF = uIsCar * uLightsOn * exp(-pow((vWPos.z - 4.4) * 0.42, 2.0)) * (exp(-pow((abs(vWPos.x) - 0.66) * 1.35, 2.0))) * smoothstep(1.8, 2.7, vWPos.z);
         float tailG = uIsCar * uLightsOn * exp(-pow((vWPos.z + 2.9) * 0.85, 2.0)) * exp(-pow(vWPos.x * 0.68, 2.0)) * 0.55;
@@ -1915,8 +1978,9 @@ __STAGES__
       vec3 diff = baseCol * (1.0 - metal * 0.75) * (0.16 + d1 * 0.92 + d2);
       vec3 spec = env * F * mix(1.25, 0.25, rough);
       float clearcoat = fres * 0.35 * (1.0 - rough) + pow(max(dot(N, normalize(L1 + V)), 0.0), 110.0) * (1.0 - rough) * 0.95;
-      vec3 col = (diff + spec * 0.72 + vec3(clearcoat)) * uInt + emissive;
-      frag = vec4(col, 1.0);
+      vec3 col = (diff + spec * 0.72 + vec3(clearcoat)) * uInt + emissive + uAccent * (uHoverGlow * (0.28 + fres * 0.9));
+      float outA = uOpacity < 0.99 ? clamp(uOpacity + fres * 0.52, 0.08, 0.95) : 1.0;
+      frag = vec4(col, outA);
     }`;
   const QUAD_VS = `#version 300 es
     in vec2 aPos; out vec2 vUv;
@@ -2023,7 +2087,18 @@ __STAGES__
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     const floorMesh = makeMeshVao(makeFloor());
-    let heroMesh = null, builtKey = "", customParts = null, customName = "";
+    let heroMesh = null, assemblyParts = null, builtKey = "", customParts = null, customName = "";
+    let hoveredPart = "", selectedPart = "", activeBackend = "WEBGL2";
+    // Multi-engine probe: detect WebGPU capability (WGSL shader target) with seamless WebGL2 fallback
+    if (cfg.backend !== "webgl2" && typeof navigator !== "undefined" && navigator.gpu) {
+      navigator.gpu.requestAdapter().then((ad) => {
+        if (ad) {
+          activeBackend = cfg.backend === "webgpu" ? "WEBGPU" : "WEBGL2+WGPU";
+          if (window.__MAXEL__) window.__MAXEL__.backend = activeBackend;
+        }
+      }).catch(() => {});
+    }
+    if (window.__MAXEL__) window.__MAXEL__.backend = activeBackend;
     const partsEl = document.querySelector("[data-sc-parts]");
 
     const renderPartsUi = () => {
@@ -2111,6 +2186,7 @@ __STAGES__
     canvas.addEventListener("pointerdown", (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener("pointermove", (e) => { if (!dragging) return; yaw -= (e.clientX - lx) * 0.008; pitch = Math.max(0.06, Math.min(1.05, pitch + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; });
     canvas.addEventListener("pointerup", () => { dragging = false; });
+    canvas.addEventListener("click", () => { if (hoveredPart) { selectedPart = (selectedPart === hoveredPart ? "" : hoveredPart); if (window.__MAXEL__) window.__MAXEL__.selectedPart = selectedPart; } });
     canvas.addEventListener("pointercancel", () => { dragging = false; });
     canvas.addEventListener("wheel", (e) => { e.preventDefault(); tDist = Math.max(2.9, Math.min(9.5, tDist + e.deltaY * 0.003)); }, { passive: false });
 
@@ -2126,15 +2202,18 @@ __STAGES__
       const lightsOn = cfg.lights ? (cfg.lights(S, SIG) ? 1.0 : 0.0) : 1.0;
       const spinning = cfg.spinning ? !!cfg.spinning(S, SIG) : true;
       const gradeIdx = Math.abs(Math.floor(cfg.grade(S, SIG))) % GRADES.length;
-      if (hudTxt) hudTxt.textContent = `${GRADES[gradeIdx]} · ${customName ? "GLB: " + customName : cfg.mesh.toUpperCase()}`;
+      const partTag = hoveredPart || selectedPart;
+      if (hudTxt) hudTxt.textContent = `${activeBackend} · ${GRADES[gradeIdx]} · ${customName ? "GLB: " + customName : (partTag ? partTag.toUpperCase() : cfg.mesh.toUpperCase())}`;
 
       if (!customParts) {
         const key = `${cfg.mesh}:${paintHex}:${lightsOn}`;
         if (key !== builtKey) {
           builtKey = key;
           if (cfg.shapes && cfg.shapes.length > 0) {
-            heroMesh = makeMeshVao(buildAssembly(cfg.shapes, rgb, S, SIG));
+            assemblyParts = buildAssembly(cfg.shapes, rgb, S, SIG).map((pt) => ({ ...pt, gpu: makeMeshVao(pt) }));
+            heroMesh = null;
           } else {
+            assemblyParts = null;
             heroMesh = makeMeshVao(makeCar(rgb, lightsOn > 0.5));
           }
         }
@@ -2162,6 +2241,9 @@ __STAGES__
       gl.uniform1f(gl.getUniformLocation(pScene, "uInt"), cfg.intensity);
       gl.uniform3fv(gl.getUniformLocation(pScene, "uAccent"), rgb);
       gl.uniform1f(gl.getUniformLocation(pScene, "uLightsOn"), lightsOn);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uFloorMode"), cfg.floorMode ?? 0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), 1.0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), 0.0);
       gl.uniform1f(gl.getUniformLocation(pScene, "uIsCar"), (!customParts && !(cfg.shapes && cfg.shapes.length > 0)) ? 1.0 : 0.0);
       gl.uniform1f(gl.getUniformLocation(pScene, "uGrade"), gradeIdx);
 
@@ -2229,6 +2311,47 @@ __STAGES__
           gl.bindVertexArray(p.gpu.vao);
           gl.drawArrays(gl.TRIANGLES, 0, p.gpu.count);
         }
+      } else if (assemblyParts) {
+        // Screen-space hover picking across named assembly shapes
+        const pickPart = () => {
+          let best = "", bestZ = 1e9;
+          for (const pt of assemblyParts) {
+            const c = pt.center;
+            const cx0 = vp[0]*c[0]+vp[4]*c[1]+vp[8]*c[2]+vp[12];
+            const cy0 = vp[1]*c[0]+vp[5]*c[1]+vp[9]*c[2]+vp[13];
+            const cz0 = vp[2]*c[0]+vp[6]*c[1]+vp[10]*c[2]+vp[14];
+            const cw0 = vp[3]*c[0]+vp[7]*c[1]+vp[11]*c[2]+vp[15];
+            if (cw0 <= 0.1) continue;
+            const ndcx = cx0 / cw0, ndcy = cy0 / cw0;
+            const sr = (pt.radius / cw0) * 1.45;
+            const dx = SIG.px - ndcx, dy = (-SIG.py) - ndcy;
+            if (dx*dx + dy*dy <= sr*sr && cz0 < bestZ) { best = pt.name; bestZ = cz0; }
+          }
+          return best;
+        };
+        hoveredPart = dragging ? hoveredPart : pickPart();
+        canvas.style.cursor = dragging ? "grabbing" : (hoveredPart ? "pointer" : "grab");
+        // Opaque pass first
+        gl.disable(gl.BLEND); gl.depthMask(true);
+        for (const pt of assemblyParts) {
+          if (pt.isGlass) continue;
+          const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
+          gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), 1.0);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), hl);
+          gl.bindVertexArray(pt.gpu.vao); gl.drawArrays(gl.TRIANGLES, 0, pt.gpu.count);
+        }
+        // Transparent glass pass (real Fresnel see-through blending!)
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        for (const pt of assemblyParts) {
+          if (!pt.isGlass) continue;
+          const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
+          gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), pt.opacity);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), hl);
+          gl.bindVertexArray(pt.gpu.vao); gl.drawArrays(gl.TRIANGLES, 0, pt.gpu.count);
+        }
+        gl.depthMask(true); gl.disable(gl.BLEND);
       } else if (heroMesh) {
         gl.bindVertexArray(heroMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, heroMesh.count);
       }

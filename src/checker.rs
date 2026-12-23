@@ -209,6 +209,7 @@ fn check_expr(
                 "arc-in", "twist-arc", "float", "stretch", "squeeze", "pulse", "orbit-arc",
                 "x", "y", "z", "lathe", "bevel", "extrude",
                 "carpaint", "chrome", "glass", "matte", "carbon", "emissive", "gold", "copper",
+                "reflective", "grid", "shadow-catcher", "void",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {

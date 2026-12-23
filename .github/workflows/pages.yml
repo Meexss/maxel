@@ -33,6 +33,7 @@ jobs:
           ./target/release/maxel build examples/ui3d.maxel -o dist/ui3d
           ./target/release/maxel build examples/studio.maxel -o dist/studio
           ./target/release/maxel build examples/sculpture.maxel -o dist/sculpture
+          ./target/release/maxel build examples/reactor.maxel -o dist/reactor
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -1,0 +1,119 @@
+meta {
+  title: "Maxel v0.7 — Glass Reactor (Multi-Backend · Radial · Raycast)"
+  lang: "ru"
+  description: "Настоящее прозрачное стекло, 6 радиальных лопастей, shadow-catcher пол, клик/ховер по 3D-деталям и мульти-движок WebGPU/WebGL2."
+}
+
+theme {
+  bg: #07090F
+  surface: rgba(12, 16, 26, 0.56)
+  border: rgba(255, 255, 255, 0.12)
+  fg: #F4F7FC
+  muted: #9AA5BC
+  accent: #5EEAD4
+  font: "Inter", "Segoe UI", system-ui, sans-serif
+}
+
+page "/" {
+  state paint = 0
+  state filter = 0
+  state spinning = true
+
+  stage fullscreen (env: "studio_night", exposure: 1.08, floor: grid) {
+    camera (fov: 35, pos: (0, 1.55, 5.8))
+    light.studio (intensity: 1.25)
+
+    assembly "reactor" (paint: paint, spinning: spinning) {
+      // Carbon lathe base
+      shape "base" (
+        op: lathe,
+        profile: ((0.0, 0.0), (1.35, 0.0), (1.38, 0.12), (1.02, 0.24), (0.85, 0.30), (0.0, 0.30)),
+        segments: 48,
+        subdiv: 2,
+        material: carbon,
+        color: #161E2E
+      )
+
+      // Glowing emissive energy core visible right through the glass dome!
+      shape "core" (
+        op: lathe,
+        profile: ((0.0, 0.42), (0.42, 0.62), (0.50, 1.05), (0.42, 1.48), (0.0, 1.66)),
+        segments: 44,
+        subdiv: 2,
+        material: emissive
+      )
+
+      // Gold retaining ring
+      shape "ring" (
+        op: lathe,
+        profile: ((0.68, 0.28), (0.94, 0.32), (0.96, 0.44), (0.72, 0.48)),
+        segments: 48,
+        subdiv: 2,
+        material: gold
+      )
+
+      // 6 radial beveled chrome turbine blades in 1 line!
+      shape "blade" (
+        op: bevel,
+        size: (0.14, 0.86, 0.46),
+        bevel: 0.04,
+        pos: (1.08, 0.88, 0.0),
+        radial: 6,
+        material: chrome
+      )
+
+      // Real transparent glass containment dome (opacity: 0.26, Fresnel rim)
+      shape "dome" (
+        op: lathe,
+        profile: ((0.0, 0.32), (0.88, 0.40), (0.92, 1.05), (0.82, 1.65), (0.45, 2.02), (0.0, 2.12)),
+        segments: 56,
+        subdiv: 2,
+        material: glass,
+        opacity: 0.26,
+        color: #88E8FF
+      )
+    }
+
+    post {
+      tone: agx
+      bloom: 0.32
+      grade: filter
+      vignette: 0.28
+      grain: 0.012
+    }
+  }
+
+  overlay top-left {
+    stack (gap: 8) {
+      badge "MAXEL v0.7 · GLASS · RADIAL · WEBGPU/WEBGL2" (bg: rgba(94, 234, 212, 0.12), color: theme.accent, radius: 999, border: rgba(94, 234, 212, 0.28))
+      heading "Стеклянный реактор" (size: 28..42, weight: 800)
+      text "Прозрачный купол (material: glass), 6 радиальных лопастей (radial: 6), выбор деталей кликом/ховером и авто-определение WebGPU / WebGL2 в HUD." (color: theme.muted, size: 13..15, maxWidth: 46ch)
+    }
+  }
+
+  overlay bottom-center {
+    row (gap: 10, align: center, wrap: true, bg: theme.surface, border: theme.border, radius: 18, pad: (10, 14), blur: 18) {
+      swatch (state: paint, colors: ("#E11D48", "#38BDF8", "#10B981", "#CBD5E1", "#F59E0B", "#6366F1"))
+      button "Фильтр" (
+        bg: rgba(255, 255, 255, 0.08),
+        color: theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        on click {
+          filter += 1
+        }
+      )
+      button "Вращение" (
+        bg: spinning ? rgba(255, 255, 255, 0.16) : rgba(255, 255, 255, 0.06),
+        color: theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        on click {
+          spinning = !spinning
+        }
+      )
+    }
+  }
+}

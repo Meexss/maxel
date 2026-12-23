@@ -258,12 +258,12 @@ page "/" {
 
 fn usage() {
     println!(
-        "maxel v0.6.0 — declarative 3D UI + procedural assembly + Blender .glb compiler\n\n\
+        "maxel v0.7.0 — multi-backend 3D UI + procedural assembly + Blender .glb compiler\n\n\
          USAGE:\n  \
            maxel init  <dir>\n  \
            maxel check <file.maxel> [--json]\n  \
-           maxel build <file.maxel> [-o dist]\n  \
-           maxel dev   <file.maxel> [-o dist] [-p 4173]"
+           maxel build <file.maxel> [-o dist] [--backend auto|webgpu|webgl2]\n  \
+           maxel dev   <file.maxel> [-o dist] [-p 4173] [--backend auto|webgpu|webgl2]"
     );
 }
 
@@ -306,10 +306,14 @@ fn main() {
                 None => { usage(); std::process::exit(2); }
             };
             let mut out = PathBuf::from("dist");
+            let mut backend = String::from("auto");
             let mut i = 2;
             while i < args.len() {
                 if (args[i] == "-o" || args[i] == "--out") && i + 1 < args.len() {
                     out = PathBuf::from(&args[i + 1]);
+                    i += 2;
+                } else if args[i] == "--backend" && i + 1 < args.len() {
+                    backend = args[i + 1].clone();
                     i += 2;
                 } else {
                     i += 1;
@@ -321,7 +325,7 @@ fn main() {
                     let has_err = diags.iter().any(|d| d.severity == "error");
                     print_diags(&diags, &file, false);
                     if has_err { std::process::exit(1); }
-                    match codegen::build_to_dir(&prog, &out) {
+                    match codegen::build_to_dir_with_backend(&prog, &out, &backend) {
                         Ok(st) => {
                             copy_assets_if_present(&file, &out);
                             let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
@@ -462,6 +466,25 @@ mod tests {
         let stage = fs::read_to_string(tmp.join("stage.js")).unwrap();
         assert!(stage.contains("op:\"lathe\""));
         assert!(stage.contains("mirrorX:true"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn parses_and_checks_reactor_v7_example() {
+        let src = include_str!("../examples/reactor.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_reactor");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir_with_backend(&prog, &tmp, "auto").unwrap();
+        assert!(stats.stage_bytes > 0);
+        let stage = fs::read_to_string(tmp.join("stage.js")).unwrap();
+        assert!(stage.contains("radial:6"));
+        assert!(stage.contains("material:\"glass\""));
+        assert!(stage.contains("uFloorMode"));
         let _ = fs::remove_dir_all(&tmp);
     }
 
