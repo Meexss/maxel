@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler (~514 KB) → clean static `dist/` ready for any browser and any host. No `node_modules`.
 
-**[Русская версия (README.ru.md)](README.ru.md)** · **[Language Spec (SPEC.md)](SPEC.md)** · **[Contributing](CONTRIBUTING.md)** · **[Security](SECURITY.md)**
+**[Live Demo (3D Showroom)](https://meexss.github.io/maxel/)** · **[Watch Demo](https://meexss.github.io/maxel/watch/)** · **[Русская версия (README.ru.md)](README.ru.md)** · **[Language Spec (SPEC.md)](SPEC.md)** · **[Contributing](CONTRIBUTING.md)** · **[Security](SECURITY.md)**
 
 ---
 
