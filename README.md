@@ -73,7 +73,7 @@ Open `http://127.0.0.1:4173/` and:
 - [x] Fluid ranges (`36..64` → CSS `clamp()`), responsive `collapse: mobile`, spring physics
 - [x] Fullscreen WebGL2 stage with analytic Studio IBL, FBO Bloom, AgX, and 4 color-grading filters
 - [x] Self-contained `.glb` (glTF 2.0) drag-and-drop loader for Blender / Blender MCP
-- [ ] Embedded `.glb` textures (`baseColor`, `normalMap`, `metallicRoughness`, `emissive`) + node targeting (`part "body"`)
+- [x] Embedded `.glb` textures (`baseColor`, `normalMap`, `metallicRoughness`, `emissive`) + node hierarchy & `part "body"` targeting + live Parts Inspector
 - [ ] Procedural `assembly` CSG/modeling operations (`loft`, `bevel`, `subdiv`, `lathe`, `mirror.x`)
 - [ ] WebGPU backend with automatic WebGL2 fallback
 - [ ] Browser WASM playground (live `.maxel` editor + 1-click deploy)

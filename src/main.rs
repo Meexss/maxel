@@ -186,7 +186,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
 
 fn usage() {
     println!(
-        "maxel v0.2.0 — declarative UI + spring motion + 3D compiler\n\n\
+        "maxel v0.3.0 — declarative UI + spring motion + 3D compiler\n\n\
          USAGE:\n  \
            maxel check <file.maxel> [--json]\n  \
            maxel build <file.maxel> [-o dist]\n  \
@@ -324,6 +324,21 @@ mod tests {
         let diags = checker::check_program(&prog);
         let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
         assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+    }
+
+    #[test]
+    fn rejects_part_outside_model() {
+        let src = r#"
+            page "/" {
+                stage fullscreen {
+                    part "body" (roughness: 0.2)
+                }
+            }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let diags = checker::check_program(&prog);
+        assert!(diags.iter().any(|d| d.rule == "part-outside-model"));
     }
 
     #[test]

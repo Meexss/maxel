@@ -18,7 +18,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
 
     let known_nodes: HashSet<&str> = [
         "section", "row", "stack", "grid", "card", "heading", "text", "badge", "button",
-        "stage", "camera", "light.studio", "mesh", "model", "assembly", "post", "overlay",
+        "stage", "camera", "light.studio", "mesh", "model", "assembly", "part", "post", "overlay",
         "swatch", "file",
     ]
     .into_iter()
@@ -45,7 +45,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         }
 
         for node in &page.nodes {
-            check_node(node, &theme_keys, &states, &known_nodes, &known_meshes, false, &mut diags);
+            check_node(node, &theme_keys, &states, &known_nodes, &known_meshes, false, false, &mut diags);
         }
     }
 
@@ -59,6 +59,7 @@ fn check_node(
     known_nodes: &HashSet<&str>,
     known_meshes: &HashSet<&str>,
     in_stage: bool,
+    in_model: bool,
     diags: &mut Vec<Diagnostic>,
 ) {
     if !known_nodes.contains(node.kind.as_str()) {
@@ -68,7 +69,7 @@ fn check_node(
             message: format!("Unknown node `{}`.", node.kind),
             line: node.span.line,
             col: node.span.col,
-            fix_hint: "Use one of: section, row, stack, grid, card, heading, text, badge, button, stage, camera, light.studio, mesh.".into(),
+            fix_hint: "Use one of: section, row, stack, grid, card, heading, text, badge, button, stage, camera, light.studio, mesh, model, assembly, part, post.".into(),
         });
     }
 
@@ -81,6 +82,17 @@ fn check_node(
             line: node.span.line,
             col: node.span.col,
             fix_hint: "Wrap this node inside `stage (ratio: 1) { ... }`.".into(),
+        });
+    }
+
+    if node.kind == "part" && !in_model {
+        diags.push(Diagnostic {
+            severity: "error",
+            rule: "part-outside-model".into(),
+            message: "`part` must be placed inside a `model`, `assembly`, or `mesh` block.".into(),
+            line: node.span.line,
+            col: node.span.col,
+            fix_hint: "Wrap `part \"body\" (...)` inside `model \"...\" { ... }` or `assembly \"car\" { ... }`.".into(),
         });
     }
 
@@ -161,8 +173,9 @@ fn check_node(
     }
 
     let child_in_stage = in_stage || node.kind == "stage";
+    let child_in_model = in_model || matches!(node.kind.as_str(), "model" | "assembly" | "mesh");
     for child in &node.children {
-        check_node(child, theme_keys, states, known_nodes, known_meshes, child_in_stage, diags);
+        check_node(child, theme_keys, states, known_nodes, known_meshes, child_in_stage, child_in_model, diags);
     }
 }
 

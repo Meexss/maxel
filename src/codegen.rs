@@ -12,6 +12,15 @@ pub struct BuildStats {
     pub stage_count: usize,
 }
 
+struct PartRule {
+    name: String,
+    color_expr: Option<String>,
+    metal_expr: Option<String>,
+    rough_expr: Option<String>,
+    emissive_expr: Option<String>,
+    visible_expr: Option<String>,
+}
+
 struct StageSpec {
     id: String,
     fullscreen: bool,
@@ -35,6 +44,7 @@ struct StageSpec {
     grain: f64,
     grade_expr: String,
     glow_expr: Option<String>,
+    parts: Vec<PartRule>,
 }
 
 struct Binding {
@@ -397,6 +407,7 @@ impl<'a> Codegen<'a> {
                     grain: 0.022,
                     grade_expr: "0".into(),
                     glow_expr: self.prop(node, "glow").map(|e| self.expr_to_js(e, false)),
+                    parts: Vec::new(),
                 };
 
                 for child in &node.children {
@@ -452,13 +463,27 @@ impl<'a> Codegen<'a> {
                                     spec.damping = prop_num(args, "damping").unwrap_or(20.0);
                                 }
                             }
+                            for sub in &child.children {
+                                if sub.kind == "part" {
+                                    if let Some(pname) = &sub.label {
+                                        spec.parts.push(PartRule {
+                                            name: pname.clone(),
+                                            color_expr: self.prop(sub, "color").map(|e| self.expr_to_js(e, false)),
+                                            metal_expr: self.prop(sub, "metal").map(|e| self.expr_to_js(e, false)),
+                                            rough_expr: self.prop(sub, "roughness").map(|e| self.expr_to_js(e, false)),
+                                            emissive_expr: self.prop(sub, "emissive").map(|e| self.expr_to_js(e, false)),
+                                            visible_expr: self.prop(sub, "visible").map(|e| self.expr_to_js(e, false)),
+                                        });
+                                    }
+                                }
+                            }
                         }
                         _ => {}
                     }
                 }
 
                 let hud = if fullscreen {
-                    "<div class=\"sc-hud\" data-sc-hud=\"1\"><span class=\"sc-hud-dot\"></span><span data-sc-hud-text=\"1\">STUDIO · PROCEDURAL CAR</span></div><div class=\"sc-drop\" data-sc-drop=\"1\">Отпусти .glb модель из Blender / Blender MCP</div>"
+                    "<div class=\"sc-hud\" data-sc-hud=\"1\"><span class=\"sc-hud-dot\"></span><span data-sc-hud-text=\"1\">STUDIO · PROCEDURAL CAR</span></div><div class=\"sc-parts\" data-sc-parts=\"1\" hidden></div><div class=\"sc-drop\" data-sc-drop=\"1\">Отпусти .glb модель из Blender / Blender MCP</div>"
                 } else {
                     "<div class=\"sc-stage-hint\">drag / scroll</div>"
                 };
@@ -633,7 +658,7 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
 
     let body_extra = if cg.has_fullscreen_stage { "overflow:hidden;height:100vh;" } else { "" };
     let stage_css = if has_stage {
-        ".sc-canvas{position:relative;z-index:2;width:100%;height:100%;display:block;cursor:grab;touch-action:none}.sc-canvas:active{cursor:grabbing}.sc-stage-glow{position:absolute;inset:12%;border-radius:999px;filter:blur(72px);opacity:.34;z-index:1;transition:background-color .55s ease;pointer-events:none}.sc-stage-hint{position:absolute;bottom:14px;right:18px;z-index:3;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:rgba(244,247,252,.42);pointer-events:none}.sc-hud{position:fixed;top:24px;right:28px;z-index:25;display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:rgba(10,14,22,.56);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:11px;font-weight:700;letter-spacing:.08em;color:#d6e0f0;pointer-events:none}.sc-hud-dot{width:7px;height:7px;border-radius:99px;background:#5EEAD4;box-shadow:0 0 12px #5EEAD4}.sc-drop{position:fixed;inset:18px;z-index:50;display:none;place-items:center;border:2px dashed #5EEAD4;border-radius:24px;background:rgba(7,12,20,.78);backdrop-filter:blur(14px);font-size:20px;font-weight:700;color:#5EEAD4;pointer-events:none}.sc-drop.active{display:grid}.sc-swatches{display:inline-flex;align-items:center;gap:7px;padding:0 6px}.sc-swatch{width:24px;height:24px;border-radius:999px;border:2px solid rgba(255,255,255,.22);cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),box-shadow .25s ease;padding:0}.sc-swatch:hover{transform:scale(1.16)}.sc-swatch.active{border-color:#fff;transform:scale(1.14);box-shadow:0 0 0 3px rgba(255,255,255,.16)}.sc-file-btn{display:inline-flex;align-items:center;padding:9px 14px;border-radius:12px;background:rgba(94,234,212,.14);border:1px solid rgba(94,234,212,.38);color:#5EEAD4;font-size:13.5px;font-weight:700;cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),background .2s ease;white-space:nowrap}.sc-file-btn:hover{transform:scale(1.04);background:rgba(94,234,212,.22)}"
+        ".sc-canvas{position:relative;z-index:2;width:100%;height:100%;display:block;cursor:grab;touch-action:none}.sc-canvas:active{cursor:grabbing}.sc-stage-glow{position:absolute;inset:12%;border-radius:999px;filter:blur(72px);opacity:.34;z-index:1;transition:background-color .55s ease;pointer-events:none}.sc-stage-hint{position:absolute;bottom:14px;right:18px;z-index:3;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:rgba(244,247,252,.42);pointer-events:none}.sc-hud{position:fixed;top:24px;right:28px;z-index:25;display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:rgba(10,14,22,.56);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:11px;font-weight:700;letter-spacing:.08em;color:#d6e0f0;pointer-events:none}.sc-hud-dot{width:7px;height:7px;border-radius:99px;background:#5EEAD4;box-shadow:0 0 12px #5EEAD4}.sc-parts{position:fixed;top:64px;right:28px;z-index:25;width:272px;max-height:calc(100vh - 180px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:rgba(10,14,22,.64);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:12px;color:#dce4f2;pointer-events:auto}.sc-parts[hidden]{display:none}.sc-parts-hd{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;padding:0 2px 4px}.sc-part-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}.sc-part-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;max-width:110px}.sc-part-badges{display:flex;gap:3px;align-items:center}.sc-tb{font-size:9px;padding:1px 4px;border-radius:4px;background:rgba(94,234,212,.16);color:#5EEAD4;font-weight:700}.sc-pbtn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e2e8f0;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:700;cursor:pointer}.sc-pbtn.on{background:#5EEAD4;color:#071012;border-color:#5EEAD4}.sc-drop{position:fixed;inset:18px;z-index:50;display:none;place-items:center;border:2px dashed #5EEAD4;border-radius:24px;background:rgba(7,12,20,.78);backdrop-filter:blur(14px);font-size:20px;font-weight:700;color:#5EEAD4;pointer-events:none}.sc-drop.active{display:grid}.sc-swatches{display:inline-flex;align-items:center;gap:7px;padding:0 6px}.sc-swatch{width:24px;height:24px;border-radius:999px;border:2px solid rgba(255,255,255,.22);cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),box-shadow .25s ease;padding:0}.sc-swatch:hover{transform:scale(1.16)}.sc-swatch.active{border-color:#fff;transform:scale(1.14);box-shadow:0 0 0 3px rgba(255,255,255,.16)}.sc-file-btn{display:inline-flex;align-items:center;padding:9px 14px;border-radius:12px;background:rgba(94,234,212,.14);border:1px solid rgba(94,234,212,.38);color:#5EEAD4;font-size:13.5px;font-weight:700;cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),background .2s ease;white-space:nowrap}.sc-file-btn:hover{transform:scale(1.04);background:rgba(94,234,212,.22)}"
     } else {
         ""
     };
@@ -711,8 +736,21 @@ pub fn build_to_dir(program: &Program, out_dir: &Path) -> Result<BuildStats, Str
                 let pf = st.paint_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
                 let lf = st.lights_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
                 let sf = st.spin_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
+                let parts_js = st
+                    .parts
+                    .iter()
+                    .map(|pr| {
+                        let c = pr.color_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
+                        let m = pr.metal_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
+                        let r = pr.rough_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
+                        let e = pr.emissive_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
+                        let v = pr.visible_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
+                        format!("{{name:\"{}\",color:{c},metal:{m},rough:{r},emissive:{e},visible:{v}}}", json_escape(&pr.name))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
                 format!(
-                    "{{id:\"{id}\",fullscreen:{fs},mesh:\"{mesh}\",fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},grade:(S,SIG)=>({gd})}}",
+                    "{{id:\"{id}\",fullscreen:{fs},mesh:\"{mesh}\",fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},grade:(S,SIG)=>({gd}),parts:[{parts_js}]}}",
                     id = st.id,
                     fs = st.fullscreen,
                     mesh = json_escape(&st.mesh),
@@ -964,61 +1002,232 @@ __STAGES__
     pushTriSmooth(pos,nrm,col,mat,[-S,0,-S],[S,0,S],[S,0,-S],n,n,n,c,m);
     return { pos:new Float32Array(pos), nrm:new Float32Array(nrm), col:new Float32Array(col), mat:new Float32Array(mat), count:pos.length/3 };
   }
-  // Minimal self-contained GLB (glTF 2.0 binary) loader for Blender / Blender MCP exports
-  function parseGlb(buffer) {
+  // Minimal self-contained GLB (glTF 2.0 binary) loader with PBR textures, node hierarchy & bounds checks
+  const mat4Ident = () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  const mat4FromTRS = (t, r, s) => {
+    const [x,y,z,w] = r || [0,0,0,1], [sx,sy,sz] = s || [1,1,1], [tx,ty,tz] = t || [0,0,0];
+    const x2=x+x, y2=y+y, z2=z+z, xx=x*x2, xy=x*y2, xz=x*z2, yy=y*y2, yz=y*z2, zz=z*z2, wx=w*x2, wy=w*y2, wz=w*z2;
+    return new Float32Array([
+      (1-(yy+zz))*sx, (xy+wz)*sx, (xz-wy)*sx, 0,
+      (xy-wz)*sy, (1-(xx+zz))*sy, (yz+wx)*sy, 0,
+      (xz+wy)*sz, (yz-wx)*sz, (1-(xx+yy))*sz, 0,
+      tx, ty, tz, 1
+    ]);
+  };
+  const xfPt = (m, v) => [m[0]*v[0]+m[4]*v[1]+m[8]*v[2]+m[12], m[1]*v[0]+m[5]*v[1]+m[9]*v[2]+m[13], m[2]*v[0]+m[6]*v[1]+m[10]*v[2]+m[14]];
+  const xfDir = (m, v) => norm([m[0]*v[0]+m[4]*v[1]+m[8]*v[2], m[1]*v[0]+m[5]*v[1]+m[9]*v[2], m[2]*v[0]+m[6]*v[1]+m[10]*v[2]]);
+  const isPot = (n) => n > 0 && (n & (n - 1)) === 0;
+  function makeSolidTex(gl, rgba) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return t;
+  }
+  function createGlTexFromImage(gl, img, sampler) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    const pot = isPot(img.width) && isPot(img.height);
+    if (pot) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, (sampler && sampler.wrapS) || gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, (sampler && sampler.wrapT) || gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    return t;
+  }
+  function matchPartRule(ruleName, partName) {
+    const a = String(ruleName || "").toLowerCase(), b = String(partName || "").toLowerCase();
+    if (!a || !b) return false;
+    if (a.endsWith("*")) return b.startsWith(a.slice(0, -1));
+    return a === b || b.includes(a);
+  }
+  async function parseGlb(buffer, gl, fallbackWhite, fallbackNormal) {
+    if (buffer.byteLength < 20) throw new Error("GLB file too small");
     const dv = new DataView(buffer);
     if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("Not a valid .glb binary file");
+    if (dv.getUint32(4, true) !== 2) throw new Error("Only glTF 2.0 binary (.glb) is supported");
+    const declaredLen = dv.getUint32(8, true);
+    const maxLen = Math.min(buffer.byteLength, declaredLen || buffer.byteLength);
     let offset = 12, json = null, bin = null;
-    while (offset < buffer.byteLength) {
+    while (offset + 8 <= maxLen) {
       const len = dv.getUint32(offset, true), type = dv.getUint32(offset + 4, true);
+      if (offset + 8 + len > maxLen) throw new Error("Corrupted GLB chunk bounds");
       const chunk = new Uint8Array(buffer, offset + 8, len);
       if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(chunk));
       else if (type === 0x004E4942) bin = buffer.slice(offset + 8, offset + 8 + len);
       offset += 8 + len;
     }
     if (!json || !bin) throw new Error("GLB missing JSON or BIN chunk");
-    const getAcc = (idx) => {
-      const a = json.accessors[idx], bv = json.bufferViews[a.bufferView];
-      const byteOff = (bv.byteOffset || 0) + (a.byteOffset || 0);
-      const comps = { SCALAR:1, VEC2:2, VEC3:3, VEC4:4 }[a.type] || 1;
-      const count = a.count * comps;
-      if (a.componentType === 5126) return new Float32Array(bin, byteOff, count);
-      if (a.componentType === 5123) return new Uint16Array(bin, byteOff, count);
-      if (a.componentType === 5125) return new Uint32Array(bin, byteOff, count);
-      return new Uint8Array(bin, byteOff, count);
+    const getViewSlice = (bvIdx) => {
+      const bv = json.bufferViews && json.bufferViews[bvIdx];
+      if (!bv) throw new Error("Invalid bufferView index");
+      const start = bv.byteOffset || 0, len = bv.byteLength || 0;
+      if (start < 0 || len < 0 || start + len > bin.byteLength) throw new Error("bufferView out of bounds");
+      return { start, len, stride: bv.byteStride || 0 };
     };
-    const pos=[], nrm=[], col=[], mat=[];
+    const getAcc = (idx) => {
+      const a = json.accessors && json.accessors[idx];
+      if (!a) throw new Error("Invalid accessor index");
+      const vs = getViewSlice(a.bufferView);
+      const byteOff = vs.start + (a.byteOffset || 0);
+      const comps = { SCALAR:1, VEC2:2, VEC3:3, VEC4:4 }[a.type] || 1;
+      const bpe = a.componentType === 5126 || a.componentType === 5125 ? 4 : (a.componentType === 5123 ? 2 : 1);
+      const stride = vs.stride || comps * bpe;
+      if (a.count > 0 && byteOff + (a.count - 1) * stride + comps * bpe > bin.byteLength) {
+        throw new Error("Accessor data out of bounds");
+      }
+      const dvBin = new DataView(bin);
+      const out = new Float32Array(a.count * comps);
+      const read = (pos) => {
+        if (a.componentType === 5126) return dvBin.getFloat32(pos, true);
+        if (a.componentType === 5125) return dvBin.getUint32(pos, true);
+        if (a.componentType === 5123) return dvBin.getUint16(pos, true);
+        return dvBin.getUint8(pos);
+      };
+      for (let i = 0; i < a.count; i++) {
+        for (let c = 0; c < comps; c++) out[i * comps + c] = read(byteOff + i * stride + c * bpe);
+      }
+      return { data: out, comps, count: a.count };
+    };
+    // Decode embedded glTF textures
+    const texCache = new Map();
+    const loadTex = async (texInfo) => {
+      if (!texInfo || texInfo.index === undefined) return null;
+      if (texCache.has(texInfo.index)) return texCache.get(texInfo.index);
+      const tdef = json.textures && json.textures[texInfo.index];
+      const idef = tdef && json.images && json.images[tdef.source];
+      if (!idef) return null;
+      const sampler = tdef.sampler !== undefined && json.samplers ? json.samplers[tdef.sampler] : null;
+      let blobUrl = null, srcUrl = null;
+      try {
+        if (idef.bufferView !== undefined) {
+          const vs = getViewSlice(idef.bufferView);
+          const bytes = new Uint8Array(bin, vs.start, vs.len);
+          blobUrl = URL.createObjectURL(new Blob([bytes], { type: idef.mimeType || "image/png" }));
+          srcUrl = blobUrl;
+        } else if (typeof idef.uri === "string" && idef.uri.startsWith("data:")) {
+          srcUrl = idef.uri;
+        }
+        if (!srcUrl) return null;
+        const img = await new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => res(im);
+          im.onerror = () => rej(new Error("Image decode failed"));
+          im.src = srcUrl;
+        });
+        const glTex = createGlTexFromImage(gl, img, sampler);
+        texCache.set(texInfo.index, glTex);
+        return glTex;
+      } catch (_) {
+        return null;
+      } finally {
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+      }
+    };
+    // Traverse scene node hierarchy
+    const rawItems = [];
     let minX=1e9,minY=1e9,minZ=1e9,maxX=-1e9,maxY=-1e9,maxZ=-1e9;
-    const rawMeshes = [];
-    for (const mesh of (json.meshes || [])) {
-      for (const p of (mesh.primitives || [])) {
-        if (p.attributes.POSITION === undefined) continue;
-        const P = getAcc(p.attributes.POSITION);
-        const N = p.attributes.NORMAL !== undefined ? getAcc(p.attributes.NORMAL) : null;
-        const I = p.indices !== undefined ? getAcc(p.indices) : null;
-        const mc = p.material !== undefined && json.materials ? json.materials[p.material] : null;
-        const pbr = (mc && mc.pbrMetallicRoughness) || {};
-        const bc = pbr.baseColorFactor ? pbr.baseColorFactor.slice(0,3) : [0.78,0.82,0.88];
-        const mm = [pbr.metallicFactor ?? 0.65, pbr.roughnessFactor ?? 0.25, mc && mc.emissiveFactor ? Math.max(...mc.emissiveFactor)*2.2 : 0];
-        const count = I ? I.length : P.length / 3;
-        for (let i = 0; i < count; i += 3) {
-          const i0 = I ? I[i] : i, i1 = I ? I[i+1] : i+1, i2 = I ? I[i+2] : i+2;
-          const a = [P[i0*3],P[i0*3+1],P[i0*3+2]], b = [P[i1*3],P[i1*3+1],P[i1*3+2]], c = [P[i2*3],P[i2*3+1],P[i2*3+2]];
-          for (const v of [a,b,c]) { minX=Math.min(minX,v[0]);minY=Math.min(minY,v[1]);minZ=Math.min(minZ,v[2]);maxX=Math.max(maxX,v[0]);maxY=Math.max(maxY,v[1]);maxZ=Math.max(maxZ,v[2]); }
-          const na = N ? [N[i0*3],N[i0*3+1],N[i0*3+2]] : null;
-          rawMeshes.push([a,b,c,na,N?[N[i1*3],N[i1*3+1],N[i1*3+2]]:null,N?[N[i2*3],N[i2*3+1],N[i2*3+2]]:null,bc,mm]);
+    const visitNode = (nodeIdx, parentM) => {
+      const node = json.nodes && json.nodes[nodeIdx];
+      if (!node) return;
+      const localM = node.matrix ? new Float32Array(node.matrix) : mat4FromTRS(node.translation, node.rotation, node.scale);
+      const worldM = mat4Mul(parentM, localM);
+      if (node.mesh !== undefined && json.meshes && json.meshes[node.mesh]) {
+        const mesh = json.meshes[node.mesh];
+        for (const p of (mesh.primitives || [])) {
+          if (p.attributes.POSITION === undefined) continue;
+          const P = getAcc(p.attributes.POSITION).data;
+          const N = p.attributes.NORMAL !== undefined ? getAcc(p.attributes.NORMAL).data : null;
+          const UV = p.attributes.TEXCOORD_0 !== undefined ? getAcc(p.attributes.TEXCOORD_0).data : null;
+          const I = p.indices !== undefined ? getAcc(p.indices).data : null;
+          const mc = p.material !== undefined && json.materials ? json.materials[p.material] : null;
+          const pbr = (mc && mc.pbrMetallicRoughness) || {};
+          const partName = node.name || mesh.name || (mc && mc.name) || `part_${rawItems.length + 1}`;
+          const bc = pbr.baseColorFactor ? pbr.baseColorFactor.slice(0,3) : [1.0,1.0,1.0];
+          const mm = [pbr.metallicFactor ?? (pbr.metallicRoughnessTexture ? 1.0 : 0.25), pbr.roughnessFactor ?? (pbr.metallicRoughnessTexture ? 1.0 : 0.42), 0.0];
+          const emFactor = mc && mc.emissiveFactor ? mc.emissiveFactor.slice(0,3) : [0,0,0];
+          const count = I ? I.length : P.length / 3;
+          const tris = [];
+          for (let i = 0; i < count; i += 3) {
+            const i0 = I ? I[i] : i, i1 = I ? I[i+1] : i+1, i2 = I ? I[i+2] : i+2;
+            const a = xfPt(worldM, [P[i0*3],P[i0*3+1],P[i0*3+2]]);
+            const b = xfPt(worldM, [P[i1*3],P[i1*3+1],P[i1*3+2]]);
+            const c = xfPt(worldM, [P[i2*3],P[i2*3+1],P[i2*3+2]]);
+            for (const v of [a,b,c]) { minX=Math.min(minX,v[0]);minY=Math.min(minY,v[1]);minZ=Math.min(minZ,v[2]);maxX=Math.max(maxX,v[0]);maxY=Math.max(maxY,v[1]);maxZ=Math.max(maxZ,v[2]); }
+            const na = N ? xfDir(worldM, [N[i0*3],N[i0*3+1],N[i0*3+2]]) : null;
+            const nb = N ? xfDir(worldM, [N[i1*3],N[i1*3+1],N[i1*3+2]]) : null;
+            const nc = N ? xfDir(worldM, [N[i2*3],N[i2*3+1],N[i2*3+2]]) : null;
+            const uva = UV ? [UV[i0*2],UV[i0*2+1]] : [0,0];
+            const uvb = UV ? [UV[i1*2],UV[i1*2+1]] : [0,0];
+            const uvc = UV ? [UV[i2*2],UV[i2*2+1]] : [0,0];
+            tris.push([a,b,c,na,nb,nc,uva,uvb,uvc]);
+          }
+          rawItems.push({ partName, bc, mm, emFactor, pbr, mc, tris });
         }
       }
-    }
+      for (const ch of (node.children || [])) visitNode(ch, worldM);
+    };
+    const sceneIdx = json.scene ?? 0;
+    const rootNodes = (json.scenes && json.scenes[sceneIdx] && json.scenes[sceneIdx].nodes) || (json.nodes ? json.nodes.map((_, i) => i) : []);
+    for (const ni of rootNodes) visitNode(ni, mat4Ident());
+    if (!rawItems.length) throw new Error("GLB contains no triangle meshes");
+
     const cx=(minX+maxX)/2, cz=(minZ+maxZ)/2, size=Math.max(maxX-minX,maxY-minY,maxZ-minZ)||1, sc=3.8/size;
-    for (const [a,b,c,na,nb,nc,bc,mm] of rawMeshes) {
-      const xa=[(a[0]-cx)*sc,(a[1]-minY)*sc,(a[2]-cz)*sc];
-      const xb=[(b[0]-cx)*sc,(b[1]-minY)*sc,(b[2]-cz)*sc];
-      const xc=[(c[0]-cx)*sc,(c[1]-minY)*sc,(c[2]-cz)*sc];
-      if (na && nb && nc) pushTriSmooth(pos,nrm,col,mat,xa,xb,xc,na,nb,nc,bc,mm);
-      else pushTri(pos,nrm,col,mat,xa,xb,xc,bc,mm);
+    const parts = [];
+    for (const item of rawItems) {
+      const pos=[], nrm=[], col=[], mat=[], uv=[];
+      for (const [a,b,c,na,nb,nc,uva,uvb,uvc] of item.tris) {
+        const xa=[(a[0]-cx)*sc,(a[1]-minY)*sc,(a[2]-cz)*sc];
+        const xb=[(b[0]-cx)*sc,(b[1]-minY)*sc,(b[2]-cz)*sc];
+        const xc=[(c[0]-cx)*sc,(c[1]-minY)*sc,(c[2]-cz)*sc];
+        if (na && nb && nc) pushTriSmooth(pos,nrm,col,mat,xa,xb,xc,na,nb,nc,item.bc,item.mm);
+        else pushTri(pos,nrm,col,mat,xa,xb,xc,item.bc,item.mm);
+        uv.push(...uva, ...uvb, ...uvc);
+      }
+      const baseTex = await loadTex(item.pbr.baseColorTexture);
+      const mrTex = await loadTex(item.pbr.metallicRoughnessTexture);
+      const nrmTex = await loadTex(item.mc && item.mc.normalTexture);
+      const emTex = await loadTex(item.mc && item.mc.emissiveTexture);
+      const badges = [];
+      if (baseTex) badges.push("BC");
+      if (nrmTex) badges.push("NRM");
+      if (mrTex) badges.push("MR");
+      if (emTex) badges.push("EM");
+      parts.push({
+        name: item.partName,
+        pos: new Float32Array(pos),
+        nrm: new Float32Array(nrm),
+        col: new Float32Array(col),
+        mat: new Float32Array(mat),
+        uv: new Float32Array(uv),
+        count: pos.length / 3,
+        baseTex: baseTex || fallbackWhite,
+        hasBaseTex: !!baseTex,
+        mrTex: mrTex || fallbackWhite,
+        hasMrTex: !!mrTex,
+        nrmTex: nrmTex || fallbackNormal,
+        hasNrmTex: !!nrmTex,
+        nrmScale: (item.mc && item.mc.normalTexture && item.mc.normalTexture.scale) ?? 1.0,
+        emTex: emTex || fallbackWhite,
+        hasEmTex: !!emTex,
+        emFactor: item.emFactor,
+        baseMetal: item.mm[0],
+        baseRough: item.mm[1],
+        badges,
+        visible: true,
+        painted: /body|paint|chassis|hull|shell|car/i.test(item.partName),
+      });
     }
-    return { pos:new Float32Array(pos), nrm:new Float32Array(nrm), col:new Float32Array(col), mat:new Float32Array(mat), count:pos.length/3 };
+    return { parts };
   }
   const mat4Persp = (fov,asp,n,f) => { const t=1/Math.tan(fov*Math.PI/360), nf=1/(n-f); return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]); };
   const mat4Mul = (a,b) => { const o=new Float32Array(16); for (let i=0;i<4;i++) for (let j=0;j<4;j++) o[j*4+i]=a[i]*b[j*4]+a[4+i]*b[j*4+1]+a[8+i]*b[j*4+2]+a[12+i]*b[j*4+3]; return o; };
@@ -1030,29 +1239,43 @@ __STAGES__
   const mat4RotY = (a) => { const c=Math.cos(a),s=Math.sin(a); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); };
 
   const SCENE_VS = `#version 300 es
-    in vec3 aPos; in vec3 aNrm; in vec3 aCol; in vec3 aMat;
+    in vec3 aPos; in vec3 aNrm; in vec3 aCol; in vec3 aMat; in vec2 aUv;
     uniform mat4 uVP; uniform mat4 uModel;
-    out vec3 vWPos; out vec3 vNrm; out vec3 vCol; out vec3 vMat;
+    out vec3 vWPos; out vec3 vNrm; out vec3 vCol; out vec3 vMat; out vec2 vUv;
     void main() {
       vec4 wp = uModel * vec4(aPos, 1.0);
       vWPos = wp.xyz;
       vNrm = normalize(mat3(uModel) * aNrm);
-      vCol = aCol; vMat = aMat;
+      vCol = aCol; vMat = aMat; vUv = aUv;
       gl_Position = uVP * wp;
     }`;
   const SCENE_FS = `#version 300 es
     precision highp float;
-    in vec3 vWPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat;
+    in vec3 vWPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat; in vec2 vUv;
     uniform vec3 uCamPos; uniform float uInt; uniform vec3 uAccent;
     uniform float uIsFloor; uniform float uLightsOn; uniform float uGrade;
+    uniform sampler2D uBaseTex; uniform float uHasBaseTex;
+    uniform sampler2D uMRTex; uniform float uHasMRTex;
+    uniform sampler2D uNrmTex; uniform float uHasNrmTex; uniform float uNrmScale;
+    uniform sampler2D uEmTex; uniform float uHasEmTex; uniform vec3 uEmFactor;
+    uniform vec3 uPartTint; uniform float uHasPartTint;
+    uniform vec3 uPartMat; uniform float uUsePartMat;
     out vec4 frag;
-    // Analytic Studio / Night-City IBL environment for clearcoat reflections
+    vec3 perturbNormal(vec3 N, vec3 p, vec2 uv, vec3 mapN) {
+      vec3 dp1 = dFdx(p); vec3 dp2 = dFdy(p);
+      vec2 duv1 = dFdx(uv); vec2 duv2 = dFdy(uv);
+      vec3 dp2perp = cross(dp2, N);
+      vec3 dp1perp = cross(N, dp1);
+      vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+      vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+      float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-8);
+      return normalize(mat3(T * invmax, B * invmax, N) * mapN);
+    }
     vec3 sampleEnv(vec3 R, float rough) {
       float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
       vec3 skyTop = uGrade > 1.5 && uGrade < 2.5 ? vec3(0.08, 0.04, 0.22) : vec3(0.05, 0.08, 0.14);
       vec3 hor = uGrade > 1.5 && uGrade < 2.5 ? vec3(0.28, 0.08, 0.42) : vec3(0.14, 0.18, 0.26);
       vec3 base = mix(hor, skyTop, pow(up, 0.7));
-      // Overhead softbox studio strips
       float sharp = mix(42.0, 4.0, rough);
       float strip1 = pow(max(0.0, 1.0 - abs(R.z - 0.15) * 4.2), sharp) * smoothstep(0.05, 0.5, R.y);
       float strip2 = pow(max(0.0, 1.0 - abs(R.x - 0.55) * 5.0), sharp * 0.8) * smoothstep(-0.1, 0.4, R.y);
@@ -1064,8 +1287,31 @@ __STAGES__
       vec3 N = normalize(vNrm);
       vec3 V = normalize(uCamPos - vWPos);
       if (dot(N, V) < 0.0) N = -N;
+      if (uHasNrmTex > 0.5) {
+        vec3 tn = texture(uNrmTex, vUv).xyz * 2.0 - 1.0;
+        tn.xy *= uNrmScale;
+        N = perturbNormal(N, vWPos, vUv, normalize(tn));
+      }
       vec3 R = reflect(-V, N);
-      float metal = vMat.x, rough = clamp(vMat.y, 0.04, 1.0), emissive = vMat.z;
+      vec3 baseCol = vCol;
+      if (uHasBaseTex > 0.5) {
+        baseCol *= pow(texture(uBaseTex, vUv).rgb, vec3(2.2));
+      }
+      if (uHasPartTint > 0.5) {
+        float lum = dot(baseCol, vec3(0.299, 0.587, 0.114));
+        baseCol = uHasBaseTex > 0.5 ? mix(baseCol, uPartTint * (0.45 + lum * 0.95), 0.72) : uPartTint;
+      }
+      float metal = uUsePartMat > 0.5 && uPartMat.x >= 0.0 ? uPartMat.x : vMat.x;
+      float rough = uUsePartMat > 0.5 && uPartMat.y >= 0.0 ? uPartMat.y : vMat.y;
+      if (uHasMRTex > 0.5) {
+        vec2 mr = texture(uMRTex, vUv).bg;
+        metal *= mr.x; rough *= mr.y;
+      }
+      rough = clamp(rough, 0.04, 1.0);
+      vec3 emissive = baseCol * vMat.z;
+      if (uUsePartMat > 0.5 && uPartMat.z >= 0.0) emissive = baseCol * uPartMat.z;
+      if (uHasEmTex > 0.5) emissive += pow(texture(uEmTex, vUv).rgb, vec3(2.2)) * (uEmFactor + vec3(0.65));
+      else if (max(uEmFactor.r, max(uEmFactor.g, uEmFactor.b)) > 0.001) emissive += uEmFactor * 2.2;
       if (uIsFloor > 0.5) {
         float dist = length(vWPos.xz);
         float gx = abs(fract(vWPos.x * 1.0) - 0.5);
@@ -1074,7 +1320,6 @@ __STAGES__
         float shadow = smoothstep(0.8, 2.65, length(vec2(vWPos.x * 1.35, vWPos.z * 0.78)));
         float refl = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.55 + 0.12;
         vec3 env = sampleEnv(R, 0.25) * refl * 0.6;
-        // Headlight beams projected onto floor ahead of car (+Z)
         float beamF = uLightsOn * exp(-pow((vWPos.z - 4.4) * 0.42, 2.0)) * (exp(-pow((abs(vWPos.x) - 0.66) * 1.35, 2.0))) * smoothstep(1.8, 2.7, vWPos.z);
         float tailG = uLightsOn * exp(-pow((vWPos.z + 2.9) * 0.85, 2.0)) * exp(-pow(vWPos.x * 0.68, 2.0)) * 0.55;
         vec3 fcol = (vCol + env) * (0.28 + 0.72 * shadow) + uAccent * grid + vec3(1.1, 1.25, 1.5) * beamF * 1.45 + vec3(1.4, 0.12, 0.18) * tailG;
@@ -1089,12 +1334,12 @@ __STAGES__
       float ndv = max(dot(N, V), 0.0);
       float fres = pow(1.0 - ndv, 4.0);
       vec3 env = sampleEnv(R, rough);
-      vec3 F0 = mix(vec3(0.04), vCol, metal);
+      vec3 F0 = mix(vec3(0.04), baseCol, metal);
       vec3 F = F0 + (1.0 - F0) * fres;
-      vec3 diff = vCol * (1.0 - metal * 0.75) * (0.16 + d1 * 0.92 + d2);
+      vec3 diff = baseCol * (1.0 - metal * 0.75) * (0.16 + d1 * 0.92 + d2);
       vec3 spec = env * F * mix(1.25, 0.25, rough);
       float clearcoat = fres * 0.35 * (1.0 - rough) + pow(max(dot(N, normalize(L1 + V)), 0.0), 110.0) * (1.0 - rough) * 0.95;
-      vec3 col = (diff + spec * 0.72 + vec3(clearcoat)) * uInt + vCol * emissive;
+      vec3 col = (diff + spec * 0.72 + vec3(clearcoat)) * uInt + emissive;
       frag = vec4(col, 1.0);
     }`;
   const QUAD_VS = `#version 300 es
@@ -1182,13 +1427,18 @@ __STAGES__
     const pBlur = makeProgram(gl, QUAD_VS, BLUR_FS);
     const pComp = makeProgram(gl, QUAD_VS, COMP_FS);
 
+    const fallbackWhite = makeSolidTex(gl, [255, 255, 255, 255]);
+    const fallbackNormal = makeSolidTex(gl, [128, 128, 255, 255]);
+
     const makeMeshVao = (m) => {
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
       const put = (data, name, sz) => {
         const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-        const loc = gl.getAttribLocation(pScene, name); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, 0, 0);
+        const loc = gl.getAttribLocation(pScene, name);
+        if (loc >= 0) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, 0, 0); }
       };
       put(m.pos,"aPos",3); put(m.nrm,"aNrm",3); put(m.col,"aCol",3); put(m.mat,"aMat",3);
+      put(m.uv || new Float32Array((m.count || 0) * 2), "aUv", 2);
       return { vao, count: m.count };
     };
     const quadVao = gl.createVertexArray(); gl.bindVertexArray(quadVao);
@@ -1197,14 +1447,57 @@ __STAGES__
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     const floorMesh = makeMeshVao(makeFloor());
-    let heroMesh = null, builtKey = "", customGlb = null, customName = "";
+    let heroMesh = null, builtKey = "", customParts = null, customName = "";
+    const partsEl = document.querySelector("[data-sc-parts]");
+
+    const renderPartsUi = () => {
+      if (!partsEl) return;
+      if (!customParts || !customParts.length) { partsEl.hidden = true; return; }
+      partsEl.hidden = false;
+      partsEl.innerHTML = "";
+      const hd = document.createElement("div");
+      hd.className = "sc-parts-hd";
+      hd.textContent = `GLB PARTS (${customParts.length})`;
+      partsEl.appendChild(hd);
+      for (const p of customParts) {
+        const row = document.createElement("div");
+        row.className = "sc-part-row";
+        const nm = document.createElement("span");
+        nm.className = "sc-part-name";
+        nm.title = p.name;
+        nm.textContent = p.name;
+        const right = document.createElement("div");
+        right.className = "sc-part-badges";
+        for (const b of p.badges) {
+          const sp = document.createElement("span");
+          sp.className = "sc-tb"; sp.textContent = b;
+          right.appendChild(sp);
+        }
+        const pb = document.createElement("button");
+        pb.type = "button";
+        pb.className = "sc-pbtn" + (p.painted ? " on" : "");
+        pb.title = "Apply carpaint tint";
+        pb.textContent = "P";
+        pb.onclick = () => { p.painted = !p.painted; pb.classList.toggle("on", p.painted); };
+        const vb = document.createElement("button");
+        vb.type = "button";
+        vb.className = "sc-pbtn" + (p.visible ? " on" : "");
+        vb.title = "Toggle visibility";
+        vb.textContent = "V";
+        vb.onclick = () => { p.visible = !p.visible; vb.classList.toggle("on", p.visible); };
+        right.appendChild(pb); right.appendChild(vb);
+        row.appendChild(nm); row.appendChild(right);
+        partsEl.appendChild(row);
+      }
+    };
 
     const loadGlbFile = async (file) => {
       try {
         const buf = await file.arrayBuffer();
-        const parsed = parseGlb(buf);
-        customGlb = makeMeshVao(parsed);
+        const parsed = await parseGlb(buf, gl, fallbackWhite, fallbackNormal);
+        customParts = parsed.parts.map((pt) => ({ ...pt, gpu: makeMeshVao(pt) }));
         customName = file.name;
+        renderPartsUi();
       } catch (err) {
         alert("Не удалось прочитать .glb: " + err.message);
       }
@@ -1259,14 +1552,12 @@ __STAGES__
       const gradeIdx = Math.abs(Math.floor(cfg.grade(S, SIG))) % GRADES.length;
       if (hudTxt) hudTxt.textContent = `${GRADES[gradeIdx]} · ${customName ? "GLB: " + customName : cfg.mesh.toUpperCase()}`;
 
-      if (!customGlb) {
+      if (!customParts) {
         const key = `${cfg.mesh}:${paintHex}:${lightsOn}`;
         if (key !== builtKey) {
           builtKey = key;
           heroMesh = makeMeshVao(makeCar(rgb, lightsOn > 0.5));
         }
-      } else {
-        heroMesh = customGlb;
       }
 
       if (!dragging && spinning && !reduced) yaw += dt * 0.28;
@@ -1293,14 +1584,73 @@ __STAGES__
       gl.uniform1f(gl.getUniformLocation(pScene, "uLightsOn"), lightsOn);
       gl.uniform1f(gl.getUniformLocation(pScene, "uGrade"), gradeIdx);
 
+      // Bind fallback textures helper
+      const bindTexUnit = (unit, name, tex) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(gl.getUniformLocation(pScene, name), unit);
+      };
+      bindTexUnit(0, "uBaseTex", fallbackWhite);
+      bindTexUnit(1, "uMRTex", fallbackWhite);
+      bindTexUnit(2, "uNrmTex", fallbackNormal);
+      bindTexUnit(3, "uEmTex", fallbackWhite);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uHasBaseTex"), 0.0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uHasMRTex"), 0.0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uHasNrmTex"), 0.0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uNrmScale"), 1.0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uHasEmTex"), 0.0);
+      gl.uniform3f(gl.getUniformLocation(pScene, "uEmFactor"), 0.0, 0.0, 0.0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uHasPartTint"), 0.0);
+      gl.uniform3f(gl.getUniformLocation(pScene, "uPartTint"), rgb[0], rgb[1], rgb[2]);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uUsePartMat"), 0.0);
+      gl.uniform3f(gl.getUniformLocation(pScene, "uPartMat"), -1.0, -1.0, -1.0);
+
       // Draw reflective showroom floor
       gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uModel"), false, mat4RotY(0));
       gl.uniform1f(gl.getUniformLocation(pScene, "uIsFloor"), 1.0);
       gl.bindVertexArray(floorMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, floorMesh.count);
 
-      // Draw hero car / Blender .glb
+      // Draw hero car or multi-part textured Blender .glb
       gl.uniform1f(gl.getUniformLocation(pScene, "uIsFloor"), 0.0);
-      gl.bindVertexArray(heroMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, heroMesh.count);
+      if (customParts) {
+        const rules = cfg.parts || [];
+        for (const p of customParts) {
+          const rule = rules.find((r) => matchPartRule(r.name, p.name));
+          const ruleVis = rule && rule.visible ? !!rule.visible(S, SIG) : true;
+          if (!p.visible || !ruleVis) continue;
+          bindTexUnit(0, "uBaseTex", p.baseTex);
+          bindTexUnit(1, "uMRTex", p.mrTex);
+          bindTexUnit(2, "uNrmTex", p.nrmTex);
+          bindTexUnit(3, "uEmTex", p.emTex);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHasBaseTex"), p.hasBaseTex ? 1.0 : 0.0);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHasMRTex"), p.hasMrTex ? 1.0 : 0.0);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHasNrmTex"), p.hasNrmTex ? 1.0 : 0.0);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uNrmScale"), p.nrmScale);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHasEmTex"), p.hasEmTex ? 1.0 : 0.0);
+          gl.uniform3f(gl.getUniformLocation(pScene, "uEmFactor"), p.emFactor[0], p.emFactor[1], p.emFactor[2]);
+          const ruleTint = rule && rule.color ? hexToRgb(rule.color(S, SIG)) : null;
+          if (ruleTint || p.painted) {
+            const tc = ruleTint || rgb;
+            gl.uniform1f(gl.getUniformLocation(pScene, "uHasPartTint"), 1.0);
+            gl.uniform3f(gl.getUniformLocation(pScene, "uPartTint"), tc[0], tc[1], tc[2]);
+          } else {
+            gl.uniform1f(gl.getUniformLocation(pScene, "uHasPartTint"), 0.0);
+          }
+          if (rule && (rule.metal || rule.rough || rule.emissive)) {
+            const rm = rule.metal ? rule.metal(S, SIG) : -1.0;
+            const rr = rule.rough ? rule.rough(S, SIG) : -1.0;
+            const re = rule.emissive ? rule.emissive(S, SIG) : -1.0;
+            gl.uniform1f(gl.getUniformLocation(pScene, "uUsePartMat"), 1.0);
+            gl.uniform3f(gl.getUniformLocation(pScene, "uPartMat"), rm, rr, re);
+          } else {
+            gl.uniform1f(gl.getUniformLocation(pScene, "uUsePartMat"), 0.0);
+          }
+          gl.bindVertexArray(p.gpu.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, p.gpu.count);
+        }
+      } else if (heroMesh) {
+        gl.bindVertexArray(heroMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, heroMesh.count);
+      }
 
       // Pass 2 & 3: Bright-pass + separable Gaussian Bloom
       gl.disable(gl.DEPTH_TEST);
