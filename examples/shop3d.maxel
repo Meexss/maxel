@@ -2,6 +2,9 @@ meta {
   title: "AETHER STORE — Spatial 3D E-Commerce Powered by Maxel"
   lang: "ru"
   description: "Космическая 3D e-commerce витрина на Maxel: переключатель 2D <-> 3D, карточки с приближением и параллакс-слоями, зум отдельных ячеек таблицы и независимое движение 3D-деталей за мышкой, скроллом и таймером."
+  url: "https://meexss.github.io/maxel/shop3d"
+  image: "assets/cover.svg"
+  favicon: "assets/cover.svg"
   fonts: "Inter:400,500,600,700,800,900"
 }
 
@@ -99,7 +102,7 @@ page "/" {
     grid (cols: 3, gap: 24, minItem: 260) {
       card (mode: 3d, depth: 14, tilt: 12, hover: { scale: 1.06 }, bg: "linear-gradient(155deg, rgba(22, 34, 54, 0.92), rgba(10, 14, 24, 0.95))", border: rgba(94, 234, 212, 0.24), radius: 22, pad: 24, gap: 14, glow: #5EEAD4) {
         badge "AUDIO · ХИТ" (bg: rgba(94, 234, 212, 0.16), color: #5EEAD4, radius: 999)
-        image "Aether Pod Pro" (src: "assets/cover.svg", ratio: 16/10, fit: cover, radius: 14)
+        mini3d (mesh: "orb", material: glass, color: #5EEAD4, follow: pointer, ratio: 16/10, radius: 14)
         heading "Aether Pod Pro" (level: 3, size: 22, weight: 800)
         text "Адаптивный пространственный звук с 3D-корпусом из титана." (color: theme.muted, size: 14)
         row (justify: between, align: center, gap: 10) {
@@ -110,7 +113,7 @@ page "/" {
 
       card (mode: 3d, depth: 14, tilt: 12, hover: { scale: 1.06 }, bg: "linear-gradient(155deg, rgba(32, 26, 62, 0.92), rgba(10, 14, 24, 0.95))", border: rgba(129, 140, 248, 0.28), radius: 22, pad: 24, gap: 14, glow: #818CF8) {
         badge "OPTICS · NEW" (bg: rgba(129, 140, 248, 0.18), color: #A5B4FC, radius: 999)
-        image "Vision Glass X" (src: "assets/cover.svg", ratio: 16/10, fit: cover, radius: 14)
+        mini3d (mesh: "prism", material: glass, color: #818CF8, follow: scroll, ratio: 16/10, radius: 14)
         heading "Vision Glass X" (level: 3, size: 22, weight: 800)
         text "Ультралёгкие AR-очки с микро-OLED и трекингом взгляда." (color: theme.muted, size: 14)
         row (justify: between, align: center, gap: 10) {
@@ -121,7 +124,7 @@ page "/" {
 
       card (mode: 3d, depth: 14, tilt: 12, hover: { scale: 1.06 }, bg: "linear-gradient(155deg, rgba(16, 40, 48, 0.92), rgba(10, 14, 24, 0.95))", border: rgba(56, 189, 248, 0.28), radius: 22, pad: 24, gap: 14, glow: #38BDF8) {
         badge "SMART · PRO" (bg: rgba(56, 189, 248, 0.16), color: #7DD3FC, radius: 999)
-        image "Chronos Core" (src: "assets/cover.svg", ratio: 16/10, fit: cover, radius: 14)
+        mini3d (mesh: "ring", material: gold, color: #F5C563, follow: timer, ratio: 16/10, radius: 14)
         heading "Chronos Core" (level: 3, size: 22, weight: 800)
         text "Умное кольцо со стеклянным сапфировым датчиком." (color: theme.muted, size: 14)
         row (justify: between, align: center, gap: 10) {

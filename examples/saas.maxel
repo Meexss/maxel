@@ -156,7 +156,7 @@ page "/" {
   }
 }
 
-page "/privacy" {
+page "/privacy" (title: "Privacy Policy — Maxel Cloud", description: "Privacy policy for the Maxel Cloud static demo.") {
   header (sticky: top, blur: 18, bg: rgba(7, 10, 18, 0.82), border: rgba(255, 255, 255, 0.08), pad: (14, 28)) {
     link "MAXEL" (href: "/", weight: 900, size: 17, color: theme.accent)
     nav (gap: 18) {

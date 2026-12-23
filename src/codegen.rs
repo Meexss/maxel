@@ -11,6 +11,7 @@ pub struct BuildStats {
     pub stage_bytes: usize,
     pub stage_count: usize,
     pub page_count: usize,
+    pub mini3d_count: usize,
 }
 
 struct PartRule {
@@ -101,6 +102,7 @@ struct Codegen<'a> {
     next_id: usize,
     heading_count: usize,
     has_fullscreen_stage: bool,
+    mini3d_count: usize,
     css_rules: Vec<String>,
     handlers: Vec<(String, String)>,
     submit_handlers: Vec<(String, String, String)>,
@@ -125,6 +127,7 @@ impl<'a> Codegen<'a> {
             next_id: 0,
             heading_count: 0,
             has_fullscreen_stage: false,
+            mini3d_count: 0,
             css_rules: Vec::new(),
             handlers: Vec::new(),
             submit_handlers: Vec::new(),
@@ -416,7 +419,7 @@ impl<'a> Codegen<'a> {
                 let is3d = self.is_3d(node);
                 let mut ldecls = vec!["text-decoration:none".to_string(), "cursor:pointer".to_string(), "transition:opacity .18s ease,transform .18s cubic-bezier(.2,1.3,.3,1)".to_string()];
                 if is_btn {
-                    ldecls.push("display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;white-space:nowrap".into());
+                    ldecls.push("display:inline-flex;align-items:center;justify-content:center;width:fit-content;font-weight:700;font-size:14px;white-space:nowrap".into());
                     if self.prop(node, "pad").is_none() { ldecls.push("padding:12px 22px".into()); }
                     if self.prop(node, "radius").is_none() { ldecls.push("border-radius:12px".into()); }
                 } else {
@@ -475,7 +478,9 @@ impl<'a> Codegen<'a> {
             }
             "accordion" => {
                 let mot = self.motion_attrs(node);
-                let open_attr = if matches!(self.prop(node, "open"), Some(Expr::Bool(true))) { " open" } else { "" };
+                let is_open = matches!(self.prop(node, "open"), Some(Expr::Bool(true)));
+                let open_attr = if is_open { " open" } else { "" };
+                let aria_exp = if is_open { "true" } else { "false" };
                 let title = html_escape(node.label.as_deref().unwrap_or("Question"));
                 let prop_body = match self.prop(node, "text") {
                     Some(Expr::Str(s)) => format!("<p class=\"sc-acc-p\">{}</p>", html_escape(s)),
@@ -491,7 +496,33 @@ impl<'a> Codegen<'a> {
                 ];
                 adecls.extend(decls);
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", adecls.join(";")));
-                format!("<details class=\"{cls} sc-acc\"{open_attr}{data_id_attr}{mot}><summary>{title}</summary><div class=\"sc-acc-body\">{prop_body}{children_body}</div></details>")
+                format!("<details class=\"{cls} sc-acc\"{open_attr}{data_id_attr}{mot}><summary aria-expanded=\"{aria_exp}\">{title}</summary><div class=\"sc-acc-body\">{prop_body}{children_body}</div></details>")
+            }
+            "mini3d" => {
+                self.mini3d_count += 1;
+                let mot = self.motion_attrs(node);
+                let mesh = match self.prop(node, "mesh") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.clone(),
+                    _ => node.label.clone().unwrap_or_else(|| "orb".into()),
+                };
+                let material = match self.prop(node, "material") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.clone(),
+                    _ => "glass".into(),
+                };
+                let follow = match self.prop(node, "follow") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.clone(),
+                    _ => "pointer".into(),
+                };
+                let color = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let ratio = self.prop(node, "ratio").map(|e| self.css_val(e, "")).unwrap_or_else(|| "16/10".into());
+                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "14px".into());
+                self.css_rules.push(format!(
+                    ".{cls}{{position:relative;width:100%;aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;border:1px solid rgba(255,255,255,.12);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,{color} 22%,transparent),rgba(6,10,18,.88) 72%)}}"
+                ));
+                format!(
+                    "<figure class=\"{cls} sc-mini3d\" style=\"margin:0\" data-sc-mini3d=\"1\" data-sc-mesh=\"{}\" data-sc-color=\"{}\" data-sc-mat=\"{}\" data-sc-follow=\"{}\"{data_id_attr}{mot} aria-label=\"{} 3D preview\"></figure>",
+                    html_escape(&mesh), html_escape(&color), html_escape(&material), html_escape(&follow), html_escape(&mesh)
+                )
             }
             "video" => {
                 let mot = self.motion_attrs(node);
@@ -1578,7 +1609,7 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     let mut html_bytes = 0usize;
     let mut js_bytes = 0usize;
     let mut sitemap_urls: Vec<String> = Vec::new();
-    let mut rendered_pages: Vec<(String, String, String, String, String)> = Vec::new();
+    let mut rendered_pages: Vec<(String, String, String, String, String, String, String)> = Vec::new();
 
     for page in &program.pages {
         cg.states.clear();
@@ -1904,18 +1935,49 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     }};
     requestAnimationFrame(tickMotions);
   }}
+  // Sync accordion aria-expanded for screen readers & automated checks
+  document.querySelectorAll("details.sc-acc").forEach((det) => {{
+    const sum = det.querySelector("summary");
+    if (!sum) return;
+    sum.setAttribute("aria-expanded", det.open ? "true" : "false");
+    det.addEventListener("toggle", () => sum.setAttribute("aria-expanded", det.open ? "true" : "false"));
+  }});
+  // Built-in local analytics bus (0 external trackers; emits CustomEvent("maxel:event") for GA4/GTM/Pixel)
+  const analyticsEvents = [];
+  const track = (name, data = {{}}) => {{
+    const ev = {{ name, data, ts: Date.now() }};
+    analyticsEvents.push(ev);
+    if (analyticsEvents.length > 200) analyticsEvents.shift();
+    try {{ window.dispatchEvent(new CustomEvent("maxel:event", {{ detail: ev }})); }} catch (_) {{}}
+  }};
+  // Track hover duration on 3D product cards
+  document.querySelectorAll("[data-sc-3d=\"card\"]").forEach((card) => {{
+    let enterTs = 0;
+    const label = (card.querySelector("h3,h4,h2")?.textContent || "card").trim();
+    card.addEventListener("pointerenter", () => {{ enterTs = performance.now(); }});
+    card.addEventListener("pointerleave", () => {{
+      if (enterTs) {{
+        const ms = Math.round(performance.now() - enterTs);
+        if (ms > 150) track("card_hover_ms", {{ label, ms }});
+        enterTs = 0;
+      }}
+    }});
+  }});
   const setDepth = (v) => {{
     const n = Math.max(0, Math.min(2, Number(v) || 0));
     document.documentElement.style.setProperty("--sc-depth", String(n));
     if (typeof S.depth === "number") {{ S.depth = n; document.querySelectorAll("[data-sc-depth-slider]").forEach((el) => el.value = String(n)); }}
+    track("depth_change", {{ depth: n }});
   }};
-  window.__MAXEL__ = {{ state: S, signals: SIG, motion: motionApi, setDepth, subscribe: (fn) => subs.push(fn), refresh: update }};
+  window.__MAXEL__ = {{ state: S, signals: SIG, motion: motionApi, analytics: {{ events: analyticsEvents, track }}, setDepth, subscribe: (fn) => subs.push(fn), refresh: update }};
   update();
 }})();
 "#
         );
 
-        rendered_pages.push((page.route.clone(), html_rel, js_rel, rel_prefix, body_html));
+        let page_title = page.props.iter().find(|p| p.name == "title").and_then(|p| if let Expr::Str(s) = &p.value { Some(s.clone()) } else { None }).unwrap_or_else(|| title.to_string());
+        let page_desc = page.props.iter().find(|p| p.name == "description").and_then(|p| if let Expr::Str(s) = &p.value { Some(s.clone()) } else { None }).unwrap_or_else(|| desc.to_string());
+        rendered_pages.push((page.route.clone(), html_rel, js_rel, rel_prefix, body_html, page_title, page_desc));
         let js_out = out_dir.join(rendered_pages.last().unwrap().2.as_str());
         if let Some(parent) = js_out.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -1936,18 +1998,24 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     }
 
     let has_stage = !cg.stages.is_empty();
-    for (route, html_rel, js_rel, rel_prefix, body_html) in &rendered_pages {
-        let head_extra = build_head_extra(program, title, desc, route);
+    let has_mini3d = cg.mini3d_count > 0;
+    for (route, html_rel, js_rel, rel_prefix, body_html, ptitle, pdesc) in &rendered_pages {
+        let head_extra = build_head_extra(program, ptitle, pdesc, route);
         let stage_script_tag = if has_stage {
             format!("\n  <script src=\"{rel_prefix}stage.js\" defer></script>")
         } else {
             String::new()
         };
+        let mini_script_tag = if has_mini3d {
+            format!("\n  <script src=\"{rel_prefix}mini3d.js\" defer></script>")
+        } else {
+            String::new()
+        };
         let js_file_name = Path::new(js_rel).file_name().and_then(|s| s.to_str()).unwrap_or("app.js");
         let html = format!(
-            "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}\n</body>\n</html>\n",
-            html_escape(title),
-            html_escape(desc)
+            "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}\n</body>\n</html>\n",
+            html_escape(ptitle),
+            html_escape(pdesc)
         );
         let html_out = out_dir.join(html_rel);
         if let Some(parent) = html_out.parent() {
@@ -2009,13 +2077,57 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     );
     fs::write(out_dir.join("app.css"), &css).map_err(|e| e.to_string())?;
 
-    // Framework-agnostic Web Component wrapper (<maxel-app>) so any React/Vue/Svelte/WordPress/HTML page can embed Maxel
+    // Framework-agnostic Web Components (<maxel-app> & <maxel-product>) for Shopify/WooCommerce/Tilda/React/Vue/HTML
     let embed_js = format!(
-        "(() => {{\n  class MaxelApp extends HTMLElement {{\n    connectedCallback() {{\n      if (this.dataset.mounted) return; this.dataset.mounted = \"1\";\n      const base = this.getAttribute(\"src\") || \"./\";\n      const iframe = document.createElement(\"iframe\");\n      iframe.src = base.endsWith(\".html\") ? base : base.replace(/\\/?$/, \"/\") + \"index.html\";\n      iframe.style.cssText = \"width:100%;height:\" + (this.getAttribute(\"height\") || \"640px\") + \";border:0;border-radius:\" + (this.getAttribute(\"radius\") || \"18px\") + \";display:block;background:{bg}\";\n      iframe.setAttribute(\"loading\", \"lazy\");\n      iframe.setAttribute(\"allow\", \"fullscreen\");\n      this.appendChild(iframe);\n    }}\n  }}\n  if (typeof customElements !== \"undefined\" && !customElements.get(\"maxel-app\")) {{\n    customElements.define(\"maxel-app\", MaxelApp);\n  }}\n}})();\n"
+        r##"(() => {{
+  class MaxelApp extends HTMLElement {{
+    connectedCallback() {{
+      if (this.dataset.mounted) return; this.dataset.mounted = "1";
+      const base = this.getAttribute("src") || "./";
+      const iframe = document.createElement("iframe");
+      iframe.src = base.endsWith(".html") ? base : base.replace(/\/?$/, "/") + "index.html";
+      iframe.style.cssText = "width:100%;height:" + (this.getAttribute("height") || "640px") + ";border:0;border-radius:" + (this.getAttribute("radius") || "18px") + ";display:block;background:{bg}";
+      iframe.setAttribute("loading", "lazy");
+      iframe.setAttribute("allow", "fullscreen");
+      this.appendChild(iframe);
+    }}
+  }}
+  class MaxelProduct extends HTMLElement {{
+    connectedCallback() {{
+      if (this.dataset.mounted) return; this.dataset.mounted = "1";
+      const title = this.getAttribute("title") || "Product";
+      const price = this.getAttribute("price") || "";
+      const currency = this.getAttribute("currency") || "";
+      const accent = this.getAttribute("accent") || "#5EEAD4";
+      const src = this.getAttribute("src") || "";
+      const href = this.getAttribute("href") || "#";
+      const wrap = document.createElement("article");
+      wrap.style.cssText = `font-family:Inter,system-ui,sans-serif;border-radius:20px;padding:18px;background:rgba(14,20,34,.92);border:1px solid rgba(255,255,255,.14);color:#f5f8ff;display:flex;flex-direction:column;gap:12px;transition:transform .28s cubic-bezier(.2,1.25,.32,1),box-shadow .28s ease;max-width:340px`;
+      wrap.onpointermove = (e) => {{
+        const r = wrap.getBoundingClientRect();
+        const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+        const ny = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
+        wrap.style.transform = `perspective(900px) rotateX(${{-ny*10}}deg) rotateY(${{nx*10}}deg) translateZ(20px) scale(1.03)`;
+        wrap.style.boxShadow = `0 24px 54px rgba(0,0,0,.58), 0 0 28px ${{accent}}44`;
+      }};
+      wrap.onpointerleave = () => {{ wrap.style.transform = ""; wrap.style.boxShadow = ""; }};
+      wrap.innerHTML = `${{src ? `<img src="${{src}}" alt="${{title}}" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:12px;display:block">` : ""}}<div style="font-size:18px;font-weight:800">${{title}}</div><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><strong style="color:${{accent}};font-size:17px">${{price}} ${{currency}}</strong><a href="${{href}}" style="background:${{accent}};color:#051012;text-decoration:none;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px">Купить</a></div>`;
+      this.appendChild(wrap);
+    }}
+  }}
+  if (typeof customElements !== "undefined") {{
+    if (!customElements.get("maxel-app")) customElements.define("maxel-app", MaxelApp);
+    if (!customElements.get("maxel-product")) customElements.define("maxel-product", MaxelProduct);
+  }}
+}})();
+"##
     );
     fs::write(out_dir.join("maxel-embed.js"), &embed_js).map_err(|e| e.to_string())?;
-
     let mut stage_bytes = 0usize;
+    if has_mini3d {
+        fs::write(out_dir.join("mini3d.js"), MINI3D_RUNTIME_JS).map_err(|e| e.to_string())?;
+        stage_bytes += MINI3D_RUNTIME_JS.len();
+    }
     if has_stage {
         let stage_configs = cg
             .stages
@@ -2086,11 +2198,11 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
             .collect::<Vec<_>>()
             .join(",\n");
         let stage_js = STAGE_RUNTIME_JS.replace("__STAGES__", &stage_configs);
-        stage_bytes = stage_js.len();
+        stage_bytes += stage_js.len();
         fs::write(out_dir.join("stage.js"), &stage_js).map_err(|e| e.to_string())?;
     }
 
-    Ok(BuildStats { html_bytes, css_bytes: css.len(), js_bytes, stage_bytes, stage_count: cg.stages.len(), page_count: rendered_pages.len() })
+    Ok(BuildStats { html_bytes, css_bytes: css.len(), js_bytes, stage_bytes, stage_count: cg.stages.len(), page_count: rendered_pages.len(), mini3d_count: cg.mini3d_count })
 }
 
 fn is_css_func(s: &str) -> bool {
@@ -3441,6 +3553,211 @@ __STAGES__
     requestAnimationFrame(frame);
   }
   const boot = () => STAGES.forEach(initStage);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+"##;
+
+const MINI3D_RUNTIME_JS: &str = r##"(() => {
+  // Single-context Multi-Viewport WebGL2 PBR renderer for all [data-sc-mini3d] cards (0 context limit!)
+  const boot = () => {
+    if (!document.querySelector("[data-sc-mini3d]")) return;
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:15";
+    document.body.appendChild(canvas);
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: false, powerPreference: "high-performance" });
+    if (!gl) { canvas.remove(); return; }
+
+    const VS = `#version 300 es
+      in vec3 aPos; in vec3 aNrm;
+      uniform mat4 uMVP; uniform mat4 uModel;
+      out vec3 vNrm; out vec3 vWPos;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWPos = wp.xyz; vNrm = normalize(mat3(uModel) * aNrm);
+        gl_Position = uMVP * vec4(aPos, 1.0);
+      }`;
+    const FS = `#version 300 es
+      precision highp float;
+      in vec3 vNrm; in vec3 vWPos;
+      uniform vec3 uColor; uniform vec3 uMat; uniform float uAlpha;
+      out vec4 frag;
+      void main() {
+        vec3 N = normalize(vNrm);
+        vec3 V = normalize(vec3(0.0, 0.25, 3.2) - vWPos);
+        if (dot(N, V) < 0.0) N = -N;
+        vec3 L1 = normalize(vec3(2.4, 3.6, 2.8));
+        vec3 L2 = normalize(vec3(-2.6, 1.4, -1.8));
+        float d1 = max(dot(N, L1), 0.0);
+        float d2 = max(dot(N, L2), 0.0) * 0.45;
+        float ndv = max(dot(N, V), 0.0);
+        float fres = pow(1.0 - ndv, 3.2);
+        float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), mix(18.0, 120.0, 1.0 - uMat.y)) * (1.2 - uMat.y * 0.6);
+        float rim = fres * (0.75 + uMat.x * 0.65);
+        vec3 base = uColor * (0.24 + d1 * 0.92 + d2);
+        vec3 col = base * (1.0 - uMat.x * 0.35) + mix(vec3(1.0), uColor, 0.45) * (spec + rim) + uColor * uMat.z * 0.38;
+        col = col / (col + vec3(0.75)) * 1.45;
+        float a = uAlpha < 0.99 ? clamp(uAlpha + fres * 0.55, 0.16, 0.96) : 1.0;
+        frag = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), a);
+      }`;
+    const comp = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, comp(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, comp(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { canvas.remove(); return; }
+
+    const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; };
+    const pushQuad = (pos, nrm, a, b, c, d, na, nb, nc, nd) => {
+      pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      nrm.push(...na, ...nb, ...nc, ...na, ...nc, ...nd);
+    };
+    const makeSphere = (segs = 28, r = 0.85, sy = 1.0) => {
+      const pos = [], nrm = [];
+      for (let i = 0; i < segs; i++) {
+        const t0 = (i / segs) * Math.PI, t1 = ((i + 1) / segs) * Math.PI;
+        for (let j = 0; j < segs; j++) {
+          const p0 = (j / segs) * Math.PI * 2, p1 = ((j + 1) / segs) * Math.PI * 2;
+          const pt = (t, p) => {
+            const nx = Math.sin(t) * Math.cos(p), ny = Math.cos(t), nz = Math.sin(t) * Math.sin(p);
+            return [[nx * r, ny * r * sy, nz * r], norm([nx, ny / sy, nz])];
+          };
+          const [a, na] = pt(t0, p0), [b, nb] = pt(t0, p1), [c, nc] = pt(t1, p1), [d, nd] = pt(t1, p0);
+          pushQuad(pos, nrm, a, b, c, d, na, nb, nc, nd);
+        }
+      }
+      return { pos, nrm };
+    };
+    const makeTorus = (R = 0.72, r = 0.24, sU = 40, sV = 20) => {
+      const pos = [], nrm = [];
+      for (let i = 0; i < sU; i++) {
+        const u0 = (i / sU) * Math.PI * 2, u1 = ((i + 1) / sU) * Math.PI * 2;
+        for (let j = 0; j < sV; j++) {
+          const v0 = (j / sV) * Math.PI * 2, v1 = ((j + 1) / sV) * Math.PI * 2;
+          const pt = (u, v) => {
+            const cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
+            return [[(R + r * cv) * cu, r * sv, (R + r * cv) * su], norm([cv * cu, sv, cv * su])];
+          };
+          const [a, na] = pt(u0, v0), [b, nb] = pt(u1, v0), [c, nc] = pt(u1, v1), [d, nd] = pt(u0, v1);
+          pushQuad(pos, nrm, a, b, c, d, na, nb, nc, nd);
+        }
+      }
+      return { pos, nrm };
+    };
+    const makePrism = (sides = 6, r = 0.76, h = 1.05) => {
+      const pos = [], nrm = [];
+      const addTri = (a, b, c) => {
+        const e1 = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], e2 = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+        const n = norm([e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]]);
+        pos.push(...a, ...b, ...c); nrm.push(...n, ...n, ...n);
+      };
+      const top = [0, h, 0], bot = [0, -h, 0];
+      for (let i = 0; i < sides; i++) {
+        const a0 = (i / sides) * Math.PI * 2, a1 = ((i + 1) / sides) * Math.PI * 2;
+        const p0 = [Math.cos(a0)*r, h*0.32, Math.sin(a0)*r], p1 = [Math.cos(a1)*r, h*0.32, Math.sin(a1)*r];
+        const q0 = [Math.cos(a0)*r, -h*0.32, Math.sin(a0)*r], q1 = [Math.cos(a1)*r, -h*0.32, Math.sin(a1)*r];
+        addTri(top, p1, p0); addTri(bot, q0, q1);
+        addTri(p0, p1, q1); addTri(p0, q1, q0);
+      }
+      return { pos, nrm };
+    };
+    const makeVao = (m) => {
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const put = (data, name) => {
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+        const loc = gl.getAttribLocation(prog, name);
+        if (loc >= 0) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); }
+      };
+      put(m.pos, "aPos"); put(m.nrm, "aNrm");
+      return { vao, count: m.pos.length / 3 };
+    };
+    const meshes = {
+      orb: makeVao(makeSphere(28, 0.80, 1.0)),
+      capsule: makeVao(makeSphere(28, 0.56, 1.48)),
+      ring: makeVao(makeTorus(0.72, 0.23, 44, 22)),
+      prism: makeVao(makePrism(6, 0.72, 0.96)),
+      core: makeVao(makePrism(8, 0.68, 0.86)),
+    };
+    const mats = {
+      glass: [0.85, 0.06, 0.2, 0.42],
+      gold: [0.96, 0.14, 0.05, 1.0],
+      chrome: [0.98, 0.08, 0.05, 1.0],
+      emissive: [0.25, 0.18, 1.2, 1.0],
+      carpaint: [0.82, 0.16, 0.08, 1.0],
+    };
+    const hexRgb = (h) => {
+      const s = String(h || "#5EEAD4").replace("#", "");
+      const f = s.length === 3 ? s.split("").map((c) => c + c).join("") : s;
+      const n = parseInt(f, 16) || 0x5eead4;
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    };
+    const mat4Mul = (a, b) => {
+      const o = new Float32Array(16);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) o[j*4+i] = a[i]*b[j*4] + a[4+i]*b[j*4+1] + a[8+i]*b[j*4+2] + a[12+i]*b[j*4+3];
+      return o;
+    };
+    const mat4Persp = (fov, asp) => {
+      const t = 1 / Math.tan(fov * Math.PI / 360), n = 0.1, f = 20, nf = 1 / (n - f);
+      return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]);
+    };
+    const mat4Model = (ry, rx, s) => {
+      const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
+      return new Float32Array([cy*s, sx*sy*s, -cx*sy*s, 0, 0, cx*s, sx*s, 0, sy*s, -sx*cy*s, cx*cy*s, 0, 0, 0, -2.95, 1]);
+    };
+
+    const draw = (now) => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const vw = Math.max(2, canvas.clientWidth || window.innerWidth);
+      const vh = Math.max(2, canvas.clientHeight || window.innerHeight);
+      const cw = Math.max(2, Math.floor(vw * dpr));
+      const ch = Math.max(2, Math.floor(vh * dpr));
+      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+      const api = window.__MAXEL__ || { signals: { px: 0, py: 0, scroll: 0 } };
+      const SIG = api.signals || { px: 0, py: 0, scroll: 0 };
+      const hasModal = !!document.querySelector(".sc-expand-ov.open");
+      canvas.style.zIndex = hasModal ? "1005" : "15";
+
+      gl.disable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(prog);
+
+      const els = document.querySelectorAll(hasModal ? ".sc-expand-ov [data-sc-mini3d]" : "[data-sc-mini3d]");
+      const t = now * 0.001;
+      for (const el of els) {
+        if (!hasModal && el.closest(".sc-expand-ov")) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
+        const x = Math.floor(r.left * dpr), y = Math.floor((vh - r.bottom) * dpr);
+        const w = Math.max(2, Math.floor(r.width * dpr)), h = Math.max(2, Math.floor(r.height * dpr));
+        gl.viewport(x, y, w, h);
+        gl.scissor(x, y, w, h);
+        const mesh = meshes[el.getAttribute("data-sc-mesh")] || meshes.orb;
+        const col = hexRgb(el.getAttribute("data-sc-color"));
+        const mp = mats[el.getAttribute("data-sc-mat")] || mats.glass;
+        const fw = el.getAttribute("data-sc-follow") || "pointer";
+        let ry = t * 0.75, rx = 0.35 + Math.sin(t * 1.3) * 0.14;
+        if (fw === "pointer") { ry += SIG.px * 1.15; rx += -SIG.py * 0.65; }
+        else if (fw === "scroll") { ry += SIG.scroll * Math.PI * 2; rx += SIG.scroll * 0.8; }
+        const model = mat4Model(ry, rx, hasModal ? 1.15 : 1.0);
+        const mvp = mat4Mul(mat4Persp(38, w / Math.max(1, h)), model);
+        gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uModel"), false, model);
+        gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, mvp);
+        gl.uniform3fv(gl.getUniformLocation(prog, "uColor"), col);
+        gl.uniform3f(gl.getUniformLocation(prog, "uMat"), mp[0], mp[1], mp[2]);
+        gl.uniform1f(gl.getUniformLocation(prog, "uAlpha"), mp[3]);
+        gl.bindVertexArray(mesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
 "##;

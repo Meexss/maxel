@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler (~514 KB) → clean static `dist/` ready for any browser and any host. No `node_modules`.
 
-**[E-Com 3D (v0.9)](https://meexss.github.io/maxel/shop3d/)** · **[Studio 2D→3D](https://meexss.github.io/maxel/play/)** · **[SaaS Landing](https://meexss.github.io/maxel/saas/)** · **[Motion](https://meexss.github.io/maxel/motion/)** · **[Glass Reactor](https://meexss.github.io/maxel/reactor/)** · **[Showroom (.glb)](https://meexss.github.io/maxel/)** · **[Guide](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)**
+**[E-Com 3D (v0.10)](https://meexss.github.io/maxel/shop3d/)** · **[Studio 2D→3D](https://meexss.github.io/maxel/play/)** · **[SaaS Landing](https://meexss.github.io/maxel/saas/)** · **[Motion](https://meexss.github.io/maxel/motion/)** · **[E-Commerce Guide](docs/ecommerce.md)** · **[Showroom (.glb)](https://meexss.github.io/maxel/)** · **[Guide](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)**
 
 ---
 
@@ -88,6 +88,7 @@ Open `http://127.0.0.1:4173/` and:
 - [x] Cross-browser WebGL2 FBO fallback, `<maxel-app>` Web Component embed, `maxel-embed.js`, live browser Playground (`play/`)
 - [x] Unified `motion` timelines (`timer` / `scroll` / `click` / `auto`) for HTML tags and 3D assemblies
 - [x] Production landing-page suite (v0.9): `header`/`nav`/`footer`/`divider`/`link`/`list`/`item`/`accordion`/`video`/`form`/`on submit`, `show:` conditionals, `==`/`&&` ops, `heading (level: 1..6)`, multi-page routing + `sitemap.xml`, OG/Twitter/canonical/favicon/Google Fonts `<head>`
+- [x] Spatial e-commerce & DX suite (v0.10): multi-viewport `mini3d` PBR cards (1 shared WebGL2 context via `gl.scissor`), `<maxel-product>` Web Component, `maxel:event` zero-tracker analytics, SSE live-reload (`/__maxel/events`), `maxel stats`, per-page `title`/`description`, `aria-expanded` accordions
 - [ ] Browser WASM playground (live `.maxel` editor + 1-click deploy)
 - [ ] SSE hot reload & `maxel snap` headless screenshot verification for AI agents
 - [ ] VS Code / Cursor extension (highlighting, completion, side preview)

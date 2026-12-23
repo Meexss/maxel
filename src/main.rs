@@ -131,12 +131,16 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
     let mut last_mod = fs::metadata(input)
         .and_then(|m| m.modified())
         .unwrap_or(SystemTime::UNIX_EPOCH);
+    let mut sse_clients: Vec<std::net::TcpStream> = Vec::new();
+    let live_reload_script = "<script>(()=>{try{const es=new EventSource('/__maxel/events');es.onmessage=(e)=>{if(e.data==='reload')location.reload();};}catch(_){}})();</script></body>";
 
     loop {
         if let Ok(m) = fs::metadata(input).and_then(|m| m.modified()) {
             if m != last_mod {
                 last_mod = m;
-                do_build();
+                if do_build() {
+                    sse_clients.retain_mut(|s| s.write_all(b"data: reload\n\n").is_ok());
+                }
             }
         }
         match listener.accept() {
@@ -150,6 +154,14 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                         .and_then(|l| l.split_whitespace().nth(1))
                         .unwrap_or("/");
                     let clean = path.split('?').next().unwrap_or("/");
+                    if clean == "/__maxel/events" {
+                        let sse_hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n: connected\n\n";
+                        if stream.write_all(sse_hdr.as_bytes()).is_ok() {
+                            let _ = stream.set_nonblocking(true);
+                            sse_clients.push(stream);
+                        }
+                        continue;
+                    }
                     let rel = if clean == "/" {
                         "index.html".to_string()
                     } else {
@@ -164,7 +176,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                         }
                     };
                     let target = out_dir.join(&rel);
-                    let (status, mime, body) = if target.is_file() && target.starts_with(out_dir) {
+                    let (status, mime, mut body) = if target.is_file() && target.starts_with(out_dir) {
                         let bytes = fs::read(&target).unwrap_or_default();
                         let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("") {
                             "html" => "text/html; charset=utf-8",
@@ -182,6 +194,12 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                     } else {
                         ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
                     };
+                    if mime.starts_with("text/html") {
+                        if let Ok(html_str) = String::from_utf8(body.clone()) {
+                            let patched = html_str.replace("</body>", live_reload_script);
+                            body = patched.into_bytes();
+                        }
+                    }
                     let header = format!(
                         "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
                         body.len()
@@ -271,12 +289,66 @@ page "/" {
     Ok(())
 }
 
+fn count_nodes(nodes: &[ast::Node], total: &mut usize, stages: &mut usize, mini3d: &mut usize, motions: &mut usize, headings: &mut usize, images_no_alt: &mut usize) {
+    for n in nodes {
+        *total += 1;
+        match n.kind.as_str() {
+            "stage" => *stages += 1,
+            "mini3d" => *mini3d += 1,
+            "motion" => *motions += 1,
+            "heading" => *headings += 1,
+            "image" => {
+                let has_alt = n.label.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
+                    || n.props.iter().any(|p| p.name == "alt");
+                if !has_alt { *images_no_alt += 1; }
+            }
+            _ => {}
+        }
+        count_nodes(&n.children, total, stages, mini3d, motions, headings, images_no_alt);
+    }
+}
+
+fn print_stats(prog: &Program, file: &Path, json: bool) {
+    let mut nodes = 0usize;
+    let mut stages = 0usize;
+    let mut mini3d = 0usize;
+    let mut motions = 0usize;
+    let mut headings = 0usize;
+    let mut images_no_alt = 0usize;
+    let mut states = 0usize;
+    for p in &prog.pages {
+        states += p.states.len();
+        count_nodes(&p.nodes, &mut nodes, &mut stages, &mut mini3d, &mut motions, &mut headings, &mut images_no_alt);
+    }
+    let has_desc = prog.meta.iter().any(|p| p.name == "description");
+    let has_url = prog.meta.iter().any(|p| p.name == "url");
+    let has_og_img = prog.meta.iter().any(|p| p.name == "image");
+    if json {
+        println!(
+            "{{\"file\":\"{}\",\"pages\":{},\"states\":{},\"nodes\":{},\"stages\":{},\"mini3d\":{},\"motions\":{},\"headings\":{},\"seo\":{{\"description\":{},\"url\":{},\"og_image\":{},\"images_missing_alt\":{}}}}}",
+            json_escape(&file.display().to_string()),
+            prog.pages.len(), states, nodes, stages, mini3d, motions, headings,
+            has_desc, has_url, has_og_img, images_no_alt
+        );
+    } else {
+        println!(
+            "📊 {} — {} page(s), {} state(s), {} node(s)\n   3D: {} stage(s), {} mini3d, {} motion(s)\n   SEO: description={}, canonical/url={}, og:image={}, missing alt={}",
+            file.display(), prog.pages.len(), states, nodes, stages, mini3d, motions,
+            if has_desc { "✓" } else { "✗" },
+            if has_url { "✓" } else { "✗" },
+            if has_og_img { "✓" } else { "✗" },
+            images_no_alt
+        );
+    }
+}
+
 fn usage() {
     println!(
-        "maxel v0.9.0 — universal 3D UI, SaaS landing pages, procedural assembly & Blender/Sculta .glb compiler\n\n\
+        "maxel v0.10.0 — spatial e-commerce, 3D UI, multi-viewport mini3d & Blender/Sculta .glb compiler\n\n\
          USAGE:\n  \
            maxel init  <dir>\n  \
            maxel check <file.maxel> [--json]\n  \
+           maxel stats <file.maxel> [--json]\n  \
            maxel build <file.maxel> [-o dist] [--backend auto|webgpu|webgl2]\n  \
            maxel dev   <file.maxel> [-o dist] [-p 4173] [--backend auto|webgpu|webgl2]"
     );
@@ -315,6 +387,20 @@ fn main() {
                 }
             }
         }
+        "stats" => {
+            let file = match args.get(1) {
+                Some(f) => PathBuf::from(f),
+                None => { usage(); std::process::exit(2); }
+            };
+            let json = args.iter().any(|a| a == "--json");
+            match compile_source(&file) {
+                Ok((prog, _)) => print_stats(&prog, &file, json),
+                Err(diags) => {
+                    print_diags(&diags, &file, json);
+                    std::process::exit(1);
+                }
+            }
+        }
         "build" => {
             let file = match args.get(1) {
                 Some(f) => PathBuf::from(f),
@@ -345,7 +431,7 @@ fn main() {
                             copy_assets_if_present(&file, &out);
                             let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
                             println!(
-                                "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage, {} page{})\n   Total uncompressed: {:.1} KB",
+                                "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage, {} mini3d, {} page{})\n   Total uncompressed: {:.1} KB",
                                 file.display(),
                                 out.display(),
                                 t0.elapsed().as_secs_f64() * 1000.0,
@@ -354,6 +440,7 @@ fn main() {
                                 st.js_bytes,
                                 st.stage_bytes,
                                 st.stage_count,
+                                st.mini3d_count,
                                 st.page_count,
                                 if st.page_count == 1 { "" } else { "s" },
                                 total as f64 / 1024.0
@@ -565,6 +652,41 @@ mod tests {
         let diags = checker::check_program(&prog);
         assert!(diags.iter().any(|d| d.rule == "unknown-state"));
         assert!(diags.iter().any(|d| d.rule == "unknown-theme-token"));
+    }
+
+    #[test]
+    fn supports_mini3d_page_titles_analytics_and_aria() {
+        let shop = include_str!("../examples/shop3d.maxel");
+        let t1 = lexer::tokenize(shop).expect("lex ok");
+        let p1 = parser::Parser::new(t1).parse_program().expect("parse ok");
+        let d1 = checker::check_program(&p1);
+        assert!(d1.iter().all(|d| d.severity != "error"), "errors: {d1:#?}");
+        let tmp = env::temp_dir().join("maxel_test_v10");
+        let _ = fs::remove_dir_all(&tmp);
+        let st = codegen::build_to_dir(&p1, &tmp).unwrap();
+        assert_eq!(st.mini3d_count, 3);
+        assert!(tmp.join("mini3d.js").is_file());
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        let embed = fs::read_to_string(tmp.join("maxel-embed.js")).unwrap();
+        assert!(html.contains("mini3d.js"));
+        assert!(html.contains("data-sc-mini3d=\"1\""));
+        assert!(js.contains("analytics"));
+        assert!(js.contains("maxel:event"));
+        assert!(embed.contains("maxel-product"));
+        let _ = fs::remove_dir_all(&tmp);
+
+        let saas = include_str!("../examples/saas.maxel");
+        let t2 = lexer::tokenize(saas).unwrap();
+        let p2 = parser::Parser::new(t2).parse_program().unwrap();
+        let tmp2 = env::temp_dir().join("maxel_test_v10_saas");
+        let _ = fs::remove_dir_all(&tmp2);
+        codegen::build_to_dir(&p2, &tmp2).unwrap();
+        let idx = fs::read_to_string(tmp2.join("index.html")).unwrap();
+        let priv_html = fs::read_to_string(tmp2.join("privacy/index.html")).unwrap();
+        assert!(idx.contains("aria-expanded=\"true\""));
+        assert!(priv_html.contains("<title>Privacy Policy — Maxel Cloud</title>"));
+        let _ = fs::remove_dir_all(&tmp2);
     }
 
     #[test]

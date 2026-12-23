@@ -29,7 +29,7 @@
   <polygon points="400,115 570,220 570,385 400,475 230,385 230,220" fill="none" stroke="url(#prism)" stroke-width="4" opacity="0.9"/>
   <polygon points="400,160 520,235 520,360 400,430 280,360 280,235" fill="url(#prism)" fill-opacity="0.18" stroke="#fff" stroke-opacity="0.4" stroke-width="2"/>
   <path d="M400 115 L400 475 M230 220 L570 385 M570 220 L230 385" stroke="#fff" stroke-opacity="0.24" stroke-width="1.5"/>
-  <text x="52" y="76" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="700" letter-spacing="4" fill="#99F6E4">MAXEL v0.5 · 3D COVER</text>
+  <text x="52" y="76" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="700" letter-spacing="4" fill="#99F6E4">MAXEL v0.10 · SPATIAL 3D</text>
   <text x="52" y="544" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="900" fill="#ffffff">REAL 3D WEB</text>
   <text x="52" y="576" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="500" fill="#cbd5e1">Zero node_modules · Semantic HTML · Blender .glb</text>
 </svg>

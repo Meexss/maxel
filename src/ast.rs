@@ -20,6 +20,7 @@ pub struct Program {
 #[derive(Debug, Clone)]
 pub struct Page {
     pub route: String,
+    pub props: Vec<Prop>,
     pub states: Vec<StateDecl>,
     pub nodes: Vec<Node>,
     pub _span: Span,

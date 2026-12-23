@@ -94,10 +94,18 @@ impl Parser {
                             });
                         }
                     };
+                    let props = if matches!(self.peek().kind, TokenKind::LParen) {
+                        self.bump();
+                        let ps = self.parse_prop_block(TokenKind::RParen)?;
+                        self.expect(&TokenKind::RParen, "Close page props with `)`.")?;
+                        ps
+                    } else {
+                        Vec::new()
+                    };
                     self.expect(&TokenKind::LBrace, "Open `page` block with `{`.")?;
                     let (states, nodes) = self.parse_page_body()?;
                     self.expect(&TokenKind::RBrace, "Close `page` block with `}`.")?;
-                    pages.push(Page { route, states, nodes, _span: span });
+                    pages.push(Page { route, props, states, nodes, _span: span });
                 }
                 other => {
                     return Err(ParseError {

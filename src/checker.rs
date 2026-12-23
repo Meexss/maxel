@@ -20,7 +20,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         "section", "header", "nav", "footer", "divider", "link",
         "row", "stack", "grid", "card", "heading", "text", "badge", "button",
         "list", "item", "accordion", "video", "form",
-        "stage", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
+        "stage", "mini3d", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
         "motion", "at",
     ]
@@ -216,7 +216,7 @@ fn check_expr(
                 "reflective", "grid", "shadow-catcher", "void", "auto",
                 "timer", "scroll", "click", "pointer", "pingpong", "email", "tel", "url", "password", "number", "search", "range",
                 "check", "star", "bolt", "shield", "dot", "blank", "self", "submit", "button",
-                "evenly", "transparent", "zoom", "shrink", "follow",
+                "evenly", "transparent", "zoom", "shrink", "follow", "ring", "core", "prism", "orb", "capsule",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {

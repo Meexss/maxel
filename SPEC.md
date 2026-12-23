@@ -1,4 +1,4 @@
-# Maxel Language Specification (v0.9)
+# Maxel Language Specification (v0.10)
 
 Maxel is a single-file declarative language for fast, responsive websites, unified reactive state, spring physics, and cinematic 3D stages with Blender / Blender MCP (`.glb`) interoperability.
 
@@ -10,7 +10,7 @@ It compiles with **zero external dependencies** to a static `dist/` folder: `ind
 2. `theme { key: value }` — typed tokens referenced as `theme.<key>`.
    - Colors: `#RGB`, `#RRGGBB`, `rgb(...)`, `rgba(...)`, `"linear-gradient(...)"`
    - Fonts: `"Inter", "Segoe UI", system-ui, sans-serif`
-3. `page "/route" { ... }` — multiple `page` blocks compile to static directories (`/` → `index.html`, `/privacy` → `privacy/index.html`, `/404` → `404.html`) with relative links.
+3. `page "/route" (title: "...", description: "...") { ... }` — multiple `page` blocks compile to static directories (`/` → `index.html`, `/privacy` → `privacy/index.html`, `/404` → `404.html`) with per-page SEO metadata and relative links.
 
 ## State & Events
 
@@ -38,6 +38,7 @@ Forms: `form (action: "https://formspree.io/...", on submit { sent = true }) { i
 
 | Node | Purpose | Key Props |
 |---|---|---|
+| `mini3d (...)` | Multi-viewport PBR 3D widget inside cards (1 shared GPU context via `gl.scissor`) | `mesh: orb \| prism \| ring \| core \| capsule`, `material: glass \| gold \| chrome \| emissive \| carpaint`, `color`, `follow: pointer \| scroll \| timer`, `ratio`, `radius` |
 | `stage fullscreen (...) { ... }` | Fullscreen 3D viewport | `env`, `exposure`, `floor: reflective \| grid \| shadow-catcher \| void`, `ratio`, `maxWidth`, `glow` |
 | `overlay top-left \| bottom-center { ... }` | Floating glass UI over fullscreen stage | — |
 | `camera (...)` | Stage camera | `fov`, `pos: (x, y, z)`, `fit: auto` |
@@ -115,5 +116,6 @@ motion "reactor-demo" (target: "reactor", trigger: timer, duration: 5200, loop: 
 
 - `maxel init <dir>` — Scaffold a ready-to-run project (`app.maxel` + `assets/`).
 - `maxel check <file.maxel> [--json]` — Parse & validate; `--json` outputs structured diagnostics for AI agents.
+- `maxel stats <file.maxel> [--json]` — Print node/page/3D/`mini3d` counts and SEO readiness checks.
 - `maxel build <file.maxel> [-o dist]` — Build static `dist/` folder (copies adjacent `assets/` automatically).
-- `maxel dev <file.maxel> [-o dist] [-p 4173]` — Rebuild on save and serve locally.
+- `maxel dev <file.maxel> [-o dist] [-p 4173]` — Rebuild on save with **SSE live reload** (`/__maxel/events`).

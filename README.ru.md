@@ -4,7 +4,7 @@
 
 > Один файл `.maxel` → один компилятор на Rust (~514 КБ, 0 зависимостей) → обычная статика `dist/` для любого браузера и хостинга. Без `node_modules`.
 
-**[E-Com 3D (v0.9)](https://meexss.github.io/maxel/shop3d/)** · **[Студия 2D→3D](https://meexss.github.io/maxel/play/)** · **[SaaS-лендинг](https://meexss.github.io/maxel/saas/)** · **[Motion](https://meexss.github.io/maxel/motion/)** · **[Реактор](https://meexss.github.io/maxel/reactor/)** · **[Шоурум (.glb)](https://meexss.github.io/maxel/)** · **[Гайд](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)**
+**[E-Com 3D (v0.10)](https://meexss.github.io/maxel/shop3d/)** · **[Студия 2D→3D](https://meexss.github.io/maxel/play/)** · **[SaaS-лендинг](https://meexss.github.io/maxel/saas/)** · **[Motion](https://meexss.github.io/maxel/motion/)** · **[E-Com гайд](docs/ecommerce.md)** · **[Шоурум (.glb)](https://meexss.github.io/maxel/)** · **[Гайд](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)**
 
 ---
 
