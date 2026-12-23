@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Maxel",
+  "scopeName": "source.maxel",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#colors" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#nodes" },
+    { "include": "#props" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.maxel", "match": "//.*$" },
+        { "name": "comment.block.maxel", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.maxel",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.maxel", "match": "\\\\." },
+        { "name": "variable.other.interpolation.maxel", "match": "\\{[a-zA-Z_][a-zA-Z0-9_]*\\}" }
+      ]
+    },
+    "colors": {
+      "name": "constant.other.color.maxel",
+      "match": "#[0-9a-fA-F]{3,8}\\b"
+    },
+    "numbers": {
+      "name": "constant.numeric.maxel",
+      "match": "\\b-?[0-9]+(\\.[0-9]+)?(px|ch|%|ms|deg|vh|vw|rem)?\\b"
+    },
+    "keywords": {
+      "name": "keyword.control.maxel",
+      "match": "\\b(meta|theme|page|state|on|click|submit|at|true|false|and|or)\\b"
+    },
+    "nodes": {
+      "name": "entity.name.tag.maxel",
+      "match": "\\b(header|nav|footer|divider|link|section|row|stack|grid|card|heading|text|badge|button|list|item|accordion|video|form|input|textarea|select|toggle|image|table|tr|swatch|file|stage|mini3d|camera|light\\.studio|mesh|model|assembly|shape|part|post|overlay|motion)\\b"
+    },
+    "props": {
+      "name": "variable.parameter.maxel",
+      "match": "\\b[a-zA-Z_][a-zA-Z0-9_]*(?=\\s*:)"
+    }
+  }
+}

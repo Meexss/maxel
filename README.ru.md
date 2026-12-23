@@ -56,4 +56,6 @@ cargo build --release
 Проект открыт под лицензией **MIT** — можно делать форки и присылать Pull Request'ы (см. [CONTRIBUTING.md](CONTRIBUTING.md)).
 О найденных уязвимостях сообщайте приватно по инструкции в [SECURITY.md](SECURITY.md).
 
+- `editors/vscode/` — расширение для VS Code, Cursor и Windsurf (подсветка + сниппеты `mx-app`, `mx-card3d`, `mx-table3d`, `mx-motion`).
+
 © 2026 Maksim Pavlov · Подробности по имени/бренду в [NOTICE](NOTICE).

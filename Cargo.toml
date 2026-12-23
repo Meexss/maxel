@@ -1,8 +1,14 @@
 [package]
 name = "maxel"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
-description = "Fast, AI-friendly declarative language compiling UI, spring motion, and 3D scenes to native web standards."
+description = "Fast, AI-friendly declarative language compiling spatial e-commerce, 3D UI, spring motion, and Blender/Sculta .glb scenes to native web standards."
+license = "MIT"
+repository = "https://github.com/Meexss/maxel"
+homepage = "https://meexss.github.io/maxel/"
+readme = "README.md"
+keywords = ["dsl", "3d", "webgl", "ecommerce", "compiler"]
+categories = ["compilers", "web-programming", "rendering"]
 
 [[bin]]
 name = "maxel"

@@ -1,0 +1,39 @@
+{
+  "name": "maxel-lang",
+  "displayName": "Maxel Language",
+  "description": "Syntax highlighting and AI-friendly snippets for Maxel (.maxel) spatial 3D web apps.",
+  "version": "0.11.0",
+  "publisher": "maxel-lang",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Meexss/maxel.git"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": ["Programming Languages", "Snippets"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "maxel",
+        "aliases": ["Maxel", "maxel"],
+        "extensions": [".maxel"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "maxel",
+        "scopeName": "source.maxel",
+        "path": "./syntaxes/maxel.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "maxel",
+        "path": "./snippets/maxel.json"
+      }
+    ]
+  }
+}

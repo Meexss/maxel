@@ -344,7 +344,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v0.10.0 — spatial e-commerce, 3D UI, multi-viewport mini3d & Blender/Sculta .glb compiler\n\n\
+        "maxel v0.11.0 — spatial e-commerce, 3D UI, multi-viewport mini3d & Blender/Sculta .glb compiler\n\n\
          USAGE:\n  \
            maxel init  <dir>\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -674,6 +674,9 @@ mod tests {
         assert!(js.contains("analytics"));
         assert!(js.contains("maxel:event"));
         assert!(embed.contains("maxel-product"));
+        let mini = fs::read_to_string(tmp.join("mini3d.js")).unwrap();
+        assert!(mini.contains("dragMap"));
+        assert!(mini.contains("mini3d_rotate"));
         let _ = fs::remove_dir_all(&tmp);
 
         let saas = include_str!("../examples/saas.maxel");

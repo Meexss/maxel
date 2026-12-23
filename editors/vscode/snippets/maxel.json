@@ -1,0 +1,63 @@
+{
+  "Maxel Starter Page": {
+    "prefix": "mx-app",
+    "body": [
+      "meta {",
+      "  title: \"${1:My Maxel App}\"",
+      "  lang: \"${2|en,ru|}\"",
+      "  description: \"${3:Built with Maxel}\"",
+      "  fonts: \"Inter:400,600,800,900\"",
+      "}",
+      "",
+      "theme {",
+      "  bg: #05070D",
+      "  surface: rgba(14, 20, 34, 0.82)",
+      "  border: rgba(255, 255, 255, 0.12)",
+      "  fg: #F5F8FF",
+      "  muted: #9AA6BF",
+      "  accent: #5EEAD4",
+      "  font: \"Inter\", system-ui, sans-serif",
+      "}",
+      "",
+      "page \"/\" {",
+      "  state depth = 1.0",
+      "  section hero (pad: 48..72, gap: 20) {",
+      "    heading \"${4:Hello Spatial Web}\" (level: 1, mode: 3d, depth: 14, size: 36..64, weight: 900, glow: theme.accent)",
+      "  }",
+      "}"
+    ],
+    "description": "Scaffold a full Maxel v0.11 app"
+  },
+  "Maxel E-Commerce 3D Card": {
+    "prefix": "mx-card3d",
+    "body": [
+      "card (mode: 3d, depth: 14, tilt: 12, hover: { scale: 1.06 }, radius: 22, pad: 24, gap: 14, glow: #5EEAD4) {",
+      "  badge \"${1:PRO}\" (radius: 999)",
+      "  mini3d (mesh: \"${2|orb,prism,ring,core,capsule|}\", material: ${3|glass,gold,chrome,emissive|}, color: #5EEAD4, follow: pointer, ratio: 16/10)",
+      "  heading \"${4:Product Name}\" (level: 3, size: 22, weight: 800)",
+      "  text \"${5:Short spatial description.}\" (color: theme.muted, size: 14)",
+      "  button \"${6:Buy Now}\" (bg: theme.accent, color: #051012, radius: 11, pad: (10, 16), on click { cart += 1 })",
+      "}"
+    ],
+    "description": "Insert a 3D product card with live mini3d viewport"
+  },
+  "Maxel 3D Cell Table": {
+    "prefix": "mx-table3d",
+    "body": [
+      "table (mode: 3d, cell: ${1|zoom,shrink,float|}, depth: 12, cols: (\"${2:Name}\", \"${3:Value}\")) {",
+      "  tr (\"${4:Speed}\", \"${5:5 ms}\")",
+      "}"
+    ],
+    "description": "Insert a per-cell 3D zoom/shrink table"
+  },
+  "Maxel Motion Timeline": {
+    "prefix": "mx-motion",
+    "body": [
+      "motion \"${1:anim}\" (target: \"${2:hero}\", trigger: ${3|timer,scroll,pointer,click|}, duration: ${4:3600}, loop: true, pingpong: true) {",
+      "  at 0%   (rotY: 0, y: 0)",
+      "  at 100% (rotY: 180, y: -12)",
+      "}"
+    ],
+    "description": "Insert a unified motion timeline for HTML tags or 3D parts"
+  }
+}

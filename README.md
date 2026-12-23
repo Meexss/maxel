@@ -89,6 +89,7 @@ Open `http://127.0.0.1:4173/` and:
 - [x] Unified `motion` timelines (`timer` / `scroll` / `click` / `auto`) for HTML tags and 3D assemblies
 - [x] Production landing-page suite (v0.9): `header`/`nav`/`footer`/`divider`/`link`/`list`/`item`/`accordion`/`video`/`form`/`on submit`, `show:` conditionals, `==`/`&&` ops, `heading (level: 1..6)`, multi-page routing + `sitemap.xml`, OG/Twitter/canonical/favicon/Google Fonts `<head>`
 - [x] Spatial e-commerce & DX suite (v0.10): multi-viewport `mini3d` PBR cards (1 shared WebGL2 context via `gl.scissor`), `<maxel-product>` Web Component, `maxel:event` zero-tracker analytics, SSE live-reload (`/__maxel/events`), `maxel stats`, per-page `title`/`description`, `aria-expanded` accordions
+- [x] Editor & optical depth suite (v0.11): VS Code / Cursor extension (`editors/vscode/`), `mini3d` drag-to-rotate with inertia, 2D-to-3D `image (depthEffect: true)` parallax, `.maxel` export in Studio, `crates.io`-ready metadata
 - [ ] Browser WASM playground (live `.maxel` editor + 1-click deploy)
 - [ ] SSE hot reload & `maxel snap` headless screenshot verification for AI agents
 - [ ] VS Code / Cursor extension (highlighting, completion, side preview)

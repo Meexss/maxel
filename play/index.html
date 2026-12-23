@@ -40,6 +40,7 @@
       <button class="btn" data-preset="ui3d">3D UI</button>
       <button class="btn" data-preset="table">Ячейки 3D</button>
       <button class="btn" id="copyPrompt">Промпт ИИ</button>
+      <button class="btn" id="downloadMaxel">.maxel</button>
       <button class="btn" id="download">Скачать HTML</button>
     </div>
   </header>
@@ -342,6 +343,11 @@ upd();
 
     document.querySelectorAll("[data-preset]").forEach(b => {
       b.onclick = () => { codeEl.value = PRESETS[b.dataset.preset]; render(); };
+    });
+    document.getElementById("downloadMaxel")?.addEventListener("click", () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([codeEl.value], { type: "text/plain;charset=utf-8" }));
+      a.download = "app.maxel"; a.click();
     });
     document.getElementById("download").onclick = () => {
       const a = document.createElement("a");

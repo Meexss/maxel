@@ -862,12 +862,19 @@ impl<'a> Codegen<'a> {
                 let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
                 let mot = self.motion_attrs(node);
                 let max_w = self.prop(node, "maxWidth").map(|e| format!("max-width:{};", self.css_val(e, "px"))).unwrap_or_default();
+                let depth_fx = matches!(self.prop(node, "depthEffect"), Some(Expr::Bool(true)));
                 if is3d {
                     let wall = make_slab_extrusion(depth, "#091321", &accent);
+                    let par_css = if depth_fx {
+                        format!(".{cls} img{{width:100%;height:100%;object-fit:{fit};display:block;transform:scale(1.12) translate3d(calc((var(--lgx,50%) - 50%) * -0.18),calc((var(--lgy,50%) - 50%) * -0.18),0);transition:transform .22s ease-out}}")
+                    } else {
+                        format!(".{cls} img{{width:100%;height:100%;object-fit:{fit};display:block}}")
+                    };
+                    let par_attr = if depth_fx { " data-sc-depth-img=\"1\"" } else { "" };
                     self.css_rules.push(format!(
-                        ".{cls}{{position:relative;width:100%;{max_w}aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;transform-style:preserve-3d;transform:perspective(1000px) rotateX(calc(var(--rx,6deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-8deg) * var(--sc-depth,1)));box-shadow:{wall},0 0 42px rgba(94,234,212,.16);border:1px solid rgba(255,255,255,.22);transition:transform .28s cubic-bezier(.2,1.25,.3,1);will-change:transform}}.{cls}:hover{{transform:perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(calc(34px * var(--sc-depth,1))) scale(calc(1 + 0.05 * var(--sc-depth,1)))}}.{cls} img{{width:100%;height:100%;object-fit:{fit};display:block}}.{cls}::after{{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--gx,35%) var(--gy,25%),rgba(255,255,255,.32),transparent 52%);mix-blend-mode:screen}}"
+                        ".{cls}{{position:relative;width:100%;{max_w}aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;transform-style:preserve-3d;transform:perspective(1000px) rotateX(calc(var(--rx,6deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-8deg) * var(--sc-depth,1)));box-shadow:{wall},0 0 42px rgba(94,234,212,.16);border:1px solid rgba(255,255,255,.22);transition:transform .28s cubic-bezier(.2,1.25,.3,1);will-change:transform}}.{cls}:hover{{transform:perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(calc(34px * var(--sc-depth,1))) scale(calc(1 + 0.05 * var(--sc-depth,1)))}}{par_css}.{cls}::after{{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--lgx,var(--gx,35%)) var(--lgy,var(--gy,25%)),rgba(255,255,255,.32),transparent 52%);mix-blend-mode:screen}}"
                     ));
-                    format!("<figure class=\"{cls}\" style=\"margin:0\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{data_id_attr}{mot}><img src=\"{src}\" alt=\"{alt}\"></figure>")
+                    format!("<figure class=\"{cls}\" style=\"margin:0\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{par_attr}{data_id_attr}{mot}><img src=\"{src}\" alt=\"{alt}\"></figure>")
                 } else {
                     self.css_rules.push(format!(".{cls}{{position:relative;width:100%;{max_w}aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;margin:0}}.{cls} img{{width:100%;height:100%;object-fit:{fit};display:block}}"));
                     format!("<figure class=\"{cls}\"{data_id_attr}{mot}><img src=\"{src}\" alt=\"{alt}\"></figure>")
@@ -1782,6 +1789,7 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
   if (!reduced) {{
     document.querySelectorAll("[data-sc-3d=\"card\"]").forEach((el) => attachLocalTilt(el, Number(el.getAttribute("data-sc-tilt")) || 11));
     document.querySelectorAll("[data-sc-cell=\"1\"]").forEach((el) => attachLocalTilt(el, 12));
+    document.querySelectorAll("[data-sc-depth-img=\"1\"]").forEach((el) => attachLocalTilt(el, 10));
   }}
   // Fullscreen / near-window Focus Expand viewer for 3D cards (click ⤢ or double-click card)
   const openExpand = (card) => {{
@@ -3706,6 +3714,38 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
       return new Float32Array([cy*s, sx*sy*s, -cx*sy*s, 0, 0, cx*s, sx*s, 0, sy*s, -sx*cy*s, cx*cy*s, 0, 0, 0, -2.95, 1]);
     };
 
+    // Per-widget drag-to-rotate state with smooth inertia (touch + mouse!)
+    const dragMap = new WeakMap();
+    const getDrag = (el) => {
+      let st = dragMap.get(el);
+      if (st) return st;
+      st = { ry: 0, rx: 0, vry: 0, vrx: 0, down: false, lx: 0, ly: 0 };
+      el.style.cursor = "grab";
+      el.style.touchAction = "none";
+      el.addEventListener("pointerdown", (e) => {
+        st.down = true; st.lx = e.clientX; st.ly = e.clientY;
+        el.style.cursor = "grabbing";
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!st.down) return;
+        const dx = e.clientX - st.lx, dy = e.clientY - st.ly;
+        st.lx = e.clientX; st.ly = e.clientY;
+        st.vry = dx * 0.014; st.vrx = dy * 0.012;
+        st.ry += st.vry; st.rx = Math.max(-1.1, Math.min(1.1, st.rx + st.vrx));
+      });
+      const up = () => {
+        if (!st.down) return;
+        st.down = false; el.style.cursor = "grab";
+        const api = window.__MAXEL__;
+        if (api && api.analytics) api.analytics.track("mini3d_rotate", { mesh: el.getAttribute("data-sc-mesh") || "orb" });
+      };
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+      dragMap.set(el, st);
+      return st;
+    };
+
     const draw = (now) => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const vw = Math.max(2, canvas.clientWidth || window.innerWidth);
@@ -3741,7 +3781,9 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
         const col = hexRgb(el.getAttribute("data-sc-color"));
         const mp = mats[el.getAttribute("data-sc-mat")] || mats.glass;
         const fw = el.getAttribute("data-sc-follow") || "pointer";
-        let ry = t * 0.75, rx = 0.35 + Math.sin(t * 1.3) * 0.14;
+        const ds = getDrag(el);
+        if (!ds.down) { ds.ry += ds.vry; ds.rx = Math.max(-1.1, Math.min(1.1, ds.rx + ds.vrx)); ds.vry *= 0.92; ds.vrx *= 0.92; }
+        let ry = t * 0.75 + ds.ry, rx = 0.35 + Math.sin(t * 1.3) * 0.14 + ds.rx;
         if (fw === "pointer") { ry += SIG.px * 1.15; rx += -SIG.py * 0.65; }
         else if (fw === "scroll") { ry += SIG.scroll * Math.PI * 2; rx += SIG.scroll * 0.8; }
         const model = mat4Model(ry, rx, hasModal ? 1.15 : 1.0);
