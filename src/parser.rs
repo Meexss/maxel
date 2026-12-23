@@ -97,7 +97,7 @@ impl Parser {
                     self.expect(&TokenKind::LBrace, "Open `page` block with `{`.")?;
                     let (states, nodes) = self.parse_page_body()?;
                     self.expect(&TokenKind::RBrace, "Close `page` block with `}`.")?;
-                    pages.push(Page { _route: route, states, nodes, _span: span });
+                    pages.push(Page { route, states, nodes, _span: span });
                 }
                 other => {
                     return Err(ParseError {
@@ -174,7 +174,7 @@ impl Parser {
             kind.push_str(&sub);
         }
 
-        // Optional string label or bare section name (e.g. `section hero`, `heading "Title"`)
+        // Optional string label, bare section name, or percentage keyframe (e.g. `at 50%`)
         let label = match &self.peek().kind {
             TokenKind::Str(s) => {
                 let s = s.clone();
@@ -186,11 +186,17 @@ impl Parser {
                 self.bump();
                 Some(s)
             }
+            TokenKind::Number(n, u) if kind == "at" => {
+                let s = format!("{}{}", n, u);
+                self.bump();
+                Some(s)
+            }
             _ => None,
         };
 
         let mut props = Vec::new();
         let mut on_click = Vec::new();
+        let mut on_submit = Vec::new();
 
         // Optional `( prop: expr, ..., on click { ... } )` — or bare row values for `tr ("a", "b", ...)`
         if matches!(self.peek().kind, TokenKind::LParen) {
@@ -208,16 +214,17 @@ impl Parser {
                 while !matches!(self.peek().kind, TokenKind::RParen | TokenKind::Eof) {
                     if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "on") {
                         self.bump();
-                        let (ev, ev_span) = self.expect_ident("Expected event name after `on`, e.g. `on click { ... }`.")?;
-                        if ev != "click" {
+                        let (ev, ev_span) = self.expect_ident("Expected event name after `on`, e.g. `on click { ... }` or `on submit { ... }`.")?;
+                        if ev != "click" && ev != "submit" {
                             return Err(ParseError {
-                                message: format!("Unsupported event `{ev}` in Maxel v0.4"),
+                                message: format!("Unsupported event `{ev}` in Maxel v0.9"),
                                 span: ev_span,
-                                fix_hint: "Use `on click { ... }`.".into(),
+                                fix_hint: "Use `on click { ... }` or `on submit { ... }`.".into(),
                             });
                         }
                         self.expect(&TokenKind::LBrace, "Open event handler with `{`.")?;
-                        on_click.extend(self.parse_stmts()?);
+                        let stmts = self.parse_stmts()?;
+                        if ev == "click" { on_click.extend(stmts); } else { on_submit.extend(stmts); }
                         self.expect(&TokenKind::RBrace, "Close event handler with `}`.")?;
                         self.eat_comma();
                     } else {
@@ -246,7 +253,7 @@ impl Parser {
             self.expect(&TokenKind::RBrace, "Close node block with `}`.")?;
         }
 
-        Ok(Node { kind, label, props, on_click, children, span })
+        Ok(Node { kind, label, props, on_click, on_submit, children, span })
     }
 
     fn parse_stmts(&mut self) -> Result<Vec<Stmt>, ParseError> {
@@ -272,7 +279,7 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Expr, ParseError> {
-        let cond = self.parse_add()?;
+        let cond = self.parse_or()?;
         if matches!(self.peek().kind, TokenKind::Question) {
             self.bump();
             let then_expr = self.parse_expr()?;
@@ -286,6 +293,49 @@ impl Parser {
         } else {
             Ok(cond)
         }
+    }
+
+    fn parse_or(&mut self) -> Result<Expr, ParseError> {
+        let mut left = self.parse_and()?;
+        while matches!(self.peek().kind, TokenKind::OrOr) {
+            self.bump();
+            let right = self.parse_and()?;
+            left = Expr::Binary(BinOp::Or, Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn parse_and(&mut self) -> Result<Expr, ParseError> {
+        let mut left = self.parse_cmp()?;
+        while matches!(self.peek().kind, TokenKind::AndAnd) {
+            self.bump();
+            let right = self.parse_cmp()?;
+            left = Expr::Binary(BinOp::And, Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn parse_cmp(&mut self) -> Result<Expr, ParseError> {
+        let mut left = self.parse_add()?;
+        loop {
+            let op = match self.peek().kind {
+                TokenKind::EqEq => Some(BinOp::Eq),
+                TokenKind::BangEq => Some(BinOp::Neq),
+                TokenKind::Lt => Some(BinOp::Lt),
+                TokenKind::Gt => Some(BinOp::Gt),
+                TokenKind::LtEq => Some(BinOp::LtEq),
+                TokenKind::GtEq => Some(BinOp::GtEq),
+                _ => None,
+            };
+            if let Some(op) = op {
+                self.bump();
+                let right = self.parse_add()?;
+                left = Expr::Binary(op, Box::new(left), Box::new(right));
+            } else {
+                break;
+            }
+        }
+        Ok(left)
     }
 
     fn parse_add(&mut self) -> Result<Expr, ParseError> {

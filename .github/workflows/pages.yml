@@ -34,6 +34,10 @@ jobs:
           ./target/release/maxel build examples/studio.maxel -o dist/studio
           ./target/release/maxel build examples/sculpture.maxel -o dist/sculpture
           ./target/release/maxel build examples/reactor.maxel -o dist/reactor
+          ./target/release/maxel build examples/motion.maxel -o dist/motion
+          ./target/release/maxel build examples/saas.maxel -o dist/saas
+          ./target/release/maxel build examples/shop3d.maxel -o dist/shop3d
+          cp -r play dist/play
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

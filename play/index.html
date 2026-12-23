@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Maxel Playground — Live 3D UI Editor</title>
+  <meta name="description" content="Пиши .maxel код слева и сразу получай живой 3D-сайт справа. Без установки и node_modules.">
+  <style>
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:#070a12;color:#f5f8ff;font-family:"Inter","Segoe UI",system-ui,sans-serif;overflow:hidden}
+    .bar{height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;background:#0c111d;border-bottom:1px solid rgba(255,255,255,.1)}
+    .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em}
+    .dot{width:9px;height:9px;border-radius:99px;background:#5EEAD4;box-shadow:0 0 12px #5EEAD4}
+    .presets{display:flex;gap:6px;flex-wrap:wrap}
+    .btn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e2e8f0;padding:7px 12px;border-radius:9px;font:600 12.5px inherit;cursor:pointer;transition:transform .16s ease,background .16s ease}
+    .btn:hover{background:rgba(255,255,255,.12);transform:translateY(-1px)}
+    .btn.primary{background:#5EEAD4;color:#061214;border-color:#5EEAD4}
+    .btn.primary:hover{background:#99F6E4}
+    .split{display:grid;grid-template-columns:minmax(340px,46%) 1fr;height:calc(100vh - 54px)}
+    .pane-l{display:flex;flex-direction:column;border-right:1px solid rgba(255,255,255,.1);background:#090d16}
+    .pane-hd{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#93a0b8;border-bottom:1px solid rgba(255,255,255,.07)}
+    textarea#code{flex:1;width:100%;border:0;outline:none;resize:none;padding:16px;background:transparent;color:#e6edf7;font:13.5px/1.6 "JetBrains Mono","Cascadia Code",Consolas,monospace;tab-size:2}
+    .status{padding:7px 14px;font-size:12px;border-top:1px solid rgba(255,255,255,.07);color:#5EEAD4;background:#0a0f1a}
+    .status.err{color:#fb7185}
+    .pane-r{display:flex;flex-direction:column;background:#060911}
+    iframe#preview{flex:1;width:100%;border:0;background:#060911}
+    @media(max-width:860px){.split{grid-template-columns:1fr;grid-template-rows:46% 54%}.pane-l{border-right:0;border-bottom:1px solid rgba(255,255,255,.1)}}
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span class="dot"></span><span>Maxel Studio <small style="color:#93a0b8;font-weight:600">2D → 3D</small></span></div>
+    <div class="presets">
+      <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#93a0b8;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)">
+        <span>2D</span>
+        <input id="depthCtrl" type="range" min="0" max="1.6" step="0.05" value="1" style="width:86px;accent-color:#5EEAD4;cursor:pointer">
+        <span style="color:#5EEAD4">3D</span>
+      </label>
+      <button class="btn primary" data-preset="ecom">E-Com 3D</button>
+      <button class="btn" data-preset="ui3d">3D UI</button>
+      <button class="btn" data-preset="table">Ячейки 3D</button>
+      <button class="btn" id="copyPrompt">Промпт ИИ</button>
+      <button class="btn" id="download">Скачать HTML</button>
+    </div>
+  </header>
+  <main class="split">
+    <section class="pane-l">
+      <div class="pane-hd"><span>app.maxel</span><span id="metrics">0 ms · 0 KB</span></div>
+      <textarea id="code" spellcheck="false"></textarea>
+      <div class="status" id="status">Готово — правь код слева, превью обновляется мгновенно.</div>
+    </section>
+    <section class="pane-r">
+      <div class="pane-hd"><span>Live Spatial Preview (2D ↔ 3D)</span><span>Per-Card Parallax &amp; Per-Cell 3D</span></div>
+      <iframe id="preview" sandbox="allow-scripts"></iframe>
+    </section>
+  </main>
+  <script>
+  (() => {
+    const PRESETS = {
+      ecom: `meta {
+  title: "Maxel Spatial E-Commerce"
+}
+
+theme {
+  bg: #05070D
+  accent: #5EEAD4
+}
+
+page "/" {
+  state cart = 0
+
+  badge "SPATIAL E-COM · НАВЕДИ НА КАРТОЧКУ И ЯЧЕЙКУ"
+  heading "AETHER STORE" (mode: 3d, depth: 14, glow: #5EEAD4)
+  text "Двигай ползунок 2D ↔ 3D сверху. Карточки товаров приближаются с параллаксом слоёв, а в таблице вылетает каждая отдельная ячейка вместе с текстом."
+  button "Корзина: {cart} (нажми +1)" (mode: 3d, depth: 8, on click { cart += 1 })
+  grid {
+    card "Aether Pod Pro" (tag: "AUDIO · ХИТ", price: "24 990 ₽", desc: "Титановый корпус + пространственный звук")
+    card "Vision Glass X" (tag: "OPTICS · NEW", price: "89 990 ₽", desc: "AR-очки микро-OLED с трекингом взгляда")
+    card "Chronos Core" (tag: "SMART · PRO", price: "34 990 ₽", desc: "Умное кольцо с сапфировым датчиком")
+  }
+  table (mode: 3d, cell: zoom, cols: ("Модель", "Материал", "Автономность", "Цена")) {
+    tr ("Aether Pod Pro", "Титан + Стекло", "36 часов", "24 990 ₽")
+    tr ("Vision Glass X", "Карбон", "8 часов", "89 990 ₽")
+    tr ("Chronos Core", "Сапфир + Золото", "7 дней", "34 990 ₽")
+  }
+}`,
+      ui3d: `meta {
+  title: "Maxel Live 3D UI"
+}
+
+theme {
+  bg: #070A12
+  accent: #5EEAD4
+}
+
+page "/" {
+  state headline = "MAXEL 3D"
+  state role = "Вайбкодер"
+  state clicks = 0
+
+  badge "PLAYGROUND · 0 INSTALL"
+  heading "{headline}" (mode: 3d, depth: 18, glow: #5EEAD4)
+  text "Печатай в 3D-инпут ниже — заголовок H1 и таблица меняются на лету."
+  input "3D Заголовок" (mode: 3d, depth: 10, bind: headline, placeholder: "Введи текст...")
+  select "Роль" (mode: 3d, depth: 10, bind: role, options: ("Вайбкодер", "Разработчик", "3D-художник"))
+  button "Кликов: {clicks}" (mode: 3d, depth: 9, on click { clicks += 1 })
+  table (mode: 3d, cols: ("Поле", "Значение", "Режим")) {
+    tr ("H1", "{headline}", "mode: 3d")
+    tr ("Роль", "{role}", "select 3d")
+    tr ("Клики", "{clicks}", "reactive")
+  }
+}`,
+      studio: `meta {
+  title: "Maxel Studio Card"
+}
+
+theme {
+  bg: #070A12
+  accent: #818CF8
+}
+
+page "/" {
+  state title = "PAVLOV LAB"
+  state note = "Один промпт -> чистый .maxel -> статика dist/"
+  state turbo = true
+
+  badge "TWIST-ARC · FLOAT · 3D"
+  heading "{title}" (mode: 3d, depth: 16, glow: #818CF8)
+  input "Название" (mode: 3d, depth: 10, bind: title)
+  textarea "Описание" (mode: 3d, depth: 10, bind: note)
+  toggle "Turbo режим" (mode: 3d, bind: turbo)
+  image "3D Обложка" (src: "../studio/assets/cover.svg", mode: 3d, depth: 16)
+}`,
+      table: `meta {
+  title: "Maxel 3D Table"
+}
+
+theme {
+  bg: #060B12
+  accent: #38BDF8
+}
+
+page "/" {
+  state filter = "Все"
+
+  badge "Z-LIFT TABLE"
+  heading "СРАВНЕНИЕ СТЕКОВ" (mode: 3d, depth: 14, glow: #38BDF8)
+  select "Фильтр" (mode: 3d, depth: 10, bind: filter, options: ("Все", "Быстрые", "3D"))
+  table (mode: 3d, cols: ("Стек", "Сборка", "Вес", "3D UI")) {
+    tr ("Maxel v0.8", "2 ms", "13.5 KB", "Native 3D HTML")
+    tr ("React + Three.js", "3,400 ms", "420 KB", "Canvas + Ref")
+    tr ("Flutter Web", "8,200 ms", "2.1 MB", "No SEO")
+  }
+}`
+    };
+
+    const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const extrudeText = (d, glow) => {
+      const a = ["0 calc(-1px * var(--sc-depth)) 0 rgba(255,255,255,.65)"];
+      for (let i=1;i<=d;i++){const t=i/d;a.push(`calc(${i}px * var(--sc-depth)) calc(${i}px * var(--sc-depth)) 0 rgb(${Math.round(185-t*155)},${Math.round(205-t*155)},${Math.round(225-t*140)})`);}
+      a.push(`calc(${Math.round(d*1.9)}px * var(--sc-depth)) calc(${Math.round(d*1.9)}px * var(--sc-depth)) calc(${Math.round(d*2.4)}px * var(--sc-depth)) rgba(0,0,0,.72)`,`0 0 calc(26px * var(--sc-depth)) ${glow}`);
+      return a.join(",");
+    };
+    const extrudeSlab = (d, edge) => {
+      const a=[]; for(let i=1;i<=d;i++) a.push(`0 calc(${i}px * var(--sc-depth)) 0 ${i<=2?edge:"#0a1422"}`);
+      a.push(`0 calc(${d*2+10}px * var(--sc-depth)) calc(${d*3+18}px * var(--sc-depth)) rgba(0,0,0,.55)`,"inset 0 1px 0 rgba(255,255,255,.18)");
+      return a.join(",");
+    };
+
+    function compileMaxel(src) {
+      const t0 = performance.now();
+      const states = {};
+      let title = "Maxel Preview", bg = "#070A12", accent = "#5EEAD4";
+      const mTitle = src.match(/title:\s*"([^"]*)"/); if (mTitle) title = mTitle[1];
+      const mBg = src.match(/\bbg:\s*(#[0-9a-fA-F]{3,8})/); if (mBg) bg = mBg[1];
+      const mAcc = src.match(/\baccent:\s*(#[0-9a-fA-F]{3,8})/); if (mAcc) accent = mAcc[1];
+      for (const m of src.matchAll(/state\s+(\w+)\s*=\s*(?:"([^"]*)"|(true|false)|(-?\d+(?:\.\d+)?))/g)) {
+        states[m[1]] = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] === "true" : Number(m[4]));
+      }
+      const interp = (txt) => esc(txt).replace(/\{(\w+)\}/g, (_, k) => `<span data-sc-tx="${k}">${esc(states[k] ?? "")}</span>`);
+      const body = [];
+      let inTable = false, inGrid = false, tCols = [], tRows = [], tCell = "zoom", gCards = [];
+      const flushGrid = () => {
+        if (!inGrid) return;
+        const cards = gCards.map(c => `<article class="mx-card" data-sc-card="1"><button type="button" class="mx-exp" title="На весь экран">⤢</button><span class="mx-ctag">${esc(c.tag)}</span><div class="mx-cimg"></div><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p><div class="mx-cbot"><strong>${esc(c.price)}</strong><button class="mx-cbtn" data-sc-inc="cart:1">В корзину</button></div></article>`).join("");
+        body.push(`<div class="mx-grid">${cards}</div>`);
+        inGrid = false; gCards = [];
+      };
+      const flushTable = () => {
+        if (!inTable) return;
+        const th = tCols.map(c => `<th>${esc(c)}</th>`).join("");
+        const trs = tRows.map(cols => `<tr>${cols.map(c => `<td data-sc-cell="1"><div class="mx-ci"><span class="mx-ct">${interp(c)}</span></div></td>`).join("")}</tr>`).join("");
+        body.push(`<div class="mx-table ${tCell === "shrink" ? "shrink" : "zoom"}" data-sc-3d="slab" style="box-shadow:${extrudeSlab(14, accent)}"><table><thead><tr>${th}</tr></thead><tbody>${trs}</tbody></table></div>`);
+        inTable = false; tCols = []; tRows = []; tCell = "zoom";
+      };
+      for (const rawLine of src.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("//")) continue;
+        if (line.startsWith("grid")) { flushTable(); flushGrid(); inGrid = true; continue; }
+        if (inGrid && line.startsWith("card")) {
+          const tm = line.match(/^card\s+"([^"]*)"/);
+          const gm = line.match(/tag:\s*"([^"]*)"/);
+          const pm = line.match(/price:\s*"([^"]*)"/);
+          const dm = line.match(/desc:\s*"([^"]*)"/);
+          gCards.push({ title: tm ? tm[1] : "Item", tag: gm ? gm[1] : "PRO", price: pm ? pm[1] : "0 ₽", desc: dm ? dm[1] : "" });
+          continue;
+        }
+        if (inGrid && line === "}") { flushGrid(); continue; }
+        if (line.startsWith("table")) {
+          flushGrid(); flushTable(); inTable = true;
+          const cm = line.match(/cols:\s*\(([^)]+)\)/);
+          const xm = line.match(/cell:\s*(\w+)/);
+          tCell = xm ? xm[1] : "zoom";
+          tCols = cm ? [...cm[1].matchAll(/"([^"]*)"/g)].map(x => x[1]) : [];
+          continue;
+        }
+        if (inTable && line.startsWith("tr")) {
+          tRows.push([...line.matchAll(/"([^"]*)"/g)].map(x => x[1]));
+          continue;
+        }
+        if (inTable && line === "}") { flushTable(); continue; }
+        let m;
+        if ((m = line.match(/^badge\s+"([^"]*)"/))) body.push(`<span class="mx-badge">${interp(m[1])}</span>`);
+        else if ((m = line.match(/^heading\s+"([^"]*)"(.*)$/))) {
+          const dm = m[2].match(/depth:\s*(\d+)/), gm = m[2].match(/glow:\s*(#[0-9a-fA-F]{3,8})/);
+          const d = dm ? Math.min(28, Number(dm[1])) : 16, g = gm ? gm[1] : accent;
+          body.push(`<h1 class="mx-h1" data-sc-3d="text" style="text-shadow:${extrudeText(d, g)}">${interp(m[1])}</h1>`);
+        }
+        else if ((m = line.match(/^text\s+"([^"]*)"/))) body.push(`<p class="mx-text">${interp(m[1])}</p>`);
+        else if ((m = line.match(/^input\s+"([^"]*)"(.*)$/))) {
+          const bm = m[2].match(/bind:\s*(\w+)/), pm = m[2].match(/placeholder:\s*"([^"]*)"/);
+          const b = bm ? bm[1] : "", ph = pm ? esc(pm[1]) : "";
+          body.push(`<label class="mx-lbl" data-sc-3d="slab"><span>${esc(m[1])}</span><input data-sc-bind="${b}" placeholder="${ph}" style="box-shadow:${extrudeSlab(10, accent)}"></label>`);
+        }
+        else if ((m = line.match(/^textarea\s+"([^"]*)"(.*)$/))) {
+          const bm = m[2].match(/bind:\s*(\w+)/); const b = bm ? bm[1] : "";
+          body.push(`<label class="mx-lbl" data-sc-3d="slab"><span>${esc(m[1])}</span><textarea rows="2" data-sc-bind="${b}" style="box-shadow:${extrudeSlab(10, accent)}"></textarea></label>`);
+        }
+        else if ((m = line.match(/^select\s+"([^"]*)"(.*)$/))) {
+          const bm = m[2].match(/bind:\s*(\w+)/), om = m[2].match(/options:\s*\(([^)]+)\)/);
+          const b = bm ? bm[1] : "";
+          const opts = om ? [...om[1].matchAll(/"([^"]*)"/g)].map(x => `<option value="${esc(x[1])}">${esc(x[1])}</option>`).join("") : "";
+          body.push(`<label class="mx-lbl" data-sc-3d="slab"><span>${esc(m[1])}</span><select data-sc-bind="${b}" style="box-shadow:${extrudeSlab(10, accent)}">${opts}</select></label>`);
+        }
+        else if ((m = line.match(/^toggle\s+"([^"]*)"(.*)$/))) {
+          const bm = m[2].match(/bind:\s*(\w+)/); const b = bm ? bm[1] : "";
+          body.push(`<label class="mx-toggle"><input type="checkbox" data-sc-bool="${b}"><span class="tk"><span></span></span>${esc(m[1])}</label>`);
+        }
+        else if ((m = line.match(/^button\s+"([^"]*)"(.*)$/))) {
+          const cm = m[2].match(/(\w+)\s*\+=\s*(\d+)/);
+          const act = cm ? `data-sc-inc="${cm[1]}:${cm[2]}"` : "";
+          body.push(`<button class="mx-btn" ${act} style="background:${accent};box-shadow:${extrudeSlab(9, "#0e7d74")}">${interp(m[1])}</button>`);
+        }
+        else if ((m = line.match(/^image\s+"([^"]*)"(.*)$/))) {
+          const sm = m[2].match(/src:\s*"([^"]*)"/); const srcUrl = sm ? esc(sm[1]) : "";
+          body.push(`<figure class="mx-img" data-sc-3d="slab" style="box-shadow:${extrudeSlab(16, accent)}"><img src="${srcUrl}" alt="${esc(m[1])}"></figure>`);
+        }
+      }
+      flushGrid(); flushTable();
+
+      const depthVal = Number(document.getElementById("depthCtrl")?.value ?? 1);
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+*{box-sizing:border-box}:root{--sc-depth:${depthVal}}
+body{margin:0;min-height:100vh;padding:30px 26px;background:radial-gradient(ellipse 80% 55% at 50% -10%,${accent}24,transparent 65%),${bg};color:#f5f8ff;font-family:Inter,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:18px}
+.mx-badge{padding:5px 12px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.08em;color:${accent};background:${accent}1f;border:1px solid ${accent}48}
+.mx-h1{margin:4px 0;font-size:clamp(34px,6.2vw,64px);font-weight:900;letter-spacing:-.03em;text-align:center;transform:perspective(950px) rotateX(calc(var(--rx,6deg) * var(--sc-depth))) rotateY(calc(var(--ry,-6deg) * var(--sc-depth)));will-change:transform}
+.mx-text{margin:0;max-width:58ch;text-align:center;color:#9aa6bf;line-height:1.55;font-size:14.5px}
+.mx-grid{width:min(860px,100%);display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;perspective:1200px}
+.mx-card{position:relative;display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:20px;background:linear-gradient(155deg,rgba(22,34,54,.92),rgba(10,14,24,.95));border:1px solid rgba(255,255,255,.12);transform-style:preserve-3d;transform:perspective(1100px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth))) rotateY(calc(var(--lry,0deg) * var(--sc-depth))) translateZ(calc(var(--lz,0px) * var(--sc-depth))) scale(calc(1 + var(--lsc,0) * 0.055 * var(--sc-depth)));transition:transform .3s cubic-bezier(.2,1.28,.32,1),box-shadow .3s ease,border-color .25s ease;will-change:transform}
+.mx-card::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:var(--lgop,0);transition:opacity .25s;background:radial-gradient(circle at var(--lgx,50%) var(--lgy,25%),rgba(255,255,255,.26),transparent 58%);mix-blend-mode:screen}
+.mx-card:hover{--lz:60px;--lsc:1;z-index:10;border-color:${accent};box-shadow:0 28px 66px rgba(0,0,0,.64),0 0 38px ${accent}3a}
+.mx-exp{position:absolute;top:10px;right:10px;z-index:12;width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(5,9,18,.78);color:#fff;font-size:14px;display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .2s,background .2s}.mx-card:hover .mx-exp{opacity:1}.mx-exp:hover{background:${accent};color:#051012}
+.mx-ov{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.78);backdrop-filter:blur(20px)}.mx-ov .mx-card{width:min(760px,92vw)!important;max-height:90vh;transform:perspective(1200px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth))) rotateY(calc(var(--lry,0deg) * var(--sc-depth)))!important;padding:28px}.mx-ov .mx-cimg{height:220px}.mx-ov .mx-card h3{font-size:32px}.mx-ov .mx-exp{opacity:1;font-size:18px;width:34px;height:34px}
+.mx-card>*{transition:transform .3s cubic-bezier(.2,1.28,.32,1)}
+.mx-card:hover .mx-cimg{transform:translateZ(calc(34px * var(--sc-depth))) scale(1.04)}
+.mx-card:hover h3{transform:translateZ(calc(26px * var(--sc-depth)))}
+.mx-card:hover .mx-ctag{transform:translateZ(calc(22px * var(--sc-depth)))}
+.mx-card:hover .mx-cbot{transform:translateZ(calc(28px * var(--sc-depth)))}
+.mx-ctag{width:fit-content;font-size:10px;font-weight:800;letter-spacing:.08em;padding:4px 9px;border-radius:99px;background:${accent}22;color:${accent}}
+.mx-cimg{height:108px;border-radius:13px;background:radial-gradient(circle at 30% 30%,${accent}55,transparent 60%),linear-gradient(135deg,#0f1b30,#1a2646);border:1px solid rgba(255,255,255,.14)}
+.mx-card h3{margin:0;font-size:18px;font-weight:800}
+.mx-card p{margin:0;font-size:12.5px;color:#9aa6bf;line-height:1.45;flex:1}
+.mx-cbot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px}
+.mx-cbot strong{color:${accent};font-size:16px}
+.mx-cbtn{border:0;border-radius:9px;padding:7px 11px;background:${accent};color:#051012;font:700 12px inherit;cursor:pointer}
+.mx-lbl{display:flex;flex-direction:column;gap:7px;width:min(440px,100%);transform:perspective(950px) rotateX(calc(var(--rx,3deg) * var(--sc-depth))) rotateY(calc(var(--ry,-3deg) * var(--sc-depth)))}
+.mx-lbl>span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#93a0b8}
+.mx-lbl input,.mx-lbl select,.mx-lbl textarea{width:100%;padding:13px 16px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(15,22,36,.92);color:#f5f8ff;font:600 15px inherit;outline:none}
+.mx-lbl option{background:#0f1626}
+.mx-toggle{display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border-radius:14px;background:rgba(15,22,36,.84);border:1px solid rgba(255,255,255,.14);cursor:pointer;font-weight:600;font-size:14px}
+.mx-toggle input{display:none}.mx-toggle .tk{width:44px;height:24px;border-radius:99px;background:rgba(255,255,255,.16);position:relative;transition:background .2s}.mx-toggle .tk span{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:99px;background:#fff;transition:transform .25s cubic-bezier(.2,1.5,.3,1)}.mx-toggle input:checked+.tk{background:${accent}}.mx-toggle input:checked+.tk span{transform:translateX(20px)}
+.mx-btn{border:0;border-radius:14px;padding:12px 24px;color:#061214;font:800 14px inherit;cursor:pointer;transition:transform .14s ease}.mx-btn:hover{transform:translateY(-2px)}.mx-btn:active{transform:translateY(3px)}
+.mx-img{margin:6px 0;width:min(380px,100%);border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,.22);transform:perspective(1000px) rotateX(calc(var(--rx,5deg) * var(--sc-depth))) rotateY(calc(var(--ry,-6deg) * var(--sc-depth)))}.mx-img img{width:100%;display:block}
+.mx-table{width:min(860px,100%);border-radius:20px;padding:10px;background:rgba(13,19,32,.88);border:1px solid rgba(255,255,255,.14);transform:perspective(1200px) rotateX(calc(var(--rx,4deg) * var(--sc-depth))) rotateY(calc(var(--ry,-3deg) * var(--sc-depth)));transform-style:preserve-3d}
+.mx-table table{width:100%;border-collapse:separate;border-spacing:8px 9px;transform-style:preserve-3d}.mx-table th{text-align:left;padding:8px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#93a0b8}
+.mx-table td{position:relative;padding:0;border:0;background:transparent;transform-style:preserve-3d;cursor:default}
+.mx-table td .mx-ci{padding:13px 14px;font-size:14px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);transform-style:preserve-3d;transition:transform .26s cubic-bezier(.18,1.35,.32,1),background .2s,box-shadow .24s,border-color .2s;will-change:transform}
+.mx-table td .mx-ct{display:inline-block;transition:transform .26s cubic-bezier(.18,1.35,.32,1)}
+.mx-table.zoom td:hover{z-index:12}
+.mx-table.zoom td:hover .mx-ci{transform:perspective(900px) translateZ(calc(50px * var(--sc-depth))) rotateX(calc(var(--lrx,0deg) * var(--sc-depth))) rotateY(calc(var(--lry,0deg) * var(--sc-depth))) scale(calc(1 + 0.16 * var(--sc-depth)));background:rgba(18,32,48,.96);border-color:${accent};box-shadow:0 20px 44px rgba(0,0,0,.62),0 0 28px ${accent}44}
+.mx-table.zoom td:hover .mx-ct{transform:translateZ(calc(22px * var(--sc-depth))) scale(1.08);color:#fff}
+.mx-table.shrink td:hover .mx-ci{transform:perspective(900px) translateZ(calc(-28px * var(--sc-depth))) scale(calc(1 - 0.16 * var(--sc-depth)));background:rgba(4,7,14,.96);border-color:${accent};box-shadow:inset 0 10px 24px rgba(0,0,0,.85)}
+.mx-table.shrink td:hover .mx-ct{transform:scale(.86)}
+.mx-table td:first-child .mx-ci{font-weight:700}.mx-table td:last-child .mx-ci{color:${accent};font-weight:700}
+</style></head><body>${body.join("\n")}<script>
+const S=${JSON.stringify(states)};const P={x:0,y:0};
+const upd=()=>{document.querySelectorAll("[data-sc-tx]").forEach(e=>{const k=e.dataset.scTx;if(k in S)e.textContent=S[k];});};
+document.querySelectorAll("[data-sc-bind]").forEach(e=>{const k=e.dataset.scBind;if(k in S)e.value=S[k];e.addEventListener(e.tagName==="SELECT"?"change":"input",()=>{S[k]=e.value;upd();});});
+document.querySelectorAll("[data-sc-bool]").forEach(e=>{const k=e.dataset.scBool;if(k in S)e.checked=!!S[k];e.addEventListener("change",()=>{S[k]=e.checked;upd();});});
+document.querySelectorAll("[data-sc-inc]").forEach(e=>{const [k,n]=e.dataset.scInc.split(":");e.addEventListener("click",()=>{S[k]=(Number(S[k])||0)+Number(n);upd();});});
+const tilt=(el,max)=>{el.addEventListener("pointermove",e=>{const r=el.getBoundingClientRect();const nx=(e.clientX-r.left)/Math.max(1,r.width)*2-1,ny=(e.clientY-r.top)/Math.max(1,r.height)*2-1;el.style.setProperty("--lrx",(-ny*max).toFixed(2)+"deg");el.style.setProperty("--lry",(nx*max).toFixed(2)+"deg");el.style.setProperty("--lgx",((nx*.5+.5)*100).toFixed(1)+"%");el.style.setProperty("--lgy",((ny*.5+.5)*100).toFixed(1)+"%");el.style.setProperty("--lgop","1");});el.addEventListener("pointerleave",()=>{el.style.setProperty("--lrx","0deg");el.style.setProperty("--lry","0deg");el.style.setProperty("--lgop","0");});};
+document.querySelectorAll("[data-sc-card],[data-sc-cell]").forEach(el=>tilt(el,12));
+document.querySelectorAll("[data-sc-card]").forEach(card=>{const open=()=>{const ov=document.createElement("div");ov.className="mx-ov";const cl=card.cloneNode(true);const xb=cl.querySelector(".mx-exp");xb.textContent="×";xb.onclick=()=>ov.remove();ov.onclick=e=>{if(e.target===ov)ov.remove();};ov.appendChild(cl);document.body.appendChild(ov);tilt(cl,6);};card.querySelector(".mx-exp").onclick=e=>{e.stopPropagation();open();};card.ondblclick=open;});
+window.addEventListener("message",e=>{if(e.data&&e.data.type==="maxel-depth")document.documentElement.style.setProperty("--sc-depth",String(e.data.v));});
+window.addEventListener("pointermove",e=>{P.x=e.clientX/Math.max(1,innerWidth)*2-1;P.y=e.clientY/Math.max(1,innerHeight)*2-1;});
+const els=[...document.querySelectorAll("[data-sc-3d]")];const st=els.map(el=>({el,rx:4,ry:-4}));
+(function tick(){for(const o of st){o.rx+=(-P.y*7+3-o.rx)*.12;o.ry+=(P.x*8-o.ry)*.12;o.el.style.setProperty("--rx",o.rx.toFixed(2)+"deg");o.el.style.setProperty("--ry",o.ry.toFixed(2)+"deg");}requestAnimationFrame(tick);})();
+upd();
+<\/script></body></html>`;
+      return { html, ms: performance.now() - t0 };
+    }
+
+    const codeEl = document.getElementById("code");
+    const preview = document.getElementById("preview");
+    const metrics = document.getElementById("metrics");
+    const status = document.getElementById("status");
+    let lastHtml = "";
+
+    const render = () => {
+      try {
+        const res = compileMaxel(codeEl.value);
+        lastHtml = res.html;
+        preview.srcdoc = res.html;
+        metrics.textContent = `${res.ms.toFixed(1)} ms · ${(res.html.length / 1024).toFixed(1)} KB`;
+        status.textContent = "✓ OK — собрано мгновенно прямо в браузере";
+        status.className = "status";
+      } catch (err) {
+        status.textContent = "✗ " + err.message;
+        status.className = "status err";
+      }
+    };
+
+    document.querySelectorAll("[data-preset]").forEach(b => {
+      b.onclick = () => { codeEl.value = PRESETS[b.dataset.preset]; render(); };
+    });
+    document.getElementById("download").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([lastHtml], { type: "text/html" }));
+      a.download = "maxel-page.html"; a.click();
+    };
+    document.getElementById("depthCtrl")?.addEventListener("input", (e) => {
+      preview.contentWindow?.postMessage({ type: "maxel-depth", v: Number(e.target.value) }, "*");
+    });
+    document.getElementById("copyPrompt").onclick = async () => {
+      const prompt = "Пиши сайт только на Maxel v0.9 (.maxel): meta, theme, page \"/\", state, header/nav/footer/link, card (mode: 3d, depth, hover: { scale: 1.06 }), heading (mode: 3d, level: 1..6), input (type: text|email|range, bind:), table (mode: 3d, cell: zoom|shrink, cols: (...)) { tr (...) }, stage/assembly/shape (follow: pointer|scroll|timer), part (follow: pointer|scroll|timer), motion (trigger: pointer|scroll|timer|click). Без HTML/CSS/JS.";
+      await navigator.clipboard.writeText(prompt).catch(() => {});
+      status.textContent = "✓ Промпт для ИИ скопирован в буфер обмена!";
+    };
+    codeEl.addEventListener("input", () => { clearTimeout(window._mxT); window._mxT = setTimeout(render, 120); });
+    codeEl.value = PRESETS.ecom;
+    render();
+  })();
+  </script>
+</body>
+</html>

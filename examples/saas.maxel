@@ -1,0 +1,182 @@
+meta {
+  title: "Maxel Cloud — Ship Interactive 3D Landing Pages in Seconds"
+  lang: "en"
+  description: "Commercial SaaS landing page built purely in Maxel v0.9 — sticky nav, 3D UI, multi-page routing, SEO meta, pricing lists, FAQ accordion, and waitlist form."
+  url: "https://meexss.github.io/maxel/saas"
+  image: "assets/cover.svg"
+  favicon: "assets/cover.svg"
+  fonts: "Inter:400,500,600,700,800,900"
+}
+
+theme {
+  bg: #070A12
+  surface: rgba(15, 22, 36, 0.78)
+  border: rgba(255, 255, 255, 0.12)
+  fg: #F5F8FF
+  muted: #9AA6BF
+  accent: #5EEAD4
+  font: "Inter", system-ui, sans-serif
+}
+
+page "/" {
+  state email = ""
+  state plan = "Pro"
+  state yearly = true
+  state sent = false
+
+  header (sticky: top, blur: 18, bg: rgba(7, 10, 18, 0.78), border: rgba(255, 255, 255, 0.08), pad: (14, 28), gap: 16) {
+    link "MAXEL" (href: "/", weight: 900, size: 17, color: theme.accent)
+    nav (gap: 20) {
+      link "Features" (href: "#features", color: theme.muted, size: 14)
+      link "Pricing" (href: "#pricing", color: theme.muted, size: 14)
+      link "FAQ" (href: "#faq", color: theme.muted, size: 14)
+      link "Privacy" (href: "/privacy", color: theme.muted, size: 14)
+      link "Get Access" (href: "#waitlist", variant: button, mode: 3d, depth: 6, bg: theme.accent, color: #071012, radius: 10, pad: (9, 16))
+    }
+  }
+
+  section hero (pad: 48..84, gap: 36, maxWidth: 1200) {
+    row (gap: 40, align: center, collapse: mobile) {
+      stack (gap: 22, grow: 1) {
+        badge "MAXEL v0.9 · PRODUCTION LANDING" (bg: rgba(94, 234, 212, 0.14), color: theme.accent, radius: 999, border: rgba(94, 234, 212, 0.28))
+        heading "Build 3D SaaS sites with one prompt." (level: 1, mode: 3d, depth: 16, tilt: 10, size: 38..68, weight: 900, glow: theme.accent, enter: slide-up)
+        text "Zero node_modules. Zero framework lock-in. Semantic HTML, sticky navigation, SEO metadata, pricing lists, FAQ accordions, reactive forms, and multi-page static routing — all compiled in milliseconds by a pure Rust binary." (color: theme.muted, size: 15..18, maxWidth: 58ch)
+        row (gap: 14, align: center, wrap: true, justify: start) {
+          link "Join Waitlist" (href: "#waitlist", variant: button, mode: 3d, depth: 8, bg: theme.accent, color: #071012, radius: 12, pad: (13, 24))
+          link "GitHub" (href: "https://github.com/Meexss/maxel", target: blank, variant: button, bg: rgba(255, 255, 255, 0.06), color: theme.fg, border: theme.border, radius: 12, pad: (13, 22))
+        }
+      }
+      image "Maxel 3D product preview" (mode: 3d, depth: 16, tilt: 12, src: "assets/cover.svg", ratio: 4/3, fit: cover, radius: 22, maxWidth: 460, glow: theme.accent, enter: twist-arc)
+    }
+  }
+
+  divider (maxWidth: 1180)
+
+  section features (pad: 48..72, gap: 28, maxWidth: 1180) {
+    stack (gap: 10, align: center) {
+      badge "CAPABILITIES" (bg: rgba(129, 140, 248, 0.14), color: #A5B4FC, radius: 999)
+      heading "Everything a real landing page needs" (level: 2, size: 28..44, weight: 800, align: center)
+    }
+    grid (cols: 3, gap: 20, minItem: 240) {
+      card (mode: 3d, depth: 10, tilt: 6, bg: theme.surface, border: theme.border, radius: 18, pad: 24, gap: 12) {
+        heading "Semantic Landmarks" (level: 3, size: 20, weight: 800)
+        text "Sticky header, nav, footer, divider, heading levels 1-6, and accessible links with clean relative routes." (color: theme.muted, size: 14.5)
+      }
+      card (mode: 3d, depth: 10, tilt: 6, bg: theme.surface, border: theme.border, radius: 18, pad: 24, gap: 12) {
+        heading "SEO & Multi-page" (level: 3, size: 20, weight: 800)
+        text "Automatic OpenGraph, Twitter cards, canonical URLs, Google Fonts, favicon, and sitemap.xml emission." (color: theme.muted, size: 14.5)
+      }
+      card (mode: 3d, depth: 10, tilt: 6, bg: theme.surface, border: theme.border, radius: 18, pad: 24, gap: 12) {
+        heading "Forms & Conditionals" (level: 3, size: 20, weight: 800)
+        text "Email validation, Formspree/API POST actions, reactive show conditions, and native comparison operators." (color: theme.muted, size: 14.5)
+      }
+    }
+  }
+
+  section pricing (pad: 48..72, gap: 28, maxWidth: 1180) {
+    row (justify: between, align: center, wrap: true, gap: 16) {
+      stack (gap: 6) {
+        heading "Simple pricing" (level: 2, size: 28..44, weight: 800)
+        text "Switch billing cadence below to preview conditional rendering." (color: theme.muted, size: 15)
+      }
+      toggle "Annual billing (save 20%)" (mode: 3d, bind: yearly, glow: theme.accent)
+    }
+    grid (cols: 3, gap: 20, minItem: 250) {
+      card (bg: theme.surface, border: theme.border, radius: 20, pad: 26, gap: 18) {
+        badge "STARTER" (bg: rgba(255, 255, 255, 0.08), color: theme.muted, radius: 999)
+        heading "$0 / mo" (level: 3, size: 32, weight: 900)
+        list (gap: 10) {
+          item "Unlimited local builds" (icon: check)
+          item "MIT compiler CLI" (icon: check)
+          item "3D UI & WebGL2 stage" (icon: check)
+        }
+        button "Choose Starter" (bg: rgba(255, 255, 255, 0.08), color: theme.fg, border: theme.border, radius: 12, pad: (12, 18), on click { plan = "Starter" })
+      }
+      card (mode: 3d, depth: 12, tilt: 7, bg: "linear-gradient(160deg, rgba(20, 38, 56, 0.94), rgba(12, 18, 32, 0.96))", border: rgba(94, 234, 212, 0.42), radius: 20, pad: 26, gap: 18) {
+        badge "PRO · POPULAR" (bg: rgba(94, 234, 212, 0.16), color: theme.accent, radius: 999)
+        heading "$19 / mo" (level: 3, size: 32, weight: 900, show: yearly)
+        heading "$24 / mo" (level: 3, size: 32, weight: 900, show: !yearly)
+        list (gap: 10) {
+          item "Multi-page static deploys" (icon: bolt)
+          item "Custom domain & sitemap" (icon: star)
+          item "Priority AI prompt templates" (icon: shield)
+        }
+        button "Choose Pro" (mode: 3d, depth: 6, bg: theme.accent, color: #071012, radius: 12, pad: (12, 18), on click { plan = "Pro" })
+      }
+      card (bg: theme.surface, border: theme.border, radius: 20, pad: 26, gap: 18) {
+        badge "TEAM" (bg: rgba(129, 140, 248, 0.16), color: #A5B4FC, radius: 999)
+        heading "$49 / mo" (level: 3, size: 32, weight: 900, show: yearly)
+        heading "$62 / mo" (level: 3, size: 32, weight: 900, show: !yearly)
+        list (gap: 10) {
+          item "Shared .glb asset library" (icon: check)
+          item "Custom <maxel-app> embeds" (icon: check)
+          item "Dedicated CI checks" (icon: shield)
+        }
+        button "Choose Team" (bg: rgba(255, 255, 255, 0.08), color: theme.fg, border: theme.border, radius: 12, pad: (12, 18), on click { plan = "Team" })
+      }
+    }
+    badge "Selected plan: {plan}" (bg: rgba(94, 234, 212, 0.12), color: theme.accent, radius: 999)
+  }
+
+  section faq (pad: 40..64, gap: 16, maxWidth: 860) {
+    heading "Frequently asked questions" (level: 2, size: 26..38, weight: 800, align: center)
+    accordion "Does Maxel require Node.js or npm?" (open: true, text: "No. Maxel is a single zero-dependency Rust compiler that outputs plain HTML, CSS, and minimal JavaScript.")
+    accordion "Can I embed Maxel into React, Vue, or WordPress?" (text: "Yes. Every build emits maxel-embed.js registering the <maxel-app> Web Component for drop-in embedding.")
+    accordion "How does multi-page routing work?" (text: "Declare multiple page blocks like page \"/\" and page \"/privacy\". Maxel generates static directories with relative links that work on GitHub Pages, Netlify, and any CDN.")
+  }
+
+  section waitlist (pad: 40..84, gap: 20, maxWidth: 640) {
+    card (bg: theme.surface, border: theme.border, radius: 22, pad: 32, gap: 18, show: !sent) {
+      heading "Join the waitlist" (level: 2, size: 26..34, weight: 800)
+      text "Selected plan: {plan}. Enter your email to get early access updates." (color: theme.muted, size: 15)
+      form (gap: 14, on submit { sent = true }) {
+        input "Work Email" (type: email, required: true, bind: email, placeholder: "you@company.com", glow: theme.accent)
+        button "Request Early Access" (type: submit, mode: 3d, depth: 8, bg: theme.accent, color: #071012, radius: 12, pad: (14, 24))
+      }
+    }
+    card (bg: "linear-gradient(145deg, rgba(16, 185, 129, 0.16), rgba(15, 22, 36, 0.92))", border: rgba(94, 234, 212, 0.48), radius: 22, pad: 32, gap: 12, show: sent) {
+      badge "CONFIRMED" (bg: rgba(94, 234, 212, 0.2), color: theme.accent, radius: 999)
+      heading "You're on the list!" (level: 2, size: 28, weight: 800)
+      text "We saved {email} for the {plan} plan. Thanks for trying Maxel v0.9!" (color: theme.fg, size: 15.5)
+      button "Reset form" (bg: rgba(255, 255, 255, 0.08), color: theme.fg, border: theme.border, radius: 10, pad: (10, 16), on click { sent = false })
+    }
+  }
+
+  divider (maxWidth: 1180)
+
+  footer (pad: (32, 28), gap: 12, maxWidth: 1180) {
+    row (justify: between, align: center, wrap: true, gap: 16) {
+      text "Maxel © 2026 Maksim Pavlov — MIT License" (color: theme.muted, size: 13.5)
+      nav (gap: 18) {
+        link "Home" (href: "/", color: theme.muted, size: 13.5)
+        link "Privacy" (href: "/privacy", color: theme.muted, size: 13.5)
+        link "GitHub" (href: "https://github.com/Meexss/maxel", target: blank, color: theme.accent, size: 13.5)
+      }
+    }
+  }
+}
+
+page "/privacy" {
+  header (sticky: top, blur: 18, bg: rgba(7, 10, 18, 0.82), border: rgba(255, 255, 255, 0.08), pad: (14, 28)) {
+    link "MAXEL" (href: "/", weight: 900, size: 17, color: theme.accent)
+    nav (gap: 18) {
+      link "Back to Landing" (href: "/", variant: button, bg: rgba(255, 255, 255, 0.08), color: theme.fg, border: theme.border, radius: 10, pad: (8, 16))
+    }
+  }
+
+  section privacy (pad: 56..88, gap: 20, maxWidth: 820) {
+    badge "LEGAL · STATIC SUBPAGE" (bg: rgba(94, 234, 212, 0.14), color: theme.accent, radius: 999)
+    heading "Privacy Policy" (level: 1, size: 34..54, weight: 900)
+    text "This static demo runs entirely in your browser. Waitlist submissions in this example do not leave your device unless a backend action URL is configured on the form node." (color: theme.muted, size: 16)
+    list (gap: 10) {
+      item "Zero tracking pixels or third-party analytics" (icon: shield)
+      item "Open-source MIT compiler you can audit" (icon: check)
+      item "Clean relative navigation works on any host" (icon: bolt)
+    }
+    link "Return Home" (href: "/", variant: button, bg: theme.accent, color: #071012, radius: 12, pad: (12, 22))
+  }
+
+  footer (pad: (28, 28), maxWidth: 820) {
+    text "Maxel © 2026 Maksim Pavlov" (color: theme.muted, size: 13.5)
+  }
+}

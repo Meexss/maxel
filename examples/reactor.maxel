@@ -18,12 +18,13 @@ page "/" {
   state paint = 0
   state filter = 0
   state spinning = true
+  state teardown = false
 
   stage fullscreen (env: "studio_night", exposure: 1.08, floor: grid) {
-    camera (fov: 35, pos: (0, 1.55, 5.8))
+    camera (fov: 35, pos: (0, 1.55, 5.8), fit: auto)
     light.studio (intensity: 1.25)
 
-    assembly "reactor" (paint: paint, spinning: spinning) {
+    assembly "reactor" (paint: paint, spinning: spinning, explode: teardown ? 1.0 : 0.0) {
       // Carbon lathe base
       shape "base" (
         op: lathe,
@@ -102,6 +103,16 @@ page "/" {
         pad: (9, 14),
         on click {
           filter += 1
+        }
+      )
+      button "Разборка" (
+        bg: teardown ? theme.accent : rgba(255, 255, 255, 0.08),
+        color: teardown ? #061214 : theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        on click {
+          teardown = !teardown
         }
       )
       button "Вращение" (

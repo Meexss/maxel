@@ -150,20 +150,35 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                         .and_then(|l| l.split_whitespace().nth(1))
                         .unwrap_or("/");
                     let clean = path.split('?').next().unwrap_or("/");
-                    let rel = if clean == "/" { "index.html" } else { clean.trim_start_matches('/') };
-                    let target = out_dir.join(rel);
+                    let rel = if clean == "/" {
+                        "index.html".to_string()
+                    } else {
+                        let trimmed = clean.trim_start_matches('/').trim_end_matches('/');
+                        let direct = out_dir.join(trimmed);
+                        if direct.is_file() {
+                            trimmed.to_string()
+                        } else if direct.join("index.html").is_file() {
+                            format!("{trimmed}/index.html")
+                        } else {
+                            trimmed.to_string()
+                        }
+                    };
+                    let target = out_dir.join(&rel);
                     let (status, mime, body) = if target.is_file() && target.starts_with(out_dir) {
                         let bytes = fs::read(&target).unwrap_or_default();
                         let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("") {
                             "html" => "text/html; charset=utf-8",
                             "css" => "text/css; charset=utf-8",
                             "js" => "text/javascript; charset=utf-8",
+                            "xml" => "application/xml; charset=utf-8",
                             "svg" => "image/svg+xml",
                             "webp" => "image/webp",
                             "png" => "image/png",
                             _ => "application/octet-stream",
                         };
                         ("200 OK", mime, bytes)
+                    } else if out_dir.join("404.html").is_file() {
+                        ("404 Not Found", "text/html; charset=utf-8", fs::read(out_dir.join("404.html")).unwrap_or_default())
                     } else {
                         ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
                     };
@@ -258,7 +273,7 @@ page "/" {
 
 fn usage() {
     println!(
-        "maxel v0.7.0 — multi-backend 3D UI + procedural assembly + Blender .glb compiler\n\n\
+        "maxel v0.9.0 — universal 3D UI, SaaS landing pages, procedural assembly & Blender/Sculta .glb compiler\n\n\
          USAGE:\n  \
            maxel init  <dir>\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -330,7 +345,7 @@ fn main() {
                             copy_assets_if_present(&file, &out);
                             let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
                             println!(
-                                "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage)\n   Total uncompressed: {:.1} KB",
+                                "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage, {} page{})\n   Total uncompressed: {:.1} KB",
                                 file.display(),
                                 out.display(),
                                 t0.elapsed().as_secs_f64() * 1000.0,
@@ -339,6 +354,8 @@ fn main() {
                                 st.js_bytes,
                                 st.stage_bytes,
                                 st.stage_count,
+                                st.page_count,
+                                if st.page_count == 1 { "" } else { "s" },
                                 total as f64 / 1024.0
                             );
                         }
@@ -485,6 +502,36 @@ mod tests {
         assert!(stage.contains("radial:6"));
         assert!(stage.contains("material:\"glass\""));
         assert!(stage.contains("uFloorMode"));
+        assert!(stage.contains("checkFramebufferStatus"));
+        assert!(stage.contains("WEBGL2-DIRECT"));
+        assert!(stage.contains("readSwatches"));
+        assert!(stage.contains("fitAuto:true"));
+        assert!(stage.contains("loadGlbUrl"));
+        assert!(stage.contains("explode:"));
+        assert!(tmp.join("maxel-embed.js").is_file());
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        assert!(html.contains("data-sc-sw-color="));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn parses_and_checks_motion_timeline_example() {
+        let src = include_str!("../examples/motion.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_motion");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert!(stats.stage_bytes > 0);
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        assert!(js.contains("reactor-demo"));
+        assert!(js.contains("title-wave"));
+        assert!(js.contains("pingpong"));
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        assert!(html.contains("data-sc-ref=\"hero-title\""));
         let _ = fs::remove_dir_all(&tmp);
     }
 
@@ -518,6 +565,113 @@ mod tests {
         let diags = checker::check_program(&prog);
         assert!(diags.iter().any(|d| d.rule == "unknown-state"));
         assert!(diags.iter().any(|d| d.rule == "unknown-theme-token"));
+    }
+
+    #[test]
+    fn parses_and_checks_shop3d_spatial_example() {
+        let src = include_str!("../examples/shop3d.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_shop3d");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert!(stats.stage_bytes > 0);
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let css = fs::read_to_string(tmp.join("app.css")).unwrap();
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        let stage = fs::read_to_string(tmp.join("stage.js")).unwrap();
+        assert!(html.contains("data-sc-3d=\"card\""));
+        assert!(html.contains("sc-exp-btn"));
+        assert!(html.contains("data-sc-cell=\"1\""));
+        assert!(html.contains("sc-cell-in"));
+        assert!(html.contains("sc-cell-tx"));
+        assert!(html.contains("data-sc-depth-slider=\"1\""));
+        assert!(css.contains("--sc-depth"));
+        assert!(css.contains("calc(1px * var(--sc-depth,1))"));
+        assert!(css.contains("translateZ(calc(52px"));
+        assert!(css.contains("scale(calc(1 - 0.16"));
+        assert!(js.contains("setDepth"));
+        assert!(js.contains("openExpand"));
+        assert!(js.contains("trigger\":\"pointer\""));
+        assert!(stage.contains("follow:\"pointer\""));
+        assert!(stage.contains("follow:\"scroll\""));
+        assert!(stage.contains("follow:\"timer\""));
+        assert!(stage.contains("makeShapeModel"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn parses_and_checks_saas_v9_example() {
+        let src = include_str!("../examples/saas.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_saas");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert_eq!(stats.stage_bytes, 0);
+        assert_eq!(stats.page_count, 2);
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let css = fs::read_to_string(tmp.join("app.css")).unwrap();
+        assert!(html.contains("<header"));
+        assert!(html.contains("<nav"));
+        assert!(html.contains("<footer"));
+        assert!(html.contains("<details"));
+        assert!(html.contains("<form"));
+        assert!(html.contains("type=\"email\""));
+        assert!(html.contains("required"));
+        assert!(css.contains("aspect-ratio:4/3"));
+        assert!(css.contains("linear-gradient("));
+        assert!(html.contains("og:title"));
+        assert!(html.contains("fonts.googleapis.com"));
+        assert!(html.contains("<h3"));
+        assert!(tmp.join("privacy/index.html").is_file());
+        assert!(tmp.join("sitemap.xml").is_file());
+        let priv_html = fs::read_to_string(tmp.join("privacy/index.html")).unwrap();
+        assert!(priv_html.contains("../app.css"));
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        assert!(js.contains("setShow("));
+        assert!(js.contains("onSubmit("));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn supports_comparisons_logic_and_show_bindings() {
+        let src = r#"
+            page "/" {
+                state count = 0
+                state ok = true
+                section hero (justify: between, maxWidth: 1400) {
+                    badge "Count: {count}" (show: count >= 2 && ok)
+                    heading "Title" (level: 3)
+                    link "Docs" (href: "https://example.com", target: blank, variant: button)
+                    button "Inc" (on click { count += 1 })
+                }
+            }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_v9_expr");
+        let _ = fs::remove_dir_all(&tmp);
+        codegen::build_to_dir(&prog, &tmp).unwrap();
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let css = fs::read_to_string(tmp.join("app.css")).unwrap();
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        assert!(html.contains("<h3"));
+        assert!(html.contains("target=\"_blank\" rel=\"noopener noreferrer\""));
+        assert!(css.contains("justify-content:space-between"));
+        assert!(css.contains("max-width:1400px"));
+        assert!(js.contains("((S.count >= 2) && S.ok)"));
+        assert!(js.contains("setText("));
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]

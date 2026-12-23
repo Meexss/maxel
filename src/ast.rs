@@ -19,7 +19,7 @@ pub struct Program {
 
 #[derive(Debug, Clone)]
 pub struct Page {
-    pub _route: String,
+    pub route: String,
     pub states: Vec<StateDecl>,
     pub nodes: Vec<Node>,
     pub _span: Span,
@@ -34,10 +34,11 @@ pub struct StateDecl {
 
 #[derive(Debug, Clone)]
 pub struct Node {
-    pub kind: String,        // section, row, stack, grid, card, heading, text, badge, button, stage, camera, light.studio, mesh
+    pub kind: String,
     pub label: Option<String>,
     pub props: Vec<Prop>,
     pub on_click: Vec<Stmt>,
+    pub on_submit: Vec<Stmt>,
     pub children: Vec<Node>,
     pub span: Span,
 }
@@ -93,6 +94,14 @@ pub enum BinOp {
     Sub,
     Mul,
     Div,
+    Eq,
+    Neq,
+    Lt,
+    Gt,
+    LtEq,
+    GtEq,
+    And,
+    Or,
 }
 
 pub fn json_escape(s: &str) -> String {

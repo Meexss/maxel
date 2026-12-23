@@ -1,0 +1,83 @@
+meta {
+  title: "Maxel v0.9 — Unified Motion Timelines (Tags & 3D Models)"
+  lang: "ru"
+  description: "Один блок motion запоминает любой HTML-тег или 3D-модель и двигает его по таймеру, скроллу или клику."
+}
+
+theme {
+  bg: #07090F
+  surface: rgba(12, 16, 26, 0.56)
+  border: rgba(255, 255, 255, 0.14)
+  fg: #F5F8FF
+  muted: #9AA6BF
+  accent: #5EEAD4
+  font: "Inter", "Segoe UI", system-ui, sans-serif
+}
+
+page "/" {
+  state paint = 0
+  state filter = 0
+  state spinning = true
+
+  // 1. Remembers the 3D glass reactor assembly and drives its camera orbit + explode by TIMER!
+  motion "reactor-demo" (target: "reactor", trigger: timer, duration: 5200, loop: true, pingpong: true) {
+    at 0%   (rotY: 28,  rotX: 16, explode: 0.0)
+    at 50%  (rotY: 185, rotX: 28, explode: 0.95)
+    at 100% (rotY: 335, rotX: 14, explode: 0.0)
+  }
+
+  // 2. Remembers the 3D H1 heading tag by ref and animates it smoothly on a timer!
+  motion "title-wave" (target: "hero-title", trigger: timer, duration: 3200, loop: true, pingpong: true) {
+    at 0%   (y: 0,   scale: 1.0,  rotZ: 0)
+    at 50%  (y: -12, scale: 1.04, rotZ: -1.5)
+    at 100% (y: 0,   scale: 1.0,  rotZ: 0)
+  }
+
+  stage fullscreen (env: "studio_night", exposure: 1.08, floor: grid) {
+    camera (fov: 35, pos: (0, 1.55, 6.2), fit: auto)
+    light.studio (intensity: 1.25)
+
+    assembly "reactor" (paint: paint, spinning: spinning) {
+      shape "base" (
+        op: lathe,
+        profile: ((0.0, 0.0), (1.35, 0.0), (1.38, 0.12), (1.02, 0.24), (0.85, 0.30), (0.0, 0.30)),
+        segments: 48, subdiv: 2, material: carbon, color: #161E2E
+      )
+      shape "core" (
+        op: lathe,
+        profile: ((0.0, 0.42), (0.42, 0.62), (0.50, 1.05), (0.42, 1.48), (0.0, 1.66)),
+        segments: 44, subdiv: 2, material: emissive
+      )
+      shape "ring" (
+        op: lathe,
+        profile: ((0.68, 0.28), (0.94, 0.32), (0.96, 0.44), (0.72, 0.48)),
+        segments: 48, subdiv: 2, material: gold
+      )
+      shape "blade" (
+        op: bevel, size: (0.14, 0.86, 0.46), bevel: 0.04, pos: (1.08, 0.88, 0.0), radial: 6, material: chrome
+      )
+      shape "dome" (
+        op: lathe,
+        profile: ((0.0, 0.32), (0.88, 0.40), (0.92, 1.05), (0.82, 1.65), (0.45, 2.02), (0.0, 2.12)),
+        segments: 56, subdiv: 2, material: glass, opacity: 0.26, color: #88E8FF
+      )
+    }
+
+    post { tone: agx, bloom: 0.32, grade: filter, vignette: 0.28, grain: 0.012 }
+  }
+
+  overlay top-left {
+    stack (gap: 10) {
+      badge "MAXEL MOTION · TIMER / SCROLL / CLICK" (bg: rgba(94, 234, 212, 0.12), color: theme.accent, radius: 999, border: rgba(94, 234, 212, 0.28))
+      heading "Единый Motion" (ref: "hero-title", mode: 3d, depth: 12, tilt: 8, size: 28..44, weight: 900, glow: theme.accent)
+      text "Один блок motion запоминает и H1-тег (hero-title), и 3D-модель (reactor) — сам плавно вращает, поднимает и раскладывает сборку по таймеру ping-pong." (color: theme.muted, size: 13..15, maxWidth: 44ch)
+    }
+  }
+
+  overlay bottom-center {
+    row (gap: 10, align: center, wrap: true, bg: theme.surface, border: theme.border, radius: 18, pad: (10, 14), blur: 18) {
+      swatch (state: paint, colors: ("#E11D48", "#38BDF8", "#10B981", "#CBD5E1", "#F59E0B", "#6366F1"))
+      button "Фильтр" (bg: rgba(255,255,255,0.08), color: theme.fg, border: theme.border, radius: 12, pad: (9, 14), on click { filter += 1 })
+    }
+  }
+}

@@ -19,6 +19,14 @@ pub enum TokenKind {
     Dot,
     DotDot,
     Eq,
+    EqEq,
+    BangEq,
+    Lt,
+    Gt,
+    LtEq,
+    GtEq,
+    AndAnd,
+    OrOr,
     PlusEq,
     MinusEq,
     Plus,
@@ -84,8 +92,60 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
             ')' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::RParen, span }); }
             ',' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::Comma, span }); }
             ':' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::Colon, span }); }
-            '=' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::Eq, span }); }
-            '!' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::Bang, span }); }
+            '=' => {
+                advance(&mut i, &mut line, &mut col);
+                if i < chars.len() && chars[i] == '=' {
+                    advance(&mut i, &mut line, &mut col);
+                    tokens.push(Token { kind: TokenKind::EqEq, span });
+                } else {
+                    tokens.push(Token { kind: TokenKind::Eq, span });
+                }
+            }
+            '!' => {
+                advance(&mut i, &mut line, &mut col);
+                if i < chars.len() && chars[i] == '=' {
+                    advance(&mut i, &mut line, &mut col);
+                    tokens.push(Token { kind: TokenKind::BangEq, span });
+                } else {
+                    tokens.push(Token { kind: TokenKind::Bang, span });
+                }
+            }
+            '<' => {
+                advance(&mut i, &mut line, &mut col);
+                if i < chars.len() && chars[i] == '=' {
+                    advance(&mut i, &mut line, &mut col);
+                    tokens.push(Token { kind: TokenKind::LtEq, span });
+                } else {
+                    tokens.push(Token { kind: TokenKind::Lt, span });
+                }
+            }
+            '>' => {
+                advance(&mut i, &mut line, &mut col);
+                if i < chars.len() && chars[i] == '=' {
+                    advance(&mut i, &mut line, &mut col);
+                    tokens.push(Token { kind: TokenKind::GtEq, span });
+                } else {
+                    tokens.push(Token { kind: TokenKind::Gt, span });
+                }
+            }
+            '&' => {
+                advance(&mut i, &mut line, &mut col);
+                if i < chars.len() && chars[i] == '&' {
+                    advance(&mut i, &mut line, &mut col);
+                    tokens.push(Token { kind: TokenKind::AndAnd, span });
+                } else {
+                    return Err(LexError { message: "Unexpected `&`".into(), span, fix_hint: "Use `&&` for logical AND.".into() });
+                }
+            }
+            '|' => {
+                advance(&mut i, &mut line, &mut col);
+                if i < chars.len() && chars[i] == '|' {
+                    advance(&mut i, &mut line, &mut col);
+                    tokens.push(Token { kind: TokenKind::OrOr, span });
+                } else {
+                    return Err(LexError { message: "Unexpected `|`".into(), span, fix_hint: "Use `||` for logical OR.".into() });
+                }
+            }
             '?' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::Question, span }); }
             '*' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::Star, span }); }
             '/' => { advance(&mut i, &mut line, &mut col); tokens.push(Token { kind: TokenKind::Slash, span }); }

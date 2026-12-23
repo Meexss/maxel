@@ -40,9 +40,15 @@ jobs:
           "$BIN" check examples/studio.maxel --json
           "$BIN" check examples/sculpture.maxel --json
           "$BIN" check examples/reactor.maxel --json
+          "$BIN" check examples/motion.maxel --json
+          "$BIN" check examples/saas.maxel --json
+          "$BIN" check examples/shop3d.maxel --json
           "$BIN" build examples/showroom.maxel -o dist
           "$BIN" build examples/watch.maxel -o dist_watch
           "$BIN" build examples/ui3d.maxel -o dist_ui3d
           "$BIN" build examples/studio.maxel -o dist_studio
           "$BIN" build examples/sculpture.maxel -o dist_sculpture
           "$BIN" build examples/reactor.maxel -o dist_reactor
+          "$BIN" build examples/motion.maxel -o dist_motion
+          "$BIN" build examples/saas.maxel -o dist_saas
+          "$BIN" build examples/shop3d.maxel -o dist_shop3d

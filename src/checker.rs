@@ -17,9 +17,12 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     }
 
     let known_nodes: HashSet<&str> = [
-        "section", "row", "stack", "grid", "card", "heading", "text", "badge", "button",
+        "section", "header", "nav", "footer", "divider", "link",
+        "row", "stack", "grid", "card", "heading", "text", "badge", "button",
+        "list", "item", "accordion", "video", "form",
         "stage", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
+        "motion", "at",
     ]
     .into_iter()
     .collect();
@@ -158,7 +161,7 @@ fn check_node(
         check_expr(&p.value, theme_keys, states, p.span.line, p.span.col, diags);
     }
 
-    for stmt in &node.on_click {
+    for stmt in node.on_click.iter().chain(node.on_submit.iter()) {
         if !states.contains(stmt.target.as_str()) {
             diags.push(Diagnostic {
                 severity: "error",
@@ -202,14 +205,18 @@ fn check_expr(
         }
         Expr::Ident(id) => {
             let reserved = [
-                "center", "start", "end", "between", "mobile", "sans", "sans-serif", "serif",
-                "monospace", "soft", "none", "fullscreen", "top-left", "bottom-center",
+                "center", "start", "end", "between", "around", "left", "right", "top", "bottom",
+                "mobile", "sans", "sans-serif", "serif", "monospace", "soft", "none",
+                "fullscreen", "top-left", "bottom-center", "contain", "cover",
                 "agx", "aces", "studio", "cinematic", "neon", "noir", "3d", "flat",
                 "slide-up", "slide-left", "slide-right", "fly-in", "zoom-in", "flip-in",
                 "arc-in", "twist-arc", "float", "stretch", "squeeze", "pulse", "orbit-arc",
                 "x", "y", "z", "lathe", "bevel", "extrude",
                 "carpaint", "chrome", "glass", "matte", "carbon", "emissive", "gold", "copper",
-                "reflective", "grid", "shadow-catcher", "void",
+                "reflective", "grid", "shadow-catcher", "void", "auto",
+                "timer", "scroll", "click", "pointer", "pingpong", "email", "tel", "url", "password", "number", "search", "range",
+                "check", "star", "bolt", "shield", "dot", "blank", "self", "submit", "button",
+                "evenly", "transparent", "zoom", "shrink", "follow",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {
