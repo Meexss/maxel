@@ -1,0 +1,98 @@
+meta {
+  title: "Maxel v0.2 — AI 3D Showroom (PBR · Bloom · AgX · GLB)"
+  lang: "ru"
+  description: "Полноэкранный 3D-шоурум с процедурной сборкой машины, реальным PBR/IBL, Bloom/AgX-фильтрами и drag-and-drop загрузкой .glb из Blender / Blender MCP."
+}
+
+theme {
+  bg: #07090F
+  surface: rgba(12, 16, 26, 0.56)
+  border: rgba(255, 255, 255, 0.12)
+  fg: #F4F7FC
+  muted: #9AA5BC
+  accent: #5EEAD4
+  font: "Inter", "Segoe UI", system-ui, sans-serif
+}
+
+page "/" {
+  state paint = 0
+  state filter = 0
+  state lights = true
+  state spinning = true
+
+  stage fullscreen (env: "studio_night", exposure: 1.05) {
+    camera (fov: 34, pos: (0, 1.35, 6.2))
+    light.studio (intensity: 1.15)
+
+    assembly "car" (
+      paint: paint,
+      lights: lights,
+      spinning: spinning,
+      rotY: scroll.progress * 220deg + 32deg,
+      rotX: pointer.y * 5deg,
+      motion: spring(stiffness: 110, damping: 20)
+    )
+
+    post {
+      tone: agx
+      bloom: 0.28
+      grade: filter
+      vignette: 0.30
+      grain: 0.012
+    }
+  }
+
+  overlay top-left {
+    stack (gap: 8) {
+      badge "MAXEL v0.2 · PBR · AgX · BLOOM" (bg: rgba(94, 234, 212, 0.12), color: theme.accent, radius: 999, border: rgba(94, 234, 212, 0.28))
+      heading "AI 3D Showroom" (size: 28..42, weight: 800)
+      text "Перетащи свой .glb из Blender / Blender MCP прямо в окно — или крути собранную сцену." (color: theme.muted, size: 13..15, maxWidth: 42ch)
+    }
+  }
+
+  overlay bottom-center {
+    row (gap: 10, align: center, wrap: true, bg: theme.surface, border: theme.border, radius: 18, pad: (10, 14), blur: 18) {
+      swatch (state: paint, colors: ("#E11D48", "#38BDF8", "#10B981", "#CBD5E1", "#F59E0B", "#6366F1"))
+      button "Фильтр" (
+        bg: rgba(255, 255, 255, 0.08),
+        color: theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        motion: spring(stiffness: 320, damping: 24),
+        hover: { scale: 1.04 },
+        press: { scale: 0.96 },
+        on click {
+          filter += 1
+        }
+      )
+      button "Фары" (
+        bg: lights ? theme.accent : rgba(255, 255, 255, 0.08),
+        color: lights ? #071012 : theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        motion: spring(stiffness: 320, damping: 24),
+        hover: { scale: 1.04 },
+        press: { scale: 0.96 },
+        on click {
+          lights = !lights
+        }
+      )
+      button "Вращение" (
+        bg: spinning ? rgba(255, 255, 255, 0.16) : rgba(255, 255, 255, 0.06),
+        color: theme.fg,
+        border: theme.border,
+        radius: 12,
+        pad: (9, 14),
+        motion: spring(stiffness: 320, damping: 24),
+        hover: { scale: 1.04 },
+        press: { scale: 0.96 },
+        on click {
+          spinning = !spinning
+        }
+      )
+      file "Открыть .glb" (accept: ".glb")
+    }
+  }
+}

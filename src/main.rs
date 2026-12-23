@@ -1,0 +1,366 @@
+mod ast;
+mod checker;
+mod codegen;
+mod lexer;
+mod parser;
+
+use std::env;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime};
+
+use ast::{Diagnostic, Program, json_escape};
+
+fn compile_source(file: &Path) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnostic>> {
+    let src = fs::read_to_string(file).map_err(|e| {
+        vec![Diagnostic {
+            severity: "error",
+            rule: "io-error".into(),
+            message: format!("Cannot read `{}`: {e}", file.display()),
+            line: 1,
+            col: 1,
+            fix_hint: "Check that the file path exists and is readable UTF-8.".into(),
+        }]
+    })?;
+
+    let tokens = lexer::tokenize(&src).map_err(|e| {
+        vec![Diagnostic {
+            severity: "error",
+            rule: "lex-error".into(),
+            message: e.message,
+            line: e.span.line,
+            col: e.span.col,
+            fix_hint: e.fix_hint,
+        }]
+    })?;
+
+    let mut parser = parser::Parser::new(tokens);
+    let program = parser.parse_program().map_err(|e| {
+        vec![Diagnostic {
+            severity: "error",
+            rule: "parse-error".into(),
+            message: e.message,
+            line: e.span.line,
+            col: e.span.col,
+            fix_hint: e.fix_hint,
+        }]
+    })?;
+
+    let diags = checker::check_program(&program);
+    Ok((program, diags))
+}
+
+fn print_diags(diags: &[Diagnostic], file: &Path, json: bool) {
+    let has_errors = diags.iter().any(|d| d.severity == "error");
+    if json {
+        let items: Vec<String> = diags
+            .iter()
+            .map(|d| {
+                format!(
+                    "{{\"severity\":\"{}\",\"rule\":\"{}\",\"file\":\"{}\",\"line\":{},\"col\":{},\"message\":\"{}\",\"fix_hint\":\"{}\"}}",
+                    d.severity,
+                    json_escape(&d.rule),
+                    json_escape(&file.display().to_string()),
+                    d.line,
+                    d.col,
+                    json_escape(&d.message),
+                    json_escape(&d.fix_hint)
+                )
+            })
+            .collect();
+        println!("{{\"ok\":{},\"diagnostics\":[{}]}}", !has_errors, items.join(","));
+    } else if diags.is_empty() {
+        println!("✓ {} — OK (0 errors, 0 warnings)", file.display());
+    } else {
+        for d in diags {
+            let icon = if d.severity == "error" { "✗" } else { "!" };
+            println!(
+                "{icon} [{}] {}:{}:{} — {}\n  hint: {}",
+                d.rule,
+                file.display(),
+                d.line,
+                d.col,
+                d.message,
+                d.fix_hint
+            );
+        }
+    }
+}
+
+fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
+    let do_build = || -> bool {
+        let t0 = Instant::now();
+        match compile_source(input) {
+            Ok((prog, diags)) => {
+                let has_err = diags.iter().any(|d| d.severity == "error");
+                print_diags(&diags, input, false);
+                if !has_err {
+                    match codegen::build_to_dir(&prog, out_dir) {
+                        Ok(st) => {
+                            println!(
+                                "⚡ Rebuilt in {:.1} ms → {} (html {} B, css {} B, js {} B, stage {} B)",
+                                t0.elapsed().as_secs_f64() * 1000.0,
+                                out_dir.display(),
+                                st.html_bytes,
+                                st.css_bytes,
+                                st.js_bytes,
+                                st.stage_bytes
+                            );
+                            return true;
+                        }
+                        Err(e) => eprintln!("Build error: {e}"),
+                    }
+                }
+            }
+            Err(diags) => print_diags(&diags, input, false),
+        }
+        false
+    };
+
+    do_build();
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .map_err(|e| format!("Cannot bind 127.0.0.1:{port}: {e}"))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("set_nonblocking failed: {e}"))?;
+    println!("🌐 Maxel dev server: http://127.0.0.1:{port}/  (Ctrl+C to stop)");
+
+    let mut last_mod = fs::metadata(input)
+        .and_then(|m| m.modified())
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+
+    loop {
+        if let Ok(m) = fs::metadata(input).and_then(|m| m.modified()) {
+            if m != last_mod {
+                last_mod = m;
+                do_build();
+            }
+        }
+        match listener.accept() {
+            Ok((mut stream, _)) => {
+                let mut buf = [0u8; 4096];
+                if let Ok(n) = stream.read(&mut buf) {
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|l| l.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let clean = path.split('?').next().unwrap_or("/");
+                    let rel = if clean == "/" { "index.html" } else { clean.trim_start_matches('/') };
+                    let target = out_dir.join(rel);
+                    let (status, mime, body) = if target.is_file() && target.starts_with(out_dir) {
+                        let bytes = fs::read(&target).unwrap_or_default();
+                        let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("") {
+                            "html" => "text/html; charset=utf-8",
+                            "css" => "text/css; charset=utf-8",
+                            "js" => "text/javascript; charset=utf-8",
+                            "svg" => "image/svg+xml",
+                            "webp" => "image/webp",
+                            "png" => "image/png",
+                            _ => "application/octet-stream",
+                        };
+                        ("200 OK", mime, bytes)
+                    } else {
+                        ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
+                    };
+                    let header = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(header.as_bytes());
+                    let _ = stream.write_all(&body);
+                }
+            }
+            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+            Err(_) => {
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+        }
+    }
+}
+
+fn usage() {
+    println!(
+        "maxel v0.2.0 — declarative UI + spring motion + 3D compiler\n\n\
+         USAGE:\n  \
+           maxel check <file.maxel> [--json]\n  \
+           maxel build <file.maxel> [-o dist]\n  \
+           maxel dev   <file.maxel> [-o dist] [-p 4173]"
+    );
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() {
+        usage();
+        return;
+    }
+    let cmd = args[0].as_str();
+    match cmd {
+        "check" => {
+            let file = match args.get(1) {
+                Some(f) => PathBuf::from(f),
+                None => { usage(); std::process::exit(2); }
+            };
+            let json = args.iter().any(|a| a == "--json");
+            match compile_source(&file) {
+                Ok((_, diags)) => {
+                    let has_err = diags.iter().any(|d| d.severity == "error");
+                    print_diags(&diags, &file, json);
+                    if has_err { std::process::exit(1); }
+                }
+                Err(diags) => {
+                    print_diags(&diags, &file, json);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "build" => {
+            let file = match args.get(1) {
+                Some(f) => PathBuf::from(f),
+                None => { usage(); std::process::exit(2); }
+            };
+            let mut out = PathBuf::from("dist");
+            let mut i = 2;
+            while i < args.len() {
+                if (args[i] == "-o" || args[i] == "--out") && i + 1 < args.len() {
+                    out = PathBuf::from(&args[i + 1]);
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            let t0 = Instant::now();
+            match compile_source(&file) {
+                Ok((prog, diags)) => {
+                    let has_err = diags.iter().any(|d| d.severity == "error");
+                    print_diags(&diags, &file, false);
+                    if has_err { std::process::exit(1); }
+                    match codegen::build_to_dir(&prog, &out) {
+                        Ok(st) => {
+                            let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
+                            println!(
+                                "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage)\n   Total uncompressed: {:.1} KB",
+                                file.display(),
+                                out.display(),
+                                t0.elapsed().as_secs_f64() * 1000.0,
+                                st.html_bytes,
+                                st.css_bytes,
+                                st.js_bytes,
+                                st.stage_bytes,
+                                st.stage_count,
+                                total as f64 / 1024.0
+                            );
+                        }
+                        Err(e) => {
+                            eprintln!("✗ Build failed: {e}");
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                Err(diags) => {
+                    print_diags(&diags, &file, false);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "dev" => {
+            let file = match args.get(1) {
+                Some(f) => PathBuf::from(f),
+                None => { usage(); std::process::exit(2); }
+            };
+            let mut out = PathBuf::from("dist");
+            let mut port: u16 = 4173;
+            let mut i = 2;
+            while i < args.len() {
+                if (args[i] == "-o" || args[i] == "--out") && i + 1 < args.len() {
+                    out = PathBuf::from(&args[i + 1]);
+                    i += 2;
+                } else if (args[i] == "-p" || args[i] == "--port") && i + 1 < args.len() {
+                    port = args[i + 1].parse().unwrap_or(4173);
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            if let Err(e) = serve_dev(&file, &out, port) {
+                eprintln!("✗ {e}");
+                std::process::exit(1);
+            }
+        }
+        "-h" | "--help" | "help" => usage(),
+        other => {
+            eprintln!("Unknown command `{other}`\n");
+            usage();
+            std::process::exit(2);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_and_checks_showcase_example() {
+        let src = include_str!("../examples/watch.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+    }
+
+    #[test]
+    fn parses_and_checks_car_showroom_v2() {
+        let src = include_str!("../examples/showroom.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+    }
+
+    #[test]
+    fn catches_unknown_state_and_theme_token() {
+        let src = r#"
+            theme { bg: #000 }
+            page "/" {
+                section hero {
+                    heading "Count: {missing}" (color: theme.nope)
+                }
+            }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let diags = checker::check_program(&prog);
+        assert!(diags.iter().any(|d| d.rule == "unknown-state"));
+        assert!(diags.iter().any(|d| d.rule == "unknown-theme-token"));
+    }
+
+    #[test]
+    fn pure_2d_page_emits_zero_stage_bytes() {
+        let src = r#"
+            meta { title: "Lite" }
+            theme { bg: #fff, fg: #111 }
+            page "/" {
+                section hero (pad: 24..48) {
+                    heading "Hello" (size: 28..44)
+                }
+            }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let tmp = env::temp_dir().join("maxel_test_2d");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert_eq!(stats.stage_bytes, 0);
+        assert_eq!(stats.stage_count, 0);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

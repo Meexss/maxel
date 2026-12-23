@@ -1,0 +1,129 @@
+meta {
+  title: "Nova Watch — Maxel v0.1 Demo"
+  lang: "ru"
+  description: "Единый язык для вёрстки, пружинных анимаций и 3D-сцен без node_modules."
+}
+
+theme {
+  bg: #080B12
+  surface: #111622
+  border: #20293D
+  fg: #F4F7FC
+  muted: #93A0B8
+  accent: #5EEAD4
+  accentAlt: #818CF8
+  font: "Inter", "Segoe UI", system-ui, sans-serif
+}
+
+page "/" {
+  state spins = 0
+  state active = false
+  state mode = 0
+
+  section hero (minHeight: 92vh, pad: 32..72) {
+    row (gap: 48, align: center, collapse: mobile) {
+
+      stack (gap: 20, grow: 1, maxWidth: 560) {
+        badge "MAXEL v0.1 · 0 node_modules" (bg: #11222A, color: theme.accent, radius: 999)
+        heading "Время в новом измерении" (size: 38..68, weight: 800)
+        text "Этот сайт написан в одном файле .maxel и скомпилирован на Rust в чистый HTML, CSS и WebGL2-сцену. Нажми кнопку или покрути страницу — часы реагируют через пружинную физику." (
+          color: theme.muted,
+          size: 16..19,
+          maxWidth: 48ch
+        )
+
+        row (gap: 14, align: center, wrap: true) {
+          button "Крутануть 3D" (
+            bg: active ? #99F6E4 : theme.accent,
+            color: #081014,
+            radius: 12,
+            pad: (14, 26),
+            motion: spring(stiffness: 320, damping: 22),
+            hover: { scale: 1.05 },
+            press: { scale: 0.95 },
+            on click {
+              spins += 1
+              active = !active
+            }
+          )
+
+          button "Сменить форму" (
+            bg: theme.surface,
+            color: theme.fg,
+            border: theme.border,
+            radius: 12,
+            pad: (14, 22),
+            motion: spring(stiffness: 300, damping: 24),
+            hover: { scale: 1.03 },
+            press: { scale: 0.96 },
+            on click {
+              mode += 1
+            }
+          )
+
+          text "Оборотов: {spins}" (color: theme.muted, tabular: true, size: 15)
+        }
+      }
+
+      stage (ratio: 1, maxWidth: 500, glow: active ? theme.accentAlt : theme.accent) {
+        camera (fov: 36, pos: (0, 0, 4.2))
+        light.studio (intensity: 1.25)
+
+        mesh "watch" (
+          variant: mode,
+          rotY: scroll.progress * 210deg + spins * 360deg + 24deg,
+          rotX: pointer.y * 16deg - 10deg,
+          scale: active ? 1.08 : 1.0,
+          color: active ? theme.accentAlt : theme.accent,
+          motion: spring(stiffness: 170, damping: 22)
+        )
+      }
+    }
+  }
+
+  section features (pad: 40..84) {
+    stack (gap: 32) {
+      heading "Почему это лучше связки HTML + CSS + JS + Three.js" (size: 28..44, weight: 700)
+
+      grid (cols: 3, gap: 20, minItem: 240) {
+        card (bg: theme.surface, border: theme.border, radius: 18, pad: 24, gap: 10, hover: { scale: 1.02 }) {
+          badge "01 · Единая модель" (bg: #132030, color: theme.accent, radius: 8)
+          heading "Одна переменная — UI и 3D" (size: 20, weight: 700)
+          text "state spins из обычной кнопки напрямую вращает 3D-объект с пружинной физикой. Никаких useRef, useFrame и костылей." (color: theme.muted, size: 15)
+        }
+
+        card (bg: theme.surface, border: theme.border, radius: 18, pad: 24, gap: 10, hover: { scale: 1.02 }) {
+          badge "02 · Чистый веб" (bg: #1B1D33, color: theme.accentAlt, radius: 8)
+          heading "SEO и выделение текста" (size: 20, weight: 700)
+          text "Текст, заголовки и кнопки компилируются в настоящий HTML/CSS. А 3D-движок грузится только там, где есть stage." (color: theme.muted, size: 15)
+        }
+
+        card (bg: theme.surface, border: theme.border, radius: 18, pad: 24, gap: 10, hover: { scale: 1.02 }) {
+          badge "03 · Эпоха ИИ" (bg: #132030, color: theme.accent, radius: 8)
+          heading "Короткая спека и JSON-проверки" (size: 20, weight: 700)
+          text "maxel check --json выдаёт строгие ошибки и подсказки для агентов. Деплой — обычная статика dist/ на любой хостинг." (color: theme.muted, size: 15)
+        }
+      }
+    }
+  }
+
+  section cta (pad: 32..80) {
+    card (bg: theme.surface, border: theme.border, radius: 24, pad: 32..48, gap: 16, align: center) {
+      heading "Скролль вверх-вниз — модель крутится плавно" (size: 24..34, weight: 700, align: center)
+      text "Все стили, адаптив, реактивность и WebGL2-шейдеры собраны одним бинарём на Rust без внешних зависимостей." (color: theme.muted, size: 16, align: center, maxWidth: 58ch)
+      button "Ещё оборот" (
+        bg: theme.accent,
+        color: #081014,
+        radius: 12,
+        pad: (14, 28),
+        motion: spring(stiffness: 320, damping: 20),
+        hover: { scale: 1.05 },
+        press: { scale: 0.94 },
+        on click {
+          spins += 1
+          active = !active
+        }
+      )
+    }
+  }
+}

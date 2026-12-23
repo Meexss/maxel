@@ -1,0 +1,229 @@
+use std::collections::HashSet;
+use crate::ast::*;
+
+pub fn check_program(program: &Program) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    let theme_keys: HashSet<&str> = program.theme.iter().map(|p| p.name.as_str()).collect();
+
+    if program.pages.is_empty() {
+        diags.push(Diagnostic {
+            severity: "error",
+            rule: "missing-page".into(),
+            message: "No `page` block declared.".into(),
+            line: 1,
+            col: 1,
+            fix_hint: "Add `page \"/\" { section hero { heading \"Hello\" } }`.".into(),
+        });
+    }
+
+    let known_nodes: HashSet<&str> = [
+        "section", "row", "stack", "grid", "card", "heading", "text", "badge", "button",
+        "stage", "camera", "light.studio", "mesh", "model", "assembly", "post", "overlay",
+        "swatch", "file",
+    ]
+    .into_iter()
+    .collect();
+
+    let known_meshes: HashSet<&str> = ["watch", "torus", "crystal", "sphere", "cube", "car"]
+        .into_iter()
+        .collect();
+
+    for page in &program.pages {
+        let mut states = HashSet::new();
+        for st in &page.states {
+            if !states.insert(st.name.as_str()) {
+                diags.push(Diagnostic {
+                    severity: "error",
+                    rule: "duplicate-state".into(),
+                    message: format!("State `{}` is declared more than once.", st.name),
+                    line: st.span.line,
+                    col: st.span.col,
+                    fix_hint: "Rename or remove the duplicate `state` declaration.".into(),
+                });
+            }
+            check_expr(&st.init, &theme_keys, &states, st.span.line, st.span.col, &mut diags);
+        }
+
+        for node in &page.nodes {
+            check_node(node, &theme_keys, &states, &known_nodes, &known_meshes, false, &mut diags);
+        }
+    }
+
+    diags
+}
+
+fn check_node(
+    node: &Node,
+    theme_keys: &HashSet<&str>,
+    states: &HashSet<&str>,
+    known_nodes: &HashSet<&str>,
+    known_meshes: &HashSet<&str>,
+    in_stage: bool,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if !known_nodes.contains(node.kind.as_str()) {
+        diags.push(Diagnostic {
+            severity: "error",
+            rule: "unknown-node".into(),
+            message: format!("Unknown node `{}`.", node.kind),
+            line: node.span.line,
+            col: node.span.col,
+            fix_hint: "Use one of: section, row, stack, grid, card, heading, text, badge, button, stage, camera, light.studio, mesh.".into(),
+        });
+    }
+
+    let is_stage_child = matches!(node.kind.as_str(), "camera" | "light.studio" | "mesh" | "model" | "assembly" | "post");
+    if is_stage_child && !in_stage {
+        diags.push(Diagnostic {
+            severity: "error",
+            rule: "stage-child-outside-stage".into(),
+            message: format!("`{}` must be placed inside a `stage {{ ... }}` block.", node.kind),
+            line: node.span.line,
+            col: node.span.col,
+            fix_hint: "Wrap this node inside `stage (ratio: 1) { ... }`.".into(),
+        });
+    }
+
+    if node.kind == "mesh" {
+        if let Some(label) = &node.label {
+            if !known_meshes.contains(label.as_str()) {
+                diags.push(Diagnostic {
+                    severity: "warning",
+                    rule: "unknown-mesh".into(),
+                    message: format!("Unknown procedural mesh `{label}` (falling back to `watch`)."),
+                    line: node.span.line,
+                    col: node.span.col,
+                    fix_hint: "Use one of: \"watch\", \"torus\", \"crystal\", \"sphere\", \"cube\".".into(),
+                });
+            }
+        }
+    }
+
+    if let Some(label) = &node.label {
+        // Check {state} interpolations in text/heading/badge/button
+        let mut chars = label.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '{' {
+                let mut name = String::new();
+                while let Some(&nc) = chars.peek() {
+                    if nc == '}' {
+                        chars.next();
+                        break;
+                    }
+                    name.push(nc);
+                    chars.next();
+                }
+                let trimmed = name.trim();
+                if !trimmed.is_empty() && !states.contains(trimmed) {
+                    diags.push(Diagnostic {
+                        severity: "error",
+                        rule: "unknown-state".into(),
+                        message: format!("Text interpolation `{{{trimmed}}}` references undeclared state `{trimmed}`."),
+                        line: node.span.line,
+                        col: node.span.col,
+                        fix_hint: format!("Declare `state {trimmed} = 0` at the top of `page`."),
+                    });
+                }
+            }
+        }
+    }
+
+    for p in &node.props {
+        if p.name == "motion" {
+            if let Expr::Call(fn_name, _) = &p.value {
+                if fn_name != "spring" {
+                    diags.push(Diagnostic {
+                        severity: "error",
+                        rule: "unknown-motion".into(),
+                        message: format!("Unknown motion function `{fn_name}`."),
+                        line: p.span.line,
+                        col: p.span.col,
+                        fix_hint: "Use `motion: spring(stiffness: 320, damping: 22)`.".into(),
+                    });
+                }
+            }
+        }
+        check_expr(&p.value, theme_keys, states, p.span.line, p.span.col, diags);
+    }
+
+    for stmt in &node.on_click {
+        if !states.contains(stmt.target.as_str()) {
+            diags.push(Diagnostic {
+                severity: "error",
+                rule: "unknown-state".into(),
+                message: format!("Event handler writes to undeclared state `{}`.", stmt.target),
+                line: stmt.span.line,
+                col: stmt.span.col,
+                fix_hint: format!("Declare `state {} = ...` at the top of `page`.", stmt.target),
+            });
+        }
+        check_expr(&stmt.value, theme_keys, states, stmt.span.line, stmt.span.col, diags);
+    }
+
+    let child_in_stage = in_stage || node.kind == "stage";
+    for child in &node.children {
+        check_node(child, theme_keys, states, known_nodes, known_meshes, child_in_stage, diags);
+    }
+}
+
+fn check_expr(
+    expr: &Expr,
+    theme_keys: &HashSet<&str>,
+    states: &HashSet<&str>,
+    line: usize,
+    col: usize,
+    diags: &mut Vec<Diagnostic>,
+) {
+    match expr {
+        Expr::Member(obj, field) => {
+            if obj == "theme" && !theme_keys.contains(field.as_str()) {
+                diags.push(Diagnostic {
+                    severity: "error",
+                    rule: "unknown-theme-token".into(),
+                    message: format!("Unknown theme token `theme.{field}`."),
+                    line,
+                    col,
+                    fix_hint: format!("Add `{field}: #FFFFFF` inside `theme {{ ... }}`."),
+                });
+            }
+        }
+        Expr::Ident(id) => {
+            let reserved = [
+                "center", "start", "end", "between", "mobile", "sans", "sans-serif", "serif",
+                "monospace", "soft", "none", "fullscreen", "top-left", "bottom-center",
+                "agx", "aces", "studio", "cinematic", "neon", "noir",
+            ];
+            if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
+                diags.push(Diagnostic {
+                    severity: "warning",
+                    rule: "unknown-identifier".into(),
+                    message: format!("Identifier `{id}` is not a declared state or keyword."),
+                    line,
+                    col,
+                    fix_hint: format!("If `{id}` is reactive state, declare `state {id} = 0`."),
+                });
+            }
+        }
+        Expr::Tuple(items) | Expr::List(items) => {
+            for item in items {
+                check_expr(item, theme_keys, states, line, col, diags);
+            }
+        }
+        Expr::Call(_, args) | Expr::Object(args) => {
+            for prop in args {
+                check_expr(&prop.value, theme_keys, states, prop.span.line, prop.span.col, diags);
+            }
+        }
+        Expr::UnaryNeg(e) | Expr::UnaryNot(e) => check_expr(e, theme_keys, states, line, col, diags),
+        Expr::Binary(_, a, b) => {
+            check_expr(a, theme_keys, states, line, col, diags);
+            check_expr(b, theme_keys, states, line, col, diags);
+        }
+        Expr::Ternary { cond, then_expr, else_expr } => {
+            check_expr(cond, theme_keys, states, line, col, diags);
+            check_expr(then_expr, theme_keys, states, line, col, diags);
+            check_expr(else_expr, theme_keys, states, line, col, diags);
+        }
+        _ => {}
+    }
+}

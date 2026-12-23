@@ -1,0 +1,76 @@
+# Maxel Language Specification (v0.2)
+
+Maxel is a single-file declarative language for fast, responsive websites, unified reactive state, spring physics, and cinematic 3D stages with Blender / Blender MCP (`.glb`) interoperability.
+
+It compiles with **zero external dependencies** to a static `dist/` folder: `index.html`, `app.css`, `app.js`, and an optional `stage.js` WebGL2 PBR + Post-FX runtime (emitted only when a `stage` is present).
+
+## Top-Level Blocks
+
+1. `meta { title: "...", lang: "en" | "ru", description: "..." }`
+2. `theme { key: value }` — typed tokens referenced as `theme.<key>`.
+   - Colors: `#RGB`, `#RRGGBB`, `rgb(...)`, `rgba(...)`
+   - Fonts: `"Inter", "Segoe UI", system-ui, sans-serif`
+3. `page "/route" { ... }` — page state declarations and UI/3D nodes.
+
+## State & Events
+
+```maxel
+state paint = 0
+state filter = 0
+state lights = true
+```
+
+Interpolate state in text with `{name}`: `text "Turns: {spins}"`.
+Update state in event handlers:
+
+```maxel
+on click {
+  filter += 1
+  lights = !lights
+}
+```
+
+Conditional expressions in props: `lights ? theme.accent : rgba(255, 255, 255, 0.08)`.
+
+## Nodes
+
+| Node | Purpose | Key Props |
+|---|---|---|
+| `stage fullscreen (...) { ... }` | Fullscreen 3D viewport | `env`, `exposure`, `ratio`, `maxWidth`, `glow` |
+| `overlay top-left \| bottom-center { ... }` | Floating glass UI over fullscreen stage | — |
+| `camera (...)` | Stage camera | `fov`, `pos: (x, y, z)` |
+| `light.studio (...)` | Analytic studio IBL intensity | `intensity` |
+| `assembly "..." (...)` / `mesh "..." (...)` | Procedural 3D object | `paint`, `lights`, `spinning`, `variant`, `rotY`, `rotX`, `scale`, `color`, `motion` |
+| `post { ... }` | Multi-pass post-processing | `tone: agx`, `bloom`, `grade`, `vignette`, `grain` |
+| `swatch (...)` | Color picker bound to state | `state`, `colors: ("#...", ...)` |
+| `file "..." (...)` | `.glb` model picker | `accept: ".glb"` |
+| `section <name> (...) { ... }` | Semantic `<section>` | `minHeight`, `pad`, `maxWidth` |
+| `row (...) { ... }` | Flex row | `gap`, `align`, `wrap`, `collapse: mobile`, `blur`, `bg`, `border`, `radius`, `pad` |
+| `stack (...) { ... }` | Flex column | `gap`, `align`, `grow`, `maxWidth`, `pad` |
+| `grid (...) { ... }` | Responsive grid | `cols`, `gap`, `minItem` |
+| `card (...) { ... }` | Surface card | `pad`, `gap`, `bg`, `border`, `radius`, `hover`, `motion` |
+| `heading "..." (...)` | `<h1>` / `<h2>` | `size`, `weight`, `color`, `maxWidth`, `align` |
+| `text "..." (...)` | `<p>` | `size`, `weight`, `color`, `maxWidth`, `tabular`, `align` |
+| `badge "..." (...)` | Pill label | `bg`, `color`, `border`, `radius` |
+| `button "..." (...)` | `<button>` | `bg`, `color`, `border`, `radius`, `pad`, `motion`, `hover`, `press`, `on click` |
+
+## Fluid Ranges & Motion
+
+- Fluid range: `size: 28..42`, `pad: 24..72` → compiles to CSS `clamp(...)`.
+- Padding pair: `pad: (10, 14)`.
+- Spring physics: `motion: spring(stiffness: 320, damping: 22)`.
+- Hover/press: `hover: { scale: 1.04 }`, `press: { scale: 0.96 }`.
+
+## Dynamic Signals
+
+`scroll.progress` (`0..1`), `pointer.x` (`-1..1`), `pointer.y` (`-1..1`), and any declared `state`.
+
+## Post-Processing Filters (`grade`)
+
+`0` = `STUDIO`, `1` = `CINEMATIC` (teal & orange), `2` = `NEON`, `3` = `NOIR`.
+
+## CLI
+
+- `maxel check <file.maxel> [--json]` — Parse & validate; `--json` outputs structured diagnostics for AI agents.
+- `maxel build <file.maxel> [-o dist]` — Build static `dist/` folder.
+- `maxel dev <file.maxel> [-o dist] [-p 4173]` — Rebuild on save and serve locally.

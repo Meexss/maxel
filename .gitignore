@@ -1,0 +1,22 @@
+# Rust build output
+/target/
+Cargo.lock
+
+# Generated site output
+/dist/
+
+# Local secrets & environment files (never commit!)
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Editor / OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

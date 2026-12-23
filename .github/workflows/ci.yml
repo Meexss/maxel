@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Validate examples
+        shell: bash
+        run: |
+          BIN="./target/release/maxel"
+          if [ -f "./target/release/maxel.exe" ]; then BIN="./target/release/maxel.exe"; fi
+          "$BIN" check examples/showroom.maxel --json
+          "$BIN" check examples/watch.maxel --json
+          "$BIN" build examples/showroom.maxel -o dist
+          "$BIN" build examples/watch.maxel -o dist_watch
