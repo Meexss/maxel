@@ -2,6 +2,19 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.6.3 — 2026-12-24
+- **Critical bugfix — multi-motion timeline conflict**:
+  - Previously, multiple `motion` blocks targeting the same 3D object (`target: "can"`) unconditionally overwrote `motionTargets[target]`, leaving the object frozen in the last block's `at 0%` pose.
+  - `tickMotions` now groups timelines by target and prioritizes: 1) active `scroll("section")` (`0 < t < 1`), 2) playing `timer`/`pointer`/`auto`, 3) last completed `scroll` (`t >= 1`), 4) first timeline — so multi-chapter choreography works seamlessly.
+  - Cached `resolveDomTargets` in `domTargetCache` (eliminates ~180 `querySelectorAll` calls/sec for 3D targets with no DOM node).
+- **Smooth iframe scrolling & adaptive header theme**:
+  - Automatically disables JS `SMOOTH_SCROLL` inside `iframe` (`window.self !== window.top`) so preview wrappers keep native compositor scrolling without jitter.
+  - Added `section (theme: "light" | "dark")` to automatically update `data-hdr-theme` on `<header>` as you scroll over cream/dark chapters.
+- **Native living stage physics, instances & 6-panel PBR env**:
+  - Added `stage` props `idle: float` (subtle `sin(t)` levitation), `tilt: true | 0.25` (smooth pointer parallax), and `instances: 1..5` (render a product trio from a single WebGL context and assembly).
+  - Upgraded `sampleEnv` to a 6-panel studio softbox environment (key, fill, rim, overhead strip, horizon wrap, cool strip) plus dual-lobe clearcoat and subtle radial brushed-metal micro-anisotropy on metallic rims.
+  - Quantized `sigKey` pointer coordinates so idle-frame skip actually triggers when `tilt` is off or mouse jitters by < 1%.
+
 ## v1.6.2 — 2026-12-24
 - **Frame-rate-independent smooth scroll & cached layout geometry**:
   - Replaced fixed `0.14` lerp in `SMOOTH_SCROLL` with exponential `dt`-dependent damping (`1 - Math.exp(-10.5 * dt)`) so 60/120/144 Hz monitors scroll identically.

@@ -63,6 +63,9 @@ struct StageSpec {
     backdrop: bool,
     alpha: bool,
     env_mode: u8, // 0=dark/studio, 1=light/softbox
+    idle_float: bool,
+    tilt_amt: f64,
+    instances: u32,
     mesh: String,
     rot_y_expr: String,
     rot_x_expr: String,
@@ -515,6 +518,11 @@ impl<'a> Codegen<'a> {
                 };
                 if let Some(rv) = &reveal {
                     mot.push_str(&format!(" data-sc-reveal=\"{}\"", html_escape(rv)));
+                }
+                if let Some(Expr::Str(ht) | Expr::Ident(ht)) = self.prop(node, "theme") {
+                    if ht == "light" || ht == "dark" {
+                        mot.push_str(&format!(" data-sc-hdr-theme=\"{ht}\""));
+                    }
                 }
                 let mut sdecls = vec!["width:100%".to_string(), "margin:0 auto".to_string(), "display:flex".to_string(), "flex-direction:column".to_string(), "justify-content:center".to_string(), "position:relative".to_string()];
                 let layer_z = match self.prop(node, "layer") {
@@ -1748,12 +1756,23 @@ impl<'a> Codegen<'a> {
                     decls.push(format!("position:relative;width:100%;flex:1 1 360px;aspect-ratio:{ratio};min-height:300px;border-radius:28px;overflow:hidden;{bg_css}"));
                 }
 
+                let idle_float = matches!(self.prop(node, "idle"), Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "float")
+                    || matches!(self.prop(node, "float"), Some(Expr::Bool(true)));
+                let tilt_amt = match self.prop(node, "tilt") {
+                    Some(Expr::Bool(true)) => 0.22,
+                    Some(Expr::Number(n, _)) => (*n).clamp(0.0, 1.0),
+                    _ => 0.0,
+                };
+                let instances = self.prop(node, "instances").and_then(expr_num).map(|n| (n.round() as u32).clamp(1, 5)).unwrap_or(1);
                 let mut spec = StageSpec {
                     id: stage_id.clone(),
                     fullscreen,
                     backdrop,
                     alpha: bg_transparent,
                     env_mode,
+                    idle_float,
+                    tilt_amt,
+                    instances,
                     mesh: "watch".into(),
                     rot_y_expr: "SIG.scroll * 180".into(),
                     rot_x_expr: "SIG.py * 12".into(),
@@ -3520,7 +3539,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     }});
     secCache = Array.from(document.querySelectorAll("section[id]")).map((el) => {{
       const r = el.getBoundingClientRect();
-      return {{ id: el.id, top: r.top + docY, height: r.height }};
+      return {{ id: el.id, top: r.top + docY, height: r.height, hdrTheme: el.getAttribute("data-sc-hdr-theme") || "" }};
     }});
     revealCache = Array.from(document.querySelectorAll("[data-sc-reveal]")).map((el) => {{
       const r = el.getBoundingClientRect();
@@ -3551,12 +3570,25 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       if (item.top < limit) item.el.classList.add("sc-revealed");
     }}
   }};
+  const updateHeaderTheme = () => {{
+    const hdr = document.querySelector("header");
+    if (!hdr) return;
+    let active = "";
+    const probeY = window.scrollY + Math.min(80, hdr.offsetHeight || 64);
+    for (const s of secCache) {{
+      if (!s.hdrTheme) continue;
+      if (probeY >= s.top && probeY < s.top + s.height) active = s.hdrTheme;
+    }}
+    if (active) hdr.setAttribute("data-hdr-theme", active);
+    else hdr.removeAttribute("data-hdr-theme");
+  }};
   let scrollDirty = false;
   const runScrollWork = () => {{
     scrollDirty = false;
     SIG.scroll = Math.min(1, Math.max(0, window.scrollY / cachedMaxScroll));
     if (revealCache.length) checkReveals();
     updatePinSections();
+    updateHeaderTheme();
     if (typeof window.__MAXEL_SCROLL_CB__ === "function") window.__MAXEL_SCROLL_CB__();
   }};
   const onScroll = () => {{
@@ -3564,7 +3596,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     if (!scrollDirty) {{ scrollDirty = true; requestAnimationFrame(runScrollWork); }}
   }};
   const onResize = () => {{ rebuildScrollCache(); onScroll(); }};
-  if (SMOOTH_SCROLL && !reduced && !("ontouchstart" in window)) {{
+  const inIframe = (() => {{ try {{ return window.self !== window.top; }} catch (_) {{ return true; }} }})();
+  if (SMOOTH_SCROLL && !inIframe && !reduced && !("ontouchstart" in window)) {{
     window.addEventListener("wheel", (e) => {{
       if (e.ctrlKey || e.target.closest("[data-sc-no-smooth]")) return;
       const max = Math.max(0, cachedMaxScroll);
@@ -3632,13 +3665,21 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     }}
     return fs[fs.length - 1].p;
   }};
+  const domTargetCache = new Map();
   const resolveDomTargets = (name) => {{
+    if (domTargetCache.has(name)) return domTargetCache.get(name);
+    let found = [];
     const r = document.querySelectorAll(`[data-sc-ref="${{name}}"]`);
-    if (r.length) return Array.from(r);
-    const byId = document.getElementById(name);
-    if (byId) return [byId];
-    try {{ const byTag = document.querySelectorAll(name); if (byTag.length) return Array.from(byTag); }} catch (_) {{}}
-    return [];
+    if (r.length) found = Array.from(r);
+    else {{
+      const byId = document.getElementById(name);
+      if (byId) found = [byId];
+      else {{
+        try {{ const byTag = document.querySelectorAll(name); if (byTag.length) found = Array.from(byTag); }} catch (_) {{}}
+      }}
+    }}
+    domTargetCache.set(name, found);
+    return found;
   }};
   const motionApi = {{
     targets: motionTargets,
@@ -3651,6 +3692,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
   }};
   if (motionState.length && !reduced) {{
     const tickMotions = (now) => {{
+      // Group motions by target so multiple scroll("section") timelines compose cleanly without overwriting!
+      const perTarget = new Map();
       for (const s of motionState) {{
         const dt = Math.min(0.08, Math.max(0, (now - s.last) / 1000));
         s.last = now;
@@ -3673,9 +3716,27 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
             if (!s.m.loop) s.playing = false;
           }}
         }}
-        const vals = sampleMotion(s.m, s.t);
-        motionTargets[s.m.target] = vals;
-        const els = resolveDomTargets(s.m.target);
+        let arr = perTarget.get(s.m.target);
+        if (!arr) {{ arr = []; perTarget.set(s.m.target, arr); }}
+        arr.push(s);
+      }}
+      for (const [targetName, list] of perTarget.entries()) {{
+        let chosen = null;
+        if (list.length === 1) {{
+          chosen = list[0];
+        }} else {{
+          // Priority: 1) active scroll section (0 < t < 1), 2) playing non-scroll, 3) last completed scroll (t >= 1), 4) first timeline
+          const activeScroll = list.filter((x) => x.m.trigger === "scroll" && x.t > 0.001 && x.t < 0.999);
+          const playingOther = list.filter((x) => x.m.trigger !== "scroll" && (x.playing || x.m.trigger === "pointer"));
+          const doneScroll = list.filter((x) => x.m.trigger === "scroll" && x.t >= 0.999);
+          if (activeScroll.length) chosen = activeScroll[activeScroll.length - 1];
+          else if (playingOther.length) chosen = playingOther[playingOther.length - 1];
+          else if (doneScroll.length) chosen = doneScroll[doneScroll.length - 1];
+          else chosen = list[0];
+        }}
+        const vals = sampleMotion(chosen.m, chosen.t);
+        motionTargets[targetName] = vals;
+        const els = resolveDomTargets(targetName);
         for (const el of els) {{
           const tx = vals.x || 0, ty = vals.y || 0;
           el.style.translate = `${{tx.toFixed(1)}}px ${{ty.toFixed(1)}}px`;
@@ -4161,12 +4222,15 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
                     .collect::<Vec<_>>()
                     .join(",");
                 format!(
-                    "{{id:\"{id}\",fullscreen:{fs},backdrop:{bd},alpha:{al},envMode:{em},mesh:\"{mesh}\",modelUrl:{mu},fitAuto:{fa},fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},floorMode:{fm},backend:\"{bk}\",stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},explode:{ef},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
+                    "{{id:\"{id}\",fullscreen:{fs},backdrop:{bd},alpha:{al},envMode:{em},idleFloat:{ifl},tiltAmt:{tl},instances:{ins},mesh:\"{mesh}\",modelUrl:{mu},fitAuto:{fa},fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},floorMode:{fm},backend:\"{bk}\",stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},explode:{ef},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
                     id = st.id,
                     fs = st.fullscreen,
                     bd = st.backdrop,
                     al = st.alpha,
                     em = st.env_mode,
+                    ifl = st.idle_float,
+                    tl = st.tilt_amt,
+                    ins = st.instances,
                     mesh = json_escape(&st.mesh),
                     mu = mu,
                     fa = st.fit_auto,
@@ -4972,16 +5036,28 @@ __STAGES__
       return normalize(mat3(T * invmax, B * invmax, N) * mapN);
     }
     vec3 sampleEnv(vec3 R, float rough) {
+      // 6-panel studio softbox environment (key, fill, rim, overhead, horizon bounce, dark floor)
       float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-      vec3 skyTop = uEnvMode > 0.5 ? vec3(0.46, 0.52, 0.62) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.08, 0.04, 0.22) : vec3(0.05, 0.08, 0.14));
-      vec3 hor = uEnvMode > 0.5 ? vec3(0.28, 0.36, 0.48) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.28, 0.08, 0.42) : vec3(0.14, 0.18, 0.26));
-      vec3 base = mix(hor, skyTop, pow(up, 0.7));
-      float sharp = mix(42.0, 4.0, rough);
-      float strip1 = pow(max(0.0, 1.0 - abs(R.z - 0.15) * 4.2), sharp) * smoothstep(0.05, 0.5, R.y);
-      float strip2 = pow(max(0.0, 1.0 - abs(R.x - 0.55) * 5.0), sharp * 0.8) * smoothstep(-0.1, 0.4, R.y);
-      float band = exp(-pow(abs(R.y - 0.06) * 8.0, 2.0)) * 0.8;
-      vec3 stripCol = uGrade > 1.5 && uGrade < 2.5 ? vec3(0.4, 0.95, 1.2) : vec3(1.5, 1.55, 1.65);
-      return base + stripCol * (strip1 * 1.45 + strip2 * 0.9) + mix(vec3(0.5,0.65,0.85), uAccent, 0.45) * band;
+      vec3 skyTop = uEnvMode > 0.5 ? vec3(0.56, 0.62, 0.72) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.08, 0.04, 0.22) : vec3(0.06, 0.09, 0.16));
+      vec3 hor = uEnvMode > 0.5 ? vec3(0.32, 0.40, 0.52) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.28, 0.08, 0.42) : vec3(0.14, 0.18, 0.26));
+      vec3 floorCol = uEnvMode > 0.5 ? vec3(0.18, 0.24, 0.34) : vec3(0.03, 0.04, 0.07);
+      vec3 base = R.y >= 0.0 ? mix(hor, skyTop, pow(up, 0.75)) : mix(hor, floorCol, clamp(-R.y * 1.4, 0.0, 1.0));
+      float sharp = mix(54.0, 3.5, rough);
+      // 1) Key softbox (front-right high)
+      float pKey = pow(max(0.0, dot(R, normalize(vec3(0.65, 0.55, 0.52)))), sharp);
+      // 2) Fill softbox (front-left)
+      float pFill = pow(max(0.0, dot(R, normalize(vec3(-0.75, 0.28, 0.45)))), sharp * 0.55);
+      // 3) Rim strip (back-right)
+      float pRim = pow(max(0.0, dot(R, normalize(vec3(0.35, 0.35, -0.86)))), sharp * 1.1);
+      // 4) Overhead soft strip
+      float pTop = pow(max(0.0, 1.0 - abs(R.z - 0.10) * 4.0), sharp) * smoothstep(0.18, 0.72, R.y);
+      // 5) Horizon wrap band (classic studio cylinder reflection)
+      float pBand = exp(-pow(abs(R.y - 0.04) * 9.0, 2.0)) * 0.55;
+      // 6) Secondary cool accent strip
+      float pCool = pow(max(0.0, dot(R, normalize(vec3(-0.55, 0.12, -0.82)))), sharp * 0.75);
+      vec3 keyCol = uGrade > 1.5 && uGrade < 2.5 ? vec3(0.5, 1.0, 1.35) : vec3(1.65, 1.62, 1.58);
+      vec3 coolCol = uGrade > 1.5 && uGrade < 2.5 ? vec3(1.2, 0.3, 1.1) : mix(vec3(0.75, 0.88, 1.08), uAccent, 0.35);
+      return base + keyCol * (pKey * 1.35 + pTop * 1.15) + vec3(1.05, 1.08, 1.14) * pFill * 0.72 + coolCol * (pRim * 1.1 + pCool * 0.65) + mix(vec3(0.6, 0.72, 0.9), uAccent, 0.3) * pBand;
     }
     void main() {
       vec3 N = normalize(vNrm);
@@ -5046,8 +5122,11 @@ __STAGES__
       vec3 F = F0 + (1.0 - F0) * fres;
       vec3 diff = baseCol * (1.0 - metal * 0.75) * (0.16 + d1 * 0.92 + d2);
       vec3 spec = env * F * mix(1.25, 0.25, rough);
-      float clearcoat = fres * 0.35 * (1.0 - rough) + pow(max(dot(N, normalize(L1 + V)), 0.0), 110.0) * (1.0 - rough) * 0.95;
-      vec3 col = (diff + spec * 0.72 + vec3(clearcoat)) * uInt + emissive + uAccent * (uHoverGlow * (0.28 + fres * 0.9));
+      // Dual-lobe clearcoat + subtle radial brushed-metal micro-anisotropy on metallic rims
+      float brush = metal > 0.65 ? (sin(vWPos.x * 160.0 + vWPos.z * 160.0) * 0.025 + sin(vWPos.y * 210.0) * 0.015) : 0.0;
+      vec3 H1 = normalize(L1 + V);
+      float clearcoat = fres * 0.42 * (1.0 - rough * 0.65) + pow(max(dot(N, H1), 0.0), 160.0) * (1.0 - rough * 0.5) * 1.15 + pow(max(dot(N, H1), 0.0), 28.0) * 0.14 * (1.0 - rough * 0.4);
+      vec3 col = (diff + spec * (0.78 + brush) + vec3(clearcoat)) * uInt + emissive + uAccent * (uHoverGlow * (0.28 + fres * 0.9));
       float outA = uOpacity < 0.99 ? clamp(uOpacity + fres * 0.52, 0.08, 0.95) : 1.0;
       frag = vec4(col, outA);
     }`;
@@ -5404,9 +5483,14 @@ __STAGES__
       const tZ = (mt && mt.z !== undefined) ? (Number(mt.z) || 0) : 0;
       const tSc = (mt && mt.scale !== undefined) ? Math.max(0.05, Number(mt.scale) || 1) : 1;
       const kLerp = 1 - Math.exp(-9.0 * dt);
-      sX += (tX - sX) * kLerp; sY += (tY - sY) * kLerp; sZ += (tZ - sZ) * kLerp; sScale += (tSc - sScale) * kLerp;
-      const hasMovingMt = Math.abs(tX - sX) > 0.002 || Math.abs(tY - sY) > 0.002 || Math.abs(tZ - sZ) > 0.002 || Math.abs(tSc - sScale) > 0.002 || Math.abs(explodeVel) > 0.001 || Math.abs(tDist - dist) > 0.002;
-      const sigKey = `${yaw.toFixed(3)}:${pitch.toFixed(3)}:${dist.toFixed(3)}:${SIG.scroll.toFixed(4)}:${SIG.px.toFixed(3)}:${SIG.py.toFixed(3)}:${gradeIdx}:${paintHex}:${lightsOn}:${explodeVal.toFixed(3)}:${partTag}`;
+      const floatBob = (cfg.idleFloat && !reduced) ? Math.sin(now * 0.0017) * 0.055 : 0;
+      const tiltRy = (cfg.tiltAmt > 0 && !dragging && !reduced) ? SIG.px * cfg.tiltAmt : 0;
+      const tiltRx = (cfg.tiltAmt > 0 && !dragging && !reduced) ? -SIG.py * cfg.tiltAmt * 0.55 : 0;
+      sX += (tX - sX) * kLerp; sY += ((tY + floatBob) - sY) * kLerp; sZ += (tZ - sZ) * kLerp; sScale += (tSc - sScale) * kLerp;
+      const hasMovingMt = cfg.idleFloat || Math.abs(tX - sX) > 0.002 || Math.abs((tY + floatBob) - sY) > 0.002 || Math.abs(tZ - sZ) > 0.002 || Math.abs(tSc - sScale) > 0.002 || Math.abs(explodeVel) > 0.001 || Math.abs(tDist - dist) > 0.002;
+      const sigPxQ = cfg.tiltAmt > 0 ? Math.round(SIG.px * 100) : 0;
+      const sigPyQ = cfg.tiltAmt > 0 ? Math.round(SIG.py * 100) : 0;
+      const sigKey = `${yaw.toFixed(3)}:${pitch.toFixed(3)}:${dist.toFixed(3)}:${SIG.scroll.toFixed(4)}:${sigPxQ}:${sigPyQ}:${gradeIdx}:${paintHex}:${lightsOn}:${explodeVal.toFixed(3)}:${partTag}`;
       if (!spinning && !dragging && !hasMovingMt && !texDirty && sigKey === lastSigKey) {
         requestAnimationFrame(frame);
         return;
@@ -5431,9 +5515,17 @@ __STAGES__
       void vyaw; void vpitch; void MODES;
 
       const stageXf = makeStageModel(sX, sY, sZ, sScale);
-      const camX = Math.sin(yaw) * Math.cos(pitch) * dist;
-      const camY = Math.max(0.32, Math.sin(pitch) * dist + 0.35);
-      const camZ = Math.cos(yaw) * Math.cos(pitch) * dist;
+      const effYaw = yaw + tiltRy;
+      const effPitch = Math.max(0.06, Math.min(1.1, pitch + tiltRx));
+      const instOffsets = cfg.instances > 1
+        ? Array.from({ length: cfg.instances }, (_, k) => {
+            const c = (k - (cfg.instances - 1) * 0.5);
+            return makeStageModel(c * 1.48, -Math.abs(c) * 0.08, -Math.abs(c) * 0.72, Math.max(0.68, 1.0 - Math.abs(c) * 0.14));
+          })
+        : [makeStageModel(0, 0, 0, 1)];
+      const camX = Math.sin(effYaw) * Math.cos(effPitch) * dist;
+      const camY = Math.max(0.32, Math.sin(effPitch) * dist + 0.35);
+      const camZ = Math.cos(effYaw) * Math.cos(effPitch) * dist;
       const vp = mat4Mul(mat4Persp(cfg.fov, canvas.width / Math.max(1, canvas.height), 0.1, 60), mat4Look([camX, camY, camZ], [0, 0.52, 0]));
 
       resize();
@@ -5612,16 +5704,19 @@ __STAGES__
           gl.uniform1f(uLoc(pScene, "uHasNrmTex"), nRec && nRec.ready ? 1.0 : 0.0);
           gl.uniform1f(uLoc(pScene, "uNrmScale"), pt.bumpScale ?? 0.65);
         };
-        for (let i = 0; i < assemblyParts.length; i++) {
-          const pt = assemblyParts[i];
-          if (pt.isGlass) continue;
-          const off = exOffsets[i];
-          const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
-          bindShapeMaps(pt);
-          gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4MulScene(stageXf, makeShapeModel(pt, off, i)));
-          gl.uniform1f(uLoc(pScene, "uOpacity"), 1.0);
-          gl.uniform1f(uLoc(pScene, "uHoverGlow"), hl);
-          gl.bindVertexArray(pt.gpu.vao); gl.drawArrays(gl.TRIANGLES, 0, pt.gpu.count);
+        for (const instXf of instOffsets) {
+          const drawXf = mat4MulScene(stageXf, instXf);
+          for (let i = 0; i < assemblyParts.length; i++) {
+            const pt = assemblyParts[i];
+            if (pt.isGlass) continue;
+            const off = exOffsets[i];
+            const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
+            bindShapeMaps(pt);
+            gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4MulScene(drawXf, makeShapeModel(pt, off, i)));
+            gl.uniform1f(uLoc(pScene, "uOpacity"), 1.0);
+            gl.uniform1f(uLoc(pScene, "uHoverGlow"), hl);
+            gl.bindVertexArray(pt.gpu.vao); gl.drawArrays(gl.TRIANGLES, 0, pt.gpu.count);
+          }
         }
         // Transparent glass pass (real Fresnel see-through blending!)
         gl.enable(gl.BLEND);
