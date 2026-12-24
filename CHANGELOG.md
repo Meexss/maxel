@@ -2,6 +2,25 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.1.0 — 2026-12-24
+Security hardening & P0 bugfix release driven by the 3-subagent audit ([audit-v1.0.md]):
+- **Security:**
+  - Fixed path traversal in `maxel dev` (`canonicalize()` + `..` rejection) and `page.route` sanitization.
+  - Eliminated DOM XSS in Analytics Inspector (`escHtml` on all dynamic values) and `<maxel-product>` Web Component (safe DOM APIs + URL guard).
+  - Escaped `</script>` and `</style>` in `compile_inline_html` (WASM) and HTML-escaped `<html lang="...">`.
+  - Added `is_safe_url()` rejecting `javascript:`, `vbscript:`, `data:text/html`, and `data:image/svg`.
+  - Applied `integrity` (SRI) across all 8 built-in CDN presets (`bootstrap`, `tailwind`, `lucide`, `chart.js`, `htmx`, `alpine`, `leaflet`, `bootstrap-icons`).
+  - Added cycle detection & 500k vertex budget in the `.glb` loader (`stage.js`).
+- **Critical bug fixes:**
+  - `state ... persist` now uses a site-wide key (`maxel:site:<key>`) so carts/state persist across `/`, `/catalog/`, `/cart/`.
+  - `on click` buttons inside `for`/`each` loops now fire reliably via document-level event delegation (`data-sc-click-id`).
+  - `Chart.js` and `Lucide` initialization now retries reliably instead of a fragile `60ms` `setTimeout` race (and safely formats non-6-digit hex colors).
+  - `class:` on `input`/`textarea`/`select` now attaches directly to the inner control so Bootstrap `class: "form-control"` renders properly.
+  - Internal `link (href: "/404")` resolves to `404.html`; `modal` and `drawer` interpolate `{state}` in titles, emit initial `hidden` when closed, and handle `Escape` via a top-of-stack closer.
+  - Fixed `theme.*` JS string escaping (`json_escape`), 3D `table` retaining `sortable`/`search`, `invalid-identifier` error on hyphenated state/fetch/api names, false warning on `form (state: prefix)`, `AN_CFG.forms` check, `outbound_click` protocol check, and `Escape` close on Analytics Inspector.
+  - Upgraded `maxel snap` to serve from an ephemeral `127.0.0.1` HTTP server (so `fetch("assets/...")` works!), wait for async assets (`--virtual-time-budget=3500`), and exit `1` on failure.
+  - Added `maxel --version` / `-V` / `-v`, strict `--template` validation in `maxel init`, proper exit `1` in `maxel stats` on semantic errors, and fixed `PRESETS.ecom` in `play/index.html` to valid v1.1 Maxel syntax.
+
 ## v1.0.0 — 2026-12-24
 - **Full Rust WASM Compiler in Studio**: `maxel_core` (`src/lib.rs`) now exports `maxel_compile_html` alongside `maxel_check_json`, compiling real HTML/CSS/JS directly inside `play/index.html` with **0 Cargo dependencies**.
 - **2D Web App default preset in Studio**: Added `2D App` preset alongside optional 3D presets.

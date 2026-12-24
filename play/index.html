@@ -113,12 +113,27 @@ page "/" {
   heading "AETHER STORE" (mode: 3d, depth: 14, glow: #5EEAD4)
   text "Двигай ползунок 2D ↔ 3D сверху. Карточки товаров приближаются с параллаксом слоёв, а в таблице вылетает каждая отдельная ячейка вместе с текстом."
   button "Корзина: {cart} (нажми +1)" (mode: 3d, depth: 8, on click { cart += 1 })
-  grid {
-    card "Aether Pod Pro" (tag: "AUDIO · ХИТ", price: "24 990 ₽", desc: "Титановый корпус + пространственный звук")
-    card "Vision Glass X" (tag: "OPTICS · NEW", price: "89 990 ₽", desc: "AR-очки микро-OLED с трекингом взгляда")
-    card "Chronos Core" (tag: "SMART · PRO", price: "34 990 ₽", desc: "Умное кольцо с сапфировым датчиком")
+  grid (cols: 3, gap: 16) {
+    card (mode: 3d, depth: 12, pad: 20, gap: 10, radius: 18, bg: rgba(14, 20, 34, 0.9), border: rgba(255, 255, 255, 0.14)) {
+      badge "AUDIO · ХИТ" (bg: rgba(94, 234, 212, 0.16), color: #5EEAD4, radius: 999)
+      heading "Aether Pod Pro" (level: 3, size: 20, weight: 800)
+      text "Титановый корпус + пространственный звук" (size: 14, color: #94A3B8)
+      button "В корзину · 24 990 ₽" (mode: 3d, depth: 6, bg: #5EEAD4, color: #061214, pad: (9, 14), radius: 10, on click { cart += 1 })
+    }
+    card (mode: 3d, depth: 12, pad: 20, gap: 10, radius: 18, bg: rgba(14, 20, 34, 0.9), border: rgba(255, 255, 255, 0.14)) {
+      badge "OPTICS · NEW" (bg: rgba(56, 189, 248, 0.16), color: #38BDF8, radius: 999)
+      heading "Vision Glass X" (level: 3, size: 20, weight: 800)
+      text "AR-очки микро-OLED с трекингом взгляда" (size: 14, color: #94A3B8)
+      button "В корзину · 89 990 ₽" (mode: 3d, depth: 6, bg: #38BDF8, color: #061214, pad: (9, 14), radius: 10, on click { cart += 1 })
+    }
+    card (mode: 3d, depth: 12, pad: 20, gap: 10, radius: 18, bg: rgba(14, 20, 34, 0.9), border: rgba(255, 255, 255, 0.14)) {
+      badge "SMART · PRO" (bg: rgba(167, 139, 250, 0.16), color: #A78BFA, radius: 999)
+      heading "Chronos Core" (level: 3, size: 20, weight: 800)
+      text "Умное кольцо с сапфировым датчиком" (size: 14, color: #94A3B8)
+      button "В корзину · 34 990 ₽" (mode: 3d, depth: 6, bg: #A78BFA, color: #061214, pad: (9, 14), radius: 10, on click { cart += 1 })
+    }
   }
-  table (mode: 3d, cell: zoom, cols: ("Модель", "Материал", "Автономность", "Цена")) {
+  table (mode: 3d, cell: zoom, sortable: true, cols: ("Модель", "Материал", "Автономность", "Цена")) {
     tr ("Aether Pod Pro", "Титан + Стекло", "36 часов", "24 990 ₽")
     tr ("Vision Glass X", "Карбон", "8 часов", "89 990 ₽")
     tr ("Chronos Core", "Сапфир + Золото", "7 дней", "34 990 ₽")
@@ -452,7 +467,7 @@ upd();
       preview.contentWindow?.postMessage({ type: "maxel-depth", v: Number(e.target.value) }, "*");
     });
     document.getElementById("copyPrompt").onclick = async () => {
-      const prompt = "Write the site strictly in Maxel v0.15 (.maxel): use \"bootstrap|lucide|chart.js|tailwind\", theme { preset: \"light|editorial|corporate|bootstrap|dark\" }, analytics { storage, vitals, api, overlay }, page \"/\", state (persist), fetch/api, tabs/tab, modal, drawer, toast, for (search, sort), table (sortable, search), form (action, method, format: json, on success/error). Optional 3D: mode: 3d, mini3d, stage/assembly/shape.";
+      const prompt = "Write the site strictly in Maxel v1.1 (.maxel): use \"bootstrap|lucide|chart.js|tailwind\", theme { preset: \"light|editorial|corporate|bootstrap|dark\" }, analytics { storage, vitals, api, overlay }, page \"/\", state (persist), fetch/api, tabs/tab, modal, drawer, toast, for (search, sort), table (sortable, search), form (action, method, format: json, on success/error). Optional 3D: mode: 3d, mini3d, stage/assembly/shape.";
       await navigator.clipboard.writeText(prompt).catch(() => {});
       status.textContent = "✓ Промпт для ИИ скопирован в буфер обмена!";
     };

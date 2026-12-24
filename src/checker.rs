@@ -41,6 +41,16 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         let mut states = HashSet::new();
         let mut owned_fetch_names: Vec<String> = Vec::new();
         for f in &page.fetches {
+            if f.name.contains('-') {
+                diags.push(Diagnostic {
+                    severity: "error",
+                    rule: "invalid-identifier".into(),
+                    message: format!("Fetch name `{}` cannot contain `-`.", f.name),
+                    line: f._span.line,
+                    col: f._span.col,
+                    fix_hint: format!("Use snake_case like `{}`.", f.name.replace('-', "_")),
+                });
+            }
             owned_fetch_names.push(f.name.clone());
             owned_fetch_names.push(format!("{}_loading", f.name));
             owned_fetch_names.push(format!("{}_error", f.name));
@@ -48,6 +58,16 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
             owned_fetch_names.push(format!("{}_ms", f.name));
         }
         for a in &page.apis {
+            if a.name.contains('-') {
+                diags.push(Diagnostic {
+                    severity: "error",
+                    rule: "invalid-identifier".into(),
+                    message: format!("API name `{}` cannot contain `-`.", a.name),
+                    line: a._span.line,
+                    col: a._span.col,
+                    fix_hint: format!("Use snake_case like `{}`.", a.name.replace('-', "_")),
+                });
+            }
             owned_fetch_names.push(a.name.clone());
             owned_fetch_names.push(format!("{}_loading", a.name));
             owned_fetch_names.push(format!("{}_error", a.name));
@@ -59,6 +79,16 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         // Register optional form state prefix (e.g. `form (state: lead, ...)` -> lead_loading, lead_ok, lead_error, lead_status)
         collect_form_state_names(&page.nodes, &mut owned_fetch_names);
         for st in &page.states {
+            if st.name.contains('-') {
+                diags.push(Diagnostic {
+                    severity: "error",
+                    rule: "invalid-identifier".into(),
+                    message: format!("State name `{}` cannot contain `-` (breaks generated JS).", st.name),
+                    line: st.span.line,
+                    col: st.span.col,
+                    fix_hint: format!("Use snake_case like `{}`.", st.name.replace('-', "_")),
+                });
+            }
             if !states.insert(st.name.as_str()) {
                 diags.push(Diagnostic {
                     severity: "error",
@@ -173,6 +203,10 @@ fn check_node(
     }
 
     for p in &node.props {
+        if node.kind == "form" && p.name == "state" {
+            // `form (state: prefix)` declares prefix_loading / prefix_ok / prefix_error / prefix_status
+            continue;
+        }
         if p.name == "motion" {
             if let Expr::Call(fn_name, _) = &p.value {
                 if fn_name != "spring" {
@@ -259,7 +293,7 @@ fn check_expr(
                 "bar", "line", "doughnut", "pie", "info", "success", "warning", "danger",
                 "light", "minimal", "corporate", "editorial", "bootstrap", "dark",
                 "json", "GET", "POST", "PUT", "PATCH", "DELETE", "get", "post", "put", "patch", "delete",
-                "open", "asc", "desc", "lead", "stats",
+                "open", "asc", "desc",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {
@@ -301,6 +335,7 @@ fn collect_form_state_names(nodes: &[Node], out: &mut Vec<String>) {
         if n.kind == "form" {
             if let Some(p) = n.props.iter().find(|p| p.name == "state") {
                 if let Expr::Ident(s) | Expr::Str(s) = &p.value {
+                    out.push(s.clone());
                     out.push(format!("{s}_loading"));
                     out.push(format!("{s}_error"));
                     out.push(format!("{s}_ok"));

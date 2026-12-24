@@ -247,6 +247,26 @@ impl<'a> Codegen<'a> {
         };
         if user_cls.is_empty() { return html; }
         let esc = html_escape(user_cls);
+        // For form controls wrapped in <label>, attach Bootstrap/Tailwind classes (e.g. `form-control`) to the inner control!
+        let target_marker = match node.kind.as_str() {
+            "input" => Some("<input "),
+            "textarea" => Some("<textarea "),
+            "select" => Some("<select "),
+            _ => None,
+        };
+        if let Some(marker) = target_marker {
+            if let Some(mpos) = html.find(marker) {
+                let tail = &html[mpos..];
+                if let Some(rel_cls) = tail.find("class=\"") {
+                    let insert_at = mpos + rel_cls + 7;
+                    html.insert_str(insert_at, &format!("{esc} "));
+                    return html;
+                } else if let Some(rel_gt) = tail.find('>') {
+                    html.insert_str(mpos + rel_gt, &format!(" class=\"{esc}\""));
+                    return html;
+                }
+            }
+        }
         if let Some(pos) = html.find("class=\"") {
             let insert_at = pos + 7;
             html.insert_str(insert_at, &format!("{esc} "));
@@ -337,6 +357,9 @@ impl<'a> Codegen<'a> {
             let id = self.ensure_id(&mut data_id_attr);
             let js_expr = self.expr_to_js(p, false);
             self.bindings.push(Binding { id, attr: "show", expr: js_expr });
+            if self.is_initially_false(p) {
+                data_id_attr.push_str(" hidden");
+            }
         }
         if let Some(p) = self.prop(node, "border") {
             let val = self.css_val(p, "");
@@ -616,7 +639,14 @@ impl<'a> Codegen<'a> {
             }
             "modal" => {
                 let mot = self.motion_attrs(node);
-                let title = html_escape(node.label.as_deref().unwrap_or("Dialog"));
+                let (title_html, title_bind) = self.render_text(node.label.as_deref().unwrap_or("Dialog"));
+                let title_attr = html_escape(node.label.as_deref().unwrap_or("Dialog"));
+                let mut h3_id_attr = String::new();
+                if let Some((_bid, expr)) = title_bind {
+                    let tid = self.fresh_id("el");
+                    h3_id_attr = format!(" data-sc-id=\"{tid}\"");
+                    self.bindings.push(Binding { id: tid, attr: "text", expr });
+                }
                 let mid = self.ensure_id(&mut data_id_attr);
                 let close_js = if !node.on_close.is_empty() {
                     self.stmts_to_js(&node.on_close)
@@ -638,11 +668,18 @@ impl<'a> Codegen<'a> {
                 self.css_rules.push(format!(
                     ".{cls}{{position:fixed;inset:0;z-index:940;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.56);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}}.{cls} .sc-modal-box{{width:min(540px,94vw);max-height:88vh;overflow:auto;border-radius:18px;background:{mbg};color:{mfg};border:1px solid {mbd};padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 24px 64px rgba(0,0,0,.35)}}.{cls} .sc-modal-hd{{display:flex;align-items:center;justify-content:space-between;gap:12px}}.{cls} .sc-modal-hd h3{{margin:0;font-size:20px;font-weight:800}}.{cls} .sc-modal-x{{border:1px solid {mbd};background:transparent;color:{mfg};width:32px;height:32px;border-radius:9px;font-size:20px;line-height:1;display:grid;place-items:center;cursor:pointer}}"
                 ));
-                format!("<div class=\"{cls} sc-modal-ov\" role=\"dialog\" aria-modal=\"true\" data-sc-dialog=\"modal\" data-sc-label=\"{title}\"{data_id_attr}{mot}><div class=\"sc-modal-box\"><div class=\"sc-modal-hd\"><h3>{title}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</div></div>")
+                format!("<div class=\"{cls} sc-modal-ov\" role=\"dialog\" aria-modal=\"true\" data-sc-dialog=\"modal\" data-sc-label=\"{title_attr}\"{data_id_attr}{mot}><div class=\"sc-modal-box\"><div class=\"sc-modal-hd\"><h3{h3_id_attr}>{title_html}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</div></div>")
             }
             "drawer" => {
                 let mot = self.motion_attrs(node);
-                let title = html_escape(node.label.as_deref().unwrap_or("Panel"));
+                let (title_html, title_bind) = self.render_text(node.label.as_deref().unwrap_or("Panel"));
+                let title_attr = html_escape(node.label.as_deref().unwrap_or("Panel"));
+                let mut h3_id_attr = String::new();
+                if let Some((_bid, expr)) = title_bind {
+                    let tid = self.fresh_id("el");
+                    h3_id_attr = format!(" data-sc-id=\"{tid}\"");
+                    self.bindings.push(Binding { id: tid, attr: "text", expr });
+                }
                 let side = match self.prop(node, "side") {
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "left" => "left",
                     _ => "right",
@@ -671,7 +708,7 @@ impl<'a> Codegen<'a> {
                 self.css_rules.push(format!(
                     ".{cls}{{position:fixed;inset:0;z-index:945;display:flex;justify-content:{justify};background:rgba(15,23,42,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}}.{cls} .sc-drawer-box{{width:min({width}px,92vw);height:100%;overflow:auto;background:{mbg};color:{mfg};{border_side};padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 24px 64px rgba(0,0,0,.32)}}.{cls} .sc-modal-hd{{display:flex;align-items:center;justify-content:space-between;gap:12px}}.{cls} .sc-modal-hd h3{{margin:0;font-size:20px;font-weight:800}}.{cls} .sc-modal-x{{border:1px solid {mbd};background:transparent;color:{mfg};width:32px;height:32px;border-radius:9px;font-size:20px;line-height:1;display:grid;place-items:center;cursor:pointer}}"
                 ));
-                format!("<div class=\"{cls} sc-drawer-ov\" role=\"dialog\" aria-modal=\"true\" data-sc-dialog=\"drawer\" data-sc-label=\"{title}\"{data_id_attr}{mot}><aside class=\"sc-drawer-box\"><div class=\"sc-modal-hd\"><h3>{title}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</aside></div>")
+                format!("<div class=\"{cls} sc-drawer-ov\" role=\"dialog\" aria-modal=\"true\" data-sc-dialog=\"drawer\" data-sc-label=\"{title_attr}\"{data_id_attr}{mot}><aside class=\"sc-drawer-box\"><div class=\"sc-modal-hd\"><h3{h3_id_attr}>{title_html}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</aside></div>")
             }
             "tabs" => {
                 let mot = self.motion_attrs(node);
@@ -1373,7 +1410,7 @@ impl<'a> Codegen<'a> {
 .{cls} td:last-child .sc-cell-in{{color:{accent};font-weight:700}}"
                     ));
                     let mot = self.motion_attrs(node);
-                    format!("<div class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
+                    format!("<div class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{sort_attr}{search_attr}{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
                 } else {
                     let mot = self.motion_attrs(node);
                     let (tbg, tbd, thc, ttd) = if self.is_light() {
@@ -1431,11 +1468,14 @@ impl<'a> Codegen<'a> {
                     _ => vec!["#E11D48".into(), "#38BDF8".into(), "#10B981".into(), "#CBD5E1".into()],
                 };
                 let mut btns = String::new();
+                let safe_state: String = state_name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                let safe_state = if safe_state.is_empty() { "paint".to_string() } else { safe_state };
                 for (idx, col) in colors.iter().enumerate() {
+                    let safe_col = html_escape(&col.replace([';', '"', '\'', '<', '>', '{', '}'], ""));
                     let id = self.fresh_id("sw");
-                    self.handlers.push((id.clone(), format!("S.{state_name} = {idx};")));
+                    self.handlers.push((id.clone(), format!("S.{safe_state} = {idx};")));
                     btns.push_str(&format!(
-                        "<button type=\"button\" class=\"sc-swatch\" data-sc-id=\"{id}\" data-sc-sw-state=\"{state_name}\" data-sc-sw-idx=\"{idx}\" data-sc-sw-color=\"{col}\" style=\"background:{col}\" aria-label=\"Color {col}\"></button>"
+                        "<button type=\"button\" class=\"sc-swatch\" data-sc-id=\"{id}\" data-sc-sw-state=\"{safe_state}\" data-sc-sw-idx=\"{idx}\" data-sc-sw-color=\"{safe_col}\" style=\"background:{safe_col}\" aria-label=\"Color {safe_col}\"></button>"
                     ));
                 }
                 format!("<div class=\"sc-swatches\">{btns}</div>")
@@ -1477,7 +1517,8 @@ impl<'a> Codegen<'a> {
                 if !node.on_click.is_empty() || !refresh_js.is_empty() || !analytics_js.is_empty() || !call_js.is_empty() {
                     let id = self.ensure_id(&mut data_id_attr);
                     let body = format!("{refresh_js}{call_js}{analytics_js}{}", self.stmts_to_js(&node.on_click));
-                    self.handlers.push((id, body));
+                    self.handlers.push((id.clone(), body));
+                    data_id_attr.push_str(&format!(" data-sc-click-id=\"{id}\""));
                 }
                 let track_attr = match self.prop(node, "track") {
                     Some(Expr::Str(s)) | Some(Expr::Ident(s)) => format!(" data-sc-track=\"{}\"", html_escape(s)),
@@ -1836,7 +1877,18 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    fn is_initially_false(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Bool(false) => true,
+            Expr::Ident(name) => self.states.iter().any(|(k, v)| k == name && v == "false"),
+            _ => false,
+        }
+    }
+
     fn resolve_href(&self, raw: &str) -> String {
+        if !is_safe_url(raw) {
+            return "#".to_string();
+        }
         if raw.starts_with("http://")
             || raw.starts_with("https://")
             || raw.starts_with("mailto:")
@@ -1852,12 +1904,18 @@ impl<'a> Codegen<'a> {
         }
         if let Some(rest) = raw.strip_prefix('/') {
             let clean = rest.trim_matches('/');
+            if clean == "404" || clean == "404.html" {
+                return format!("{}404.html", self.rel_prefix);
+            }
             return format!("{}{clean}/", self.rel_prefix);
         }
         raw.to_string()
     }
 
     fn resolve_asset(&self, raw: &str) -> String {
+        if !is_safe_url(raw) {
+            return String::new();
+        }
         if raw.is_empty()
             || raw.starts_with("http://")
             || raw.starts_with("https://")
@@ -1935,7 +1993,7 @@ impl<'a> Codegen<'a> {
                 _ => format!("S.{id}"),
             },
             Expr::Member(obj, field) => match obj.as_str() {
-                "theme" => format!("\"{}\"", self.theme_get(field, "#5EEAD4")),
+                "theme" => format!("\"{}\"", json_escape(&self.theme_get(field, "#5EEAD4"))),
                 "scroll" if field == "progress" => "SIG.scroll".into(),
                 "pointer" if field == "x" => "SIG.px".into(),
                 "pointer" if field == "y" => "SIG.py".into(),
@@ -1997,12 +2055,27 @@ fn meta_str<'a>(program: &'a Program, key: &str) -> Option<&'a str> {
     })
 }
 
+fn is_safe_url(raw: &str) -> bool {
+    let low = raw.trim().to_ascii_lowercase();
+    if low.starts_with("javascript:") || low.starts_with("vbscript:") || low.starts_with("data:text/html") || low.starts_with("data:image/svg") {
+        return false;
+    }
+    true
+}
+
 fn route_to_paths(route: &str) -> (String, String, String) {
     let trimmed = route.trim();
     if trimmed.is_empty() || trimmed == "/" {
         return ("index.html".into(), "app.js".into(), "".into());
     }
-    let clean = trimmed.trim_matches('/');
+    let clean: String = trimmed
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != "." && *s != ".." && !s.contains('\\') && !s.contains(':'))
+        .collect::<Vec<_>>()
+        .join("/");
+    if clean.is_empty() {
+        return ("index.html".into(), "app.js".into(), "".into());
+    }
     if clean == "404" || clean == "404.html" {
         return ("404.html".into(), "app-404.js".into(), "".into());
     }
@@ -2035,36 +2108,37 @@ fn build_use_tags(program: &Program, rel_prefix: &str) -> (String, String, Strin
         let int_attr = integrity.map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
         match u.source.to_lowercase().as_str() {
             "bootstrap" => {
-                head.push_str("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\">");
-                body.push_str("\n  <script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js\" defer></script>");
+                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\"{int_attr}>"));
+                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js\"{int_attr} defer></script>"));
             }
             "bootstrap-icons" => {
-                head.push_str("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css\">");
+                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css\"{int_attr}>"));
             }
             "tailwind" => {
-                head.push_str("\n  <script src=\"https://cdn.tailwindcss.com\"></script>");
+                head.push_str(&format!("\n  <script src=\"https://cdn.tailwindcss.com\"{int_attr}></script>"));
             }
             "lucide" => {
-                body.push_str("\n  <script src=\"https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js\" defer></script>");
-                init_js.push_str("  if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();\n");
+                body.push_str(&format!("\n  <script src=\"https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js\"{int_attr} defer></script>"));
+                init_js.push_str("  if (window.lucide && window.lucide.createIcons) { window.lucide.createIcons(); }\n");
             }
             "chart.js" | "charts" => {
-                body.push_str("\n  <script src=\"https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js\" defer></script>");
+                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js\"{int_attr} defer></script>"));
                 init_js.push_str(
-                    "  if (window.Chart) {\n    document.querySelectorAll('[data-sc-chart]').forEach((cv) => {\n      try {\n        const c = JSON.parse(cv.getAttribute('data-sc-chart'));\n        const tickCol = c.light ? '#64748b' : '#94a3b8';\n        const gridCol = c.light ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';\n        new window.Chart(cv, { type: c.type, data: { labels: c.labels, datasets: [{ label: c.label, data: c.data, backgroundColor: c.type === 'doughnut' || c.type === 'pie' ? ['#2563eb','#0ea5e9','#10b981','#f59e0b','#8b5cf6'] : c.color + 'cc', borderColor: c.color, borderWidth: 2, borderRadius: 8, tension: 0.35, fill: c.type === 'line' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: tickCol } } }, scales: (c.type === 'doughnut' || c.type === 'pie') ? {} : { x: { ticks: { color: tickCol }, grid: { color: gridCol } }, y: { ticks: { color: tickCol }, grid: { color: gridCol } } } } });\n      } catch (_) {}\n    });\n  }\n",
+                    "  if (window.Chart) {\n    document.querySelectorAll('[data-sc-chart]').forEach((cv) => {\n      if (cv.dataset.scChartInit) return;\n      try {\n        cv.dataset.scChartInit = '1';\n        const c = JSON.parse(cv.getAttribute('data-sc-chart'));\n        const tickCol = c.light ? '#64748b' : '#94a3b8';\n        const gridCol = c.light ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';\n        const bgCol = c.type === 'doughnut' || c.type === 'pie' ? ['#2563eb','#0ea5e9','#10b981','#f59e0b','#8b5cf6'] : (/^#[0-9a-f]{6}$/i.test(c.color) ? c.color + 'cc' : c.color);\n        new window.Chart(cv, { type: c.type, data: { labels: c.labels, datasets: [{ label: c.label, data: c.data, backgroundColor: bgCol, borderColor: c.color, borderWidth: 2, borderRadius: 8, tension: 0.35, fill: c.type === 'line' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: tickCol } } }, scales: (c.type === 'doughnut' || c.type === 'pie') ? {} : { x: { ticks: { color: tickCol }, grid: { color: gridCol } }, y: { ticks: { color: tickCol }, grid: { color: gridCol } } } } });\n      } catch (_) {}\n    });\n  }\n",
                 );
             }
             "htmx" => {
-                body.push_str("\n  <script src=\"https://unpkg.com/htmx.org@2.0.3\" defer></script>");
+                body.push_str(&format!("\n  <script src=\"https://unpkg.com/htmx.org@2.0.3\"{int_attr} defer></script>"));
             }
             "alpine" => {
-                body.push_str("\n  <script src=\"https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js\" defer></script>");
+                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js\"{int_attr} defer></script>"));
             }
             "leaflet" => {
-                head.push_str("\n  <link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\">");
-                body.push_str("\n  <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\" defer></script>");
+                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\"{int_attr}>"));
+                body.push_str(&format!("\n  <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"{int_attr} defer></script>"));
             }
             other => {
+                if !is_safe_url(&u.source) { continue; }
                 let url = if other.starts_with("http://") || other.starts_with("https://") || other.starts_with('/') {
                     u.source.clone()
                 } else {
@@ -2225,9 +2299,16 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
 pub fn compile_inline_html(program: &Program) -> Result<String, String> {
     let (files, _stats) = build_bundle_with_backend(program, "auto")?;
     let get = |name: &str| files.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or("");
+    let esc_style = |s: &str| s.replace("</style", "<\\/style").replace("</STYLE", "<\\/STYLE");
+    let esc_script = |s: &str| s.replace("</script", "<\\/script").replace("</SCRIPT", "<\\/SCRIPT");
     let mut html = get("index.html").to_string();
-    let css = get("app.css");
-    let js = get("app.js");
+    if html.is_empty() {
+        if let Some((_, first)) = files.iter().find(|(k, _)| k.ends_with(".html")) {
+            html = first.clone();
+        }
+    }
+    let css = esc_style(get("app.css"));
+    let js = esc_script(get("app.js"));
     html = html.replace(
         "<link rel=\"stylesheet\" href=\"app.css\">",
         &format!("<style>{css}</style>"),
@@ -2240,14 +2321,14 @@ pub fn compile_inline_html(program: &Program) -> Result<String, String> {
     if !mini.is_empty() {
         html = html.replace(
             "<script src=\"mini3d.js\" defer></script>",
-            &format!("<script>{mini}</script>"),
+            &format!("<script>{}</script>", esc_script(mini)),
         );
     }
     let stage = get("stage.js");
     if !stage.is_empty() {
         html = html.replace(
             "<script src=\"stage.js\" defer></script>",
-            &format!("<script>{stage}</script>"),
+            &format!("<script>{}</script>", esc_script(stage)),
         );
     }
     Ok(html)
@@ -2467,7 +2548,18 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
   const setBg = (id, v) => {{ const e = q(id); if (e) e.style.backgroundColor = v; }};
   const setColor = (id, v) => {{ const e = q(id); if (e) e.style.color = v; }};
   const setShow = (id, v) => {{ const e = q(id); if (e) e.hidden = !Boolean(v); }};
-  const on = (id, fn) => {{ const e = q(id); if (e) e.addEventListener("click", fn); }};
+  const clickHandlers = Object.create(null);
+  const on = (id, fn) => {{
+    clickHandlers[id] = fn;
+    const e = q(id);
+    if (e && !e.hasAttribute("data-sc-click-id")) e.addEventListener("click", fn);
+  }};
+  document.addEventListener("click", (ev) => {{
+    const btn = ev.target && ev.target.closest ? ev.target.closest("[data-sc-click-id]") : null;
+    if (!btn) return;
+    const fn = clickHandlers[btn.getAttribute("data-sc-click-id")];
+    if (fn) fn(ev);
+  }});
   const onSubmit = (id, cfg, onSub, onOk, onErr) => {{
     const e = q(id);
     if (!e) return;
@@ -2480,7 +2572,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       const t0 = performance.now();
       if (pfx) {{ S[pfx + "_loading"] = true; S[pfx + "_error"] = ""; S[pfx + "_ok"] = false; S[pfx + "_status"] = 0; }}
       btns.forEach((b) => {{ b.disabled = true; b.dataset.scBusy = "1"; }});
-      track("form_submit", {{ form: trk, method: cfg.method || "POST", action: cfg.action || "local" }});
+      if (AN_CFG.forms) track("form_submit", {{ form: trk, method: cfg.method || "POST", action: cfg.action || "local" }});
       update();
       onSub && onSub();
       try {{
@@ -2655,7 +2747,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     document.documentElement.style.setProperty("--sc-depth", String(S.depth));
   }}
   const PERSIST = [{persist_js}];
-  const persistKey = (k) => "maxel:" + location.pathname + ":" + k;
+  const persistKey = (k) => "maxel:site:" + k;
   if (PERSIST.length) {{
     try {{
       for (const k of PERSIST) {{
@@ -2831,6 +2923,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     patch: (u, d, o) => fetchWithTimeout(u, Object.assign({{ method: "PATCH", headers: {{ "Content-Type": "application/json" }}, body: JSON.stringify(d) }}, o), (o && o.timeout) || 10000).then((r) => r.json()),
     delete: (u, o) => fetchWithTimeout(u, Object.assign({{ method: "DELETE" }}, o), (o && o.timeout) || 10000).then((r) => r.json()),
   }};
+  const dialogClosers = Object.create(null);
   const onModalClose = (id, fn) => {{
     const ov = q(id);
     if (!ov) return;
@@ -2839,10 +2932,20 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       track(kind + "_close", {{ label: ov.getAttribute("data-sc-label") || "" }});
       fn();
     }};
+    dialogClosers[id] = closeFn;
     ov.querySelectorAll(`[data-sc-modal-close="${{id}}"]`).forEach((b) => b.addEventListener("click", closeFn));
     ov.addEventListener("click", (e) => {{ if (e.target === ov) closeFn(); }});
-    window.addEventListener("keydown", (e) => {{ if (e.key === "Escape" && !ov.hidden) closeFn(); }});
   }};
+  window.addEventListener("keydown", (e) => {{
+    if (e.key !== "Escape") return;
+    const anOv = document.getElementById("maxel-an-ov");
+    if (anOv) {{ anOv.remove(); return; }}
+    const open = Array.from(document.querySelectorAll("[data-sc-dialog]")).filter((d) => !d.hidden);
+    if (!open.length) return;
+    const top = open[open.length - 1];
+    const cid = top.getAttribute("data-sc-id");
+    if (cid && dialogClosers[cid]) dialogClosers[cid]();
+  }});
   document.querySelectorAll("[data-sc-tabs]").forEach((wrap) => {{
     const btns = Array.from(wrap.querySelectorAll("[data-sc-tab-idx]"));
     const panels = Array.from(wrap.querySelectorAll("[data-sc-panel-idx]"));
@@ -3024,12 +3127,13 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     ov.setAttribute("role", "dialog");
     ov.setAttribute("aria-label", "Maxel Analytics Inspector");
     ov.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:990;width:min(420px,calc(100vw - 36px));max-height:78vh;overflow:auto;background:#0f172a;color:#f1f5f9;border:1px solid rgba(148,163,184,.3);border-radius:16px;padding:18px;font:500 13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 24px 64px rgba(0,0,0,.45)";
+    const escHtml = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const renderOv = () => {{
       const st = getStats();
-      const vit = Object.entries(st.vitals).map(([k, v]) => `<span style="background:rgba(56,189,248,.16);color:#7dd3fc;padding:3px 8px;border-radius:6px;font-weight:700">${{k}}: ${{v}}</span>`).join(" ") || "<span style='color:#94a3b8'>Collecting…</span>";
+      const vit = Object.entries(st.vitals).map(([k, v]) => `<span style="background:rgba(56,189,248,.16);color:#7dd3fc;padding:3px 8px;border-radius:6px;font-weight:700">${{escHtml(k)}}: ${{escHtml(v)}}</span>`).join(" ") || "<span style='color:#94a3b8'>Collecting…</span>";
       const maxC = Math.max(1, ...(st.topEvents.map((x) => x[1])));
-      const bars = st.topEvents.map(([k, v]) => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1">${{k}}</span><div style="flex:1;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div style="width:${{Math.round((v/maxC)*100)}}%;height:100%;background:#3b82f6"></div></div><b style="width:28px;text-align:right">${{v}}</b></div>`).join("");
-      const feed = st.events.slice(-8).reverse().map((e) => `<div style="padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;gap:8px"><span style="color:#93c5fd;font-weight:600">${{e.name}}</span><span style="color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${{JSON.stringify(e.data||{{}})}}</span></div>`).join("");
+      const bars = st.topEvents.map(([k, v]) => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1">${{escHtml(k)}}</span><div style="flex:1;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div style="width:${{Math.round((v/maxC)*100)}}%;height:100%;background:#3b82f6"></div></div><b style="width:28px;text-align:right">${{Number(v)||0}}</b></div>`).join("");
+      const feed = st.events.slice(-8).reverse().map((e) => `<div style="padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;gap:8px"><span style="color:#93c5fd;font-weight:600">${{escHtml(e.name)}}</span><span style="color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${{escHtml(JSON.stringify(e.data||{{}}))}}</span></div>`).join("");
       ov.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:15px">Maxel Analytics (0 cookies)</b><button type="button" id="mx-an-x" style="background:transparent;border:1px solid rgba(255,255,255,.2);color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:16px">×</button></div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">
           <div style="background:rgba(255,255,255,.06);padding:8px;border-radius:10px"><div style="color:#94a3b8;font-size:10px">VIEWS</div><b style="font-size:17px">${{st.pageviews}}</b></div>
@@ -3063,8 +3167,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       const tr = e.target.closest && e.target.closest("[data-sc-track]");
       if (tr) track(tr.getAttribute("data-sc-track"), {{ text: (tr.textContent || "").trim().slice(0, 40) }});
       if (AN_CFG.outbound) {{
-        const a = e.target.closest && e.target.closest("a[href^='http']");
-        if (a && a.origin !== location.origin) track("outbound_click", {{ url: a.href }});
+        const a = e.target.closest && e.target.closest("a[href]");
+        if (a && (a.protocol === "http:" || a.protocol === "https:") && a.origin !== location.origin) track("outbound_click", {{ url: a.href }});
       }}
     }});
     if (AN_CFG.scroll) {{
@@ -3145,7 +3249,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         let head_extra = build_head_extra(program, ptitle, pdesc, route);
         let (use_head, use_body, use_init_js) = build_use_tags(program, rel_prefix);
         let init_script_tag = if !use_init_js.is_empty() {
-            format!("\n  <script>window.addEventListener('DOMContentLoaded',()=>{{setTimeout(()=>{{{use_init_js}}},60);}});</script>")
+            format!("\n  <script>(function mxInit(n){{ {use_init_js} if (n < 20 && ((document.querySelector('[data-sc-chart]') && !window.Chart) || (document.querySelector('[data-lucide]') && !window.lucide))) setTimeout(function(){{ mxInit(n + 1); }}, 120); }})(0);window.addEventListener('DOMContentLoaded',function(){{ let n=0; (function tick(){{ {use_init_js} n++; if (n < 20 && ((document.querySelector('[data-sc-chart]') && !window.Chart) || (document.querySelector('[data-lucide]') && !window.lucide))) setTimeout(tick, 120); }})(); }});</script>")
         } else {
             String::new()
         };
@@ -3161,7 +3265,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         };
         let js_file_name = Path::new(js_rel).file_name().and_then(|s| s.to_str()).unwrap_or("app.js");
         let html = format!(
-            "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
+            "<!doctype html>\n<html lang=\"{}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
+            html_escape(lang),
             html_escape(ptitle),
             html_escape(pdesc)
         );
@@ -3263,7 +3368,25 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         wrap.style.boxShadow = `0 24px 54px rgba(0,0,0,.58), 0 0 28px ${{accent}}44`;
       }};
       wrap.onpointerleave = () => {{ wrap.style.transform = ""; wrap.style.boxShadow = ""; }};
-      wrap.innerHTML = `${{src ? `<img src="${{src}}" alt="${{title}}" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:12px;display:block">` : ""}}<div style="font-size:18px;font-weight:800">${{title}}</div><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><strong style="color:${{accent}};font-size:17px">${{price}} ${{currency}}</strong><a href="${{href}}" style="background:${{accent}};color:#051012;text-decoration:none;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px">Купить</a></div>`;
+      const safeUrl = (u) => /^(https?:|\/|\.\/|\.\.\/|#)/i.test(String(u || "").trim()) ? u : "#";
+      wrap.textContent = "";
+      if (src && safeUrl(src) !== "#") {{
+        const img = document.createElement("img");
+        img.src = safeUrl(src); img.alt = title;
+        img.style.cssText = "width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:12px;display:block";
+        wrap.appendChild(img);
+      }}
+      const ttl = document.createElement("div");
+      ttl.style.cssText = "font-size:18px;font-weight:800"; ttl.textContent = title;
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+      const pr = document.createElement("strong");
+      pr.style.cssText = `color:${{accent}};font-size:17px`; pr.textContent = `${{price}} ${{currency}}`.trim();
+      const cta = document.createElement("a");
+      cta.href = safeUrl(href);
+      cta.style.cssText = `background:${{accent}};color:#051012;text-decoration:none;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px`;
+      cta.textContent = this.getAttribute("cta") || "Buy";
+      row.append(pr, cta); wrap.append(ttl, row);
       this.appendChild(wrap);
     }}
   }}
@@ -3929,7 +4052,11 @@ __STAGES__
     // Traverse scene node hierarchy
     const rawItems = [];
     let minX=1e9,minY=1e9,minZ=1e9,maxX=-1e9,maxY=-1e9,maxZ=-1e9;
+    const visitedNodes = new Set();
+    let totalVerts = 0;
     const visitNode = (nodeIdx, parentM) => {
+      if (visitedNodes.has(nodeIdx)) return;
+      visitedNodes.add(nodeIdx);
       const node = json.nodes && json.nodes[nodeIdx];
       if (!node) return;
       const localM = node.matrix ? new Float32Array(node.matrix) : mat4FromTRS(node.translation, node.rotation, node.scale);
@@ -3949,6 +4076,8 @@ __STAGES__
           const mm = [pbr.metallicFactor ?? (pbr.metallicRoughnessTexture ? 1.0 : 0.25), pbr.roughnessFactor ?? (pbr.metallicRoughnessTexture ? 1.0 : 0.42), 0.0];
           const emFactor = mc && mc.emissiveFactor ? mc.emissiveFactor.slice(0,3) : [0,0,0];
           const count = I ? I.length : P.length / 3;
+          totalVerts += count;
+          if (totalVerts > 500000) throw new Error("GLB exceeds max vertex budget (500k)");
           const tris = [];
           for (let i = 0; i < count; i += 3) {
             const i0 = I ? I[i] : i, i1 = I ? I[i+1] : i+1, i2 = I ? I[i+2] : i+2;

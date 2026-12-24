@@ -162,7 +162,10 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                         }
                         continue;
                     }
-                    let rel = if clean == "/" {
+                    let has_traversal = clean.split('/').any(|seg| seg == "..") || clean.contains('\\');
+                    let rel = if has_traversal {
+                        String::new()
+                    } else if clean == "/" {
                         "index.html".to_string()
                     } else {
                         let trimmed = clean.trim_start_matches('/').trim_end_matches('/');
@@ -175,8 +178,11 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                             trimmed.to_string()
                         }
                     };
-                    let target = out_dir.join(&rel);
-                    let (status, mime, mut body) = if target.is_file() && target.starts_with(out_dir) {
+                    let canon_root = fs::canonicalize(out_dir).unwrap_or_else(|_| out_dir.to_path_buf());
+                    let target = if rel.is_empty() { PathBuf::new() } else { out_dir.join(&rel) };
+                    let canon_target = if !rel.is_empty() { fs::canonicalize(&target).ok() } else { None };
+                    let safe_file = canon_target.filter(|t| t.is_file() && t.starts_with(&canon_root));
+                    let (status, mime, mut body) = if let Some(target) = safe_file {
                         let bytes = fs::read(&target).unwrap_or_default();
                         let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("") {
                             "html" => "text/html; charset=utf-8",
@@ -275,6 +281,9 @@ fn copy_assets_if_present(input_file: &Path, out_dir: &Path) {
 }
 
 fn init_project(dir: &Path, template: &str) -> Result<(), String> {
+    if !matches!(template, "web" | "bootstrap" | "blog" | "3d") {
+        return Err(format!("Unknown template `{template}`. Use one of: web, bootstrap, blog, 3d."));
+    }
     fs::create_dir_all(dir.join("assets")).map_err(|e| format!("Cannot create dir: {e}"))?;
     let starter = match template {
         "bootstrap" => r##"use "bootstrap"
@@ -449,7 +458,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.0.0 — universal AI-native web language (full WASM compiler, snap, API/forms, zero-GTM analytics + optional 3D)\n\n\
+        "maxel v1.1.0 — universal AI-native web language (hardened compiler, WASM studio, snap HTTP, API/forms, opt-in zero-GTM analytics + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -468,6 +477,9 @@ fn main() {
     }
     let cmd = args[0].as_str();
     match cmd {
+        "--version" | "-V" | "-v" | "version" => {
+            println!("maxel {}", env!("CARGO_PKG_VERSION"));
+        }
         "init" => {
             let dir = args.get(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("my-maxel-app"));
             let mut template = "web";
@@ -510,7 +522,13 @@ fn main() {
             };
             let json = args.iter().any(|a| a == "--json");
             match compile_source(&file) {
-                Ok((prog, _)) => print_stats(&prog, &file, json),
+                Ok((prog, diags)) => {
+                    if diags.iter().any(|d| d.severity == "error") {
+                        print_diags(&diags, &file, json);
+                        std::process::exit(1);
+                    }
+                    print_stats(&prog, &file, json);
+                }
                 Err(diags) => {
                     print_diags(&diags, &file, json);
                     std::process::exit(1);
@@ -609,7 +627,8 @@ fn main() {
                 print_diags(&diags, &file, json);
                 std::process::exit(1);
             }
-            let tmp = env::temp_dir().join(format!("maxel_snap_{}", std::process::id()));
+            let ts_ns = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+            let tmp = env::temp_dir().join(format!("maxel_snap_{}_{ts_ns}", std::process::id()));
             let _ = fs::remove_dir_all(&tmp);
             let st = match codegen::build_to_dir(&prog, &tmp) {
                 Ok(s) => s,
@@ -619,8 +638,70 @@ fn main() {
                 }
             };
             copy_assets_if_present(&file, &tmp);
-            let abs_html = fs::canonicalize(tmp.join("index.html")).unwrap_or_else(|_| tmp.join("index.html"));
-            let file_url = format!("file:///{}", abs_html.to_string_lossy().trim_start_matches("\\\\?\\").replace('\\', "/"));
+            // Serve on an ephemeral 127.0.0.1 port so fetch("assets/..."), .glb, and relative routes work identically to production.
+            let stop_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let snap_url = match TcpListener::bind(("127.0.0.1", 0)) {
+                Ok(listener) => {
+                    let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
+                    let _ = listener.set_nonblocking(true);
+                    let root = tmp.clone();
+                    let stop = stop_flag.clone();
+                    std::thread::spawn(move || {
+                        let canon_root = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+                        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                            match listener.accept() {
+                                Ok((mut stream, _)) => {
+                                    let mut buf = [0u8; 4096];
+                                    let n = stream.read(&mut buf).unwrap_or(0);
+                                    if n == 0 { continue; }
+                                    let req = String::from_utf8_lossy(&buf[..n]);
+                                    let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
+                                    let clean = path.split('?').next().unwrap_or("/");
+                                    let has_trav = clean.split('/').any(|s| s == "..") || clean.contains('\\');
+                                    let rel = if has_trav {
+                                        String::new()
+                                    } else if clean == "/" {
+                                        "index.html".to_string()
+                                    } else {
+                                        let t = clean.trim_start_matches('/').trim_end_matches('/');
+                                        let d = root.join(t);
+                                        if d.is_file() { t.to_string() } else if d.join("index.html").is_file() { format!("{t}/index.html") } else { t.to_string() }
+                                    };
+                                    let safe = if rel.is_empty() { None } else { fs::canonicalize(root.join(&rel)).ok().filter(|p| p.is_file() && p.starts_with(&canon_root)) };
+                                    let (status, mime, body) = if let Some(target) = safe {
+                                        let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("") {
+                                            "html" => "text/html; charset=utf-8",
+                                            "css" => "text/css; charset=utf-8",
+                                            "js" => "text/javascript; charset=utf-8",
+                                            "json" => "application/json; charset=utf-8",
+                                            "svg" => "image/svg+xml",
+                                            "png" => "image/png",
+                                            "webp" => "image/webp",
+                                            "xml" => "application/xml; charset=utf-8",
+                                            _ => "application/octet-stream",
+                                        };
+                                        ("200 OK", mime, fs::read(&target).unwrap_or_default())
+                                    } else {
+                                        ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
+                                    };
+                                    let hdr = format!("HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                                    let _ = stream.write_all(hdr.as_bytes());
+                                    let _ = stream.write_all(&body);
+                                }
+                                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                    std::thread::sleep(std::time::Duration::from_millis(12));
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                    });
+                    format!("http://127.0.0.1:{port}/")
+                }
+                Err(_) => {
+                    let abs_html = fs::canonicalize(tmp.join("index.html")).unwrap_or_else(|_| tmp.join("index.html"));
+                    format!("file:///{}", abs_html.to_string_lossy().trim_start_matches("\\\\?\\").replace('\\', "/").replace(' ', "%20"))
+                }
+            };
             let abs_png = if out_png.is_absolute() {
                 out_png.clone()
             } else {
@@ -636,20 +717,25 @@ fn main() {
                 used_browser = bin.display().to_string();
                 let status = std::process::Command::new(&bin)
                     .arg("--headless=new")
-                    .arg("--disable-gpu")
+                    .arg("--no-sandbox")
+                    .arg("--disable-gpu-sandbox")
                     .arg("--hide-scrollbars")
+                    .arg("--virtual-time-budget=3500")
                     .arg(format!("--window-size={width},{height}"))
                     .arg(format!("--screenshot={}", abs_png.display()))
-                    .arg(&file_url)
+                    .arg(&snap_url)
                     .output();
                 if let Ok(o) = status {
                     captured = o.status.success() && abs_png.is_file();
                 }
             }
+            stop_flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            std::thread::sleep(std::time::Duration::from_millis(20));
             let _ = fs::remove_dir_all(&tmp);
             if json {
                 println!(
-                    "{{\"ok\":true,\"captured\":{},\"browser\":\"{}\",\"screenshot\":\"{}\",\"html_bytes\":{},\"css_bytes\":{},\"js_bytes\":{},\"stage_bytes\":{},\"warnings\":{}}}",
+                    "{{\"ok\":{},\"captured\":{},\"browser\":\"{}\",\"screenshot\":\"{}\",\"html_bytes\":{},\"css_bytes\":{},\"js_bytes\":{},\"stage_bytes\":{},\"warnings\":{}}}",
+                    captured,
                     captured,
                     json_escape(&used_browser),
                     json_escape(&abs_png.display().to_string()),
@@ -670,14 +756,13 @@ fn main() {
                     st.stage_bytes
                 );
             } else {
-                println!(
-                    "✓ Verified {} (html {} B, css {} B, js {} B, stage {} B) — no headless Chrome/Edge found for PNG capture.",
-                    file.display(),
-                    st.html_bytes,
-                    st.css_bytes,
-                    st.js_bytes,
-                    st.stage_bytes
+                eprintln!(
+                    "✗ Could not capture screenshot for {} — install Chrome or Edge to use `maxel snap`.",
+                    file.display()
                 );
+            }
+            if !captured {
+                std::process::exit(1);
             }
         }
         "dev" => {
@@ -1173,5 +1258,76 @@ mod tests {
         assert!(!ok2);
         assert!(json2.contains("\"ok\":false"));
         assert!(json2.contains("unknown-state"));
+    }
+
+    #[test]
+    fn v11_security_and_bug_regressions() {
+        // 1. Hyphenated state names must be rejected at compile time (breaks JS)
+        let (ok_hy, json_hy) = maxel_core::check_source_json(r#"page "/" { state my-count = 0 heading "{my-count}" }"#);
+        assert!(!ok_hy);
+        assert!(json_hy.contains("invalid-identifier"), "got: {json_hy}");
+
+        // 2. Full security & functional regression suite
+        let src = r#"
+            use "bootstrap" (integrity: "sha384-test")
+            meta { title: "Sec", lang: "en" }
+            theme { preset: "light" }
+            page "/" {
+              state cart = 0 persist
+              state modal_open = false
+              state drawer_open = false
+              state query = ""
+              fetch items from "assets/users.json" (limit: 2)
+              section main {
+                link "Bad" (href: "javascript:alert(1)")
+                link "Missing" (href: "/404")
+                input "Name" (name: "name", class: "form-control")
+                form (action: "mock:/api/lead", state: checkout_api, on success { cart += 1 }) {
+                  button "Submit" (type: submit)
+                }
+                for p in items (cols: 2, search: query) {
+                  card { button "Add" (on click { cart += 1 }) }
+                }
+                table (mode: 3d, sortable: true, search: query, cols: ("A", "B")) {
+                  tr ("1", "2")
+                }
+              }
+              modal "Cart ({cart})" (show: modal_open) { text "Body" }
+              drawer "Bag ({cart})" (show: drawer_open) { text "Items" }
+            }
+            page "/404" { section e { heading "404" } }
+            page "/../../evil" { section x { heading "Safe" } }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let diags = checker::check_program(&prog);
+        assert!(diags.is_empty(), "expected 0 errors & 0 warnings, got: {diags:#?}");
+
+        let tmp = env::temp_dir().join("maxel_test_v11_sec");
+        let _ = fs::remove_dir_all(&tmp);
+        codegen::build_to_dir(&prog, &tmp).unwrap();
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+
+        assert!(html.contains("integrity=\"sha384-test\""));
+        assert!(!html.contains("javascript:alert"));
+        assert!(html.contains("href=\"404.html\""));
+        assert!(html.contains("<input class=\"form-control sc-in-field\""));
+        assert!(html.contains("data-sc-click-id="));
+        assert!(html.contains("data-sc-table-sort=\"1\""));
+        assert!(html.contains("data-sc-table-search=\"query\""));
+        assert!(html.contains("data-sc-dialog=\"modal\"") && html.contains(" hidden"));
+        assert!(html.contains("<h3 data-sc-id=\""));
+        assert!(js.contains("const persistKey = (k) => \"maxel:site:\" + k;"));
+        assert!(js.contains("clickHandlers"));
+        assert!(js.contains("dialogClosers"));
+        assert!(js.contains("escHtml("));
+        assert!(js.contains("AN_CFG.forms"));
+        assert!(!tmp.join("../../evil/index.html").exists());
+
+        // 3. compile_inline_html must escape </script>
+        let inline = maxel_core::compile_source_html(r#"page "/" { text "</script><img src=x>" }"#).unwrap();
+        assert!(!inline.contains("</script><img"));
+        let _ = fs::remove_dir_all(&tmp);
     }
 }
