@@ -112,6 +112,9 @@ pub enum StmtOp {
     Assign,
     AddAssign,
     SubAssign,
+    Push,
+    Remove,
+    Pop,
 }
 
 #[derive(Debug, Clone)]

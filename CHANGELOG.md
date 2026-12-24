@@ -2,6 +2,14 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v2.2.0 — 2026-12-24
+**Architecture decomposition, list mutations, shared multi-page JS, lexer fix, and zero Clippy warnings.**
+- **Decomposed `src/codegen.rs` (−44% lines)**: extracted all 4 embedded JS/WebGL2 runtime templates (`STAGE_RUNTIME_JS`, `MINI3D_RUNTIME_JS`, `SHADER_RUNTIME_JS`, `UI_RUNTIME_JS`) into a dedicated module `src/runtimes.rs` (`src/codegen.rs` down from **6,885 → ~3,850 lines**).
+- **Shared multi-page runtime (`maxel-runtime.js`)**: multi-page builds (`program.pages.len() > 1`) now emit a single cached `maxel-runtime.js` at root, shrinking per-route `app.js` files (e.g., `privacy/app.js` in `saas.maxel` drops from **~52 KB → < 4 KB**). Single-page and `--target mcp-app` builds remain 100% self-contained.
+- **Real list mutations in event handlers**: added `items.push(expr)`, `items.remove(idx)`, and `items.pop()` (`StmtOp::Push/Remove/Pop`) plus `Expr::List` / `Expr::Tuple` JS array serialization. Updated `examples/app.maxel` so the New Task modal genuinely adds and persists task titles in `localStorage`.
+- **Smart lexer subtraction fix**: `count-1` now cleanly lexes as `Ident("count")`, `Minus`, `Number(1)` while preserving kebab-case identifiers like `slide-up` and `shadow-catcher`.
+- **Zero `clippy` warnings**: resolved all warnings across `src/*.rs` (`CheckCtx` struct, `PageBodyResult` alias, `expr_to_static_css` cleanup, collapsible `if`s, explicit `#[allow(clippy::not_unsafe_ptr_arg_deref)]` on WASM C FFI exports) and upgraded CI to `cargo clippy --all-targets -- -D warnings`.
+
 ## v2.1.0 — 2026-12-24
 **Hardening, security fixes, honest positioning, and CI upgrade.**
 - **Security fixes**:

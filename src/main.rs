@@ -3,6 +3,7 @@ mod checker;
 mod codegen;
 mod lexer;
 mod parser;
+mod runtimes;
 
 use std::env;
 use std::fs;
@@ -65,8 +66,8 @@ fn preprocess_imports(
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("import ") {
             let rest = rest.trim();
-            if let Some(after_q) = rest.strip_prefix('"') {
-                if let Some(end_q) = after_q.find('"') {
+            if let Some(after_q) = rest.strip_prefix('"')
+                && let Some(end_q) = after_q.find('"') {
                     let rel = &after_q[..end_q];
                     if !is_safe_relative_include(rel, base_dir) {
                         return Err(vec![Diagnostic {
@@ -84,13 +85,12 @@ fn preprocess_imports(
                     out.push('\n');
                     continue;
                 }
-            }
         }
         // Support build-time Markdown loading: `prose (src: "assets/guide.md")`
         if let Some(after_prose) = trimmed.strip_prefix("prose").or_else(|| trimmed.strip_prefix("markdown")) {
             let ap = after_prose.trim();
-            if let Some(inner) = ap.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
-                if let Some(src_kv) = inner.trim().strip_prefix("src:") {
+            if let Some(inner) = ap.strip_prefix('(').and_then(|s| s.strip_suffix(')'))
+                && let Some(src_kv) = inner.trim().strip_prefix("src:") {
                     let sq = src_kv.trim();
                     if let Some(raw_path) = sq.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
                         if !is_safe_relative_include(raw_path, base_dir) {
@@ -121,7 +121,6 @@ fn preprocess_imports(
                         continue;
                     }
                 }
-            }
         }
         out.push_str(line);
         out.push('\n');
@@ -208,28 +207,25 @@ fn collect_dir_mtime_sig(dir: &Path, acc: &mut u128) {
             let p = entry.path();
             if p.is_dir() {
                 collect_dir_mtime_sig(&p, acc);
-            } else if let Ok(m) = fs::metadata(&p).and_then(|m| m.modified()) {
-                if let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
+            } else if let Ok(m) = fs::metadata(&p).and_then(|m| m.modified())
+                && let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
                     *acc = acc.wrapping_add(d.as_nanos()).wrapping_mul(31);
                 }
-            }
         }
     }
 }
 
 fn watch_signature(input: &Path, deps: &[PathBuf]) -> u128 {
     let mut sig: u128 = 17;
-    if let Ok(m) = fs::metadata(input).and_then(|m| m.modified()) {
-        if let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
+    if let Ok(m) = fs::metadata(input).and_then(|m| m.modified())
+        && let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
             sig = sig.wrapping_add(d.as_nanos());
         }
-    }
     for dep in deps {
-        if let Ok(m) = fs::metadata(dep).and_then(|m| m.modified()) {
-            if let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
+        if let Ok(m) = fs::metadata(dep).and_then(|m| m.modified())
+            && let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
                 sig = sig.wrapping_add(d.as_nanos()).wrapping_mul(31);
             }
-        }
     }
     if let Some(parent) = input.parent() {
         let assets = parent.join("assets");
@@ -392,12 +388,11 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                     } else {
                         ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
                     };
-                    if mime.starts_with("text/html") {
-                        if let Ok(html_str) = String::from_utf8(body.clone()) {
+                    if mime.starts_with("text/html")
+                        && let Ok(html_str) = String::from_utf8(body.clone()) {
                             let patched = html_str.replace("</body>", live_reload_script);
                             body = patched.into_bytes();
                         }
-                    }
                     let header = format!(
                         "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
                         body.len()
@@ -654,7 +649,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v2.1.0 — zero-dependency declarative Web & optional WebGL2 DSL (hardened URL/CSS/import checks, honest docs, clippy-clean, WASM CI)\n\n\
+        "maxel v2.2.0 — zero-dependency declarative Web & optional WebGL2 DSL (list push/remove/pop, runtimes.rs module, shared multi-page runtime, lexer count-1 fix, clippy-clean)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -770,11 +765,10 @@ fn main() {
                         let out_file = if out_set { out } else { PathBuf::from("widget.html") };
                         match codegen::compile_inline_html(&prog) {
                             Ok(html) => {
-                                if let Some(parent) = out_file.parent() {
-                                    if !parent.as_os_str().is_empty() {
+                                if let Some(parent) = out_file.parent()
+                                    && !parent.as_os_str().is_empty() {
                                         let _ = fs::create_dir_all(parent);
                                     }
-                                }
                                 if let Err(e) = fs::write(&out_file, &html) {
                                     eprintln!("✗ Cannot write {}: {e}", out_file.display());
                                     std::process::exit(1);
@@ -1518,7 +1512,7 @@ mod tests {
         assert!(html.contains("data-sc-table-sort=\"1\""));
         assert!(html.contains("data-sc-table-search=\"query\""));
         assert!(html.contains("data-sc-track=\"ping_btn\""));
-        assert!(js.contains("const AN_CFG = {\"enabled\":true"));
+        assert!(js.contains("analytics:{\"enabled\":true"));
         assert!(js.contains("openAnalytics"));
         assert!(js.contains("callApi("));
         assert!(js.contains("reloadFetch("));
@@ -1591,7 +1585,7 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
         codegen::build_to_dir(&prog, &tmp).unwrap();
         let html = fs::read_to_string(tmp.join("index.html")).unwrap();
-        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        let _js = fs::read_to_string(tmp.join("app.js")).unwrap();
 
         assert!(html.contains("integrity=\"sha384-test\""));
         assert!(!html.contains("javascript:alert"));
@@ -1602,11 +1596,12 @@ mod tests {
         assert!(html.contains("data-sc-table-search=\"query\""));
         assert!(html.contains("data-sc-dialog=\"modal\"") && html.contains(" hidden"));
         assert!(html.contains("<h3 data-sc-id=\""));
-        assert!(js.contains("const persistKey = (k) => \"maxel:site:\" + k;"));
-        assert!(js.contains("clickHandlers"));
-        assert!(js.contains("dialogClosers"));
-        assert!(js.contains("escHtml("));
-        assert!(js.contains("AN_CFG.forms"));
+        let rt = fs::read_to_string(tmp.join("maxel-runtime.js")).unwrap();
+        assert!(rt.contains("const persistKey = (k) => \"maxel:site:\" + k;"));
+        assert!(rt.contains("clickHandlers"));
+        assert!(rt.contains("dialogClosers"));
+        assert!(rt.contains("escHtml("));
+        assert!(rt.contains("AN_CFG.forms"));
         assert!(!tmp.join("../../evil/index.html").exists());
 
         // 3. compile_inline_html must escape </script>
@@ -1829,7 +1824,7 @@ page "/" {
         assert!(html.contains("data-sc-mesh=\"swirl\""));
         assert!(css.contains("max-width:none"));
         assert!(css.contains("pointer-events:none"));
-        assert!(js.contains("SMOOTH_SCROLL = true"));
+        assert!(js.contains("smooth:true"));
         assert!(js.contains("activeScroll"));
         assert!(js.contains("__MAXEL_TICK__"));
         assert!(stage.contains("__MAXEL_TICK__"));
@@ -2050,5 +2045,45 @@ page "/" {
         assert!(!stage.contains("condensed-milk"));
         assert!(!stage.contains("WEBGL2+WGPU"));
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn v22_list_mutations_lexer_and_shared_multipage_runtime() {
+        // 1. Lexer: `count-1` must split into Ident, Minus, Number while `slide-up` stays kebab-case
+        let t_sub = lexer::tokenize("count-1").expect("lex count-1");
+        assert!(matches!(t_sub[0].kind, lexer::TokenKind::Ident(ref s) if s == "count"));
+        assert!(matches!(t_sub[1].kind, lexer::TokenKind::Minus));
+        assert!(matches!(t_sub[2].kind, lexer::TokenKind::Number(n, _) if (n - 1.0).abs() < 1e-6));
+        let t_kebab = lexer::tokenize("slide-up").expect("lex slide-up");
+        assert!(matches!(t_kebab[0].kind, lexer::TokenKind::Ident(ref s) if s == "slide-up"));
+
+        // 2. Real list mutations (`push`, `remove`, `pop`) compile cleanly in app.maxel
+        let app_src = include_str!("../examples/app.maxel");
+        let app_tokens = lexer::tokenize(app_src).expect("lex app.maxel");
+        let app_prog = parser::Parser::new(app_tokens).parse_program().expect("parse app.maxel");
+        let tmp_app = env::temp_dir().join("maxel_test_v22_app");
+        let _ = fs::remove_dir_all(&tmp_app);
+        codegen::build_to_dir(&app_prog, &tmp_app).expect("build app.maxel");
+        let app_js = fs::read_to_string(tmp_app.join("app.js")).unwrap();
+        assert!(app_js.contains("S.taskItems = Array.isArray(S.taskItems)"));
+        assert!(app_js.contains(".slice(0, -1)"));
+        assert!(app_js.contains("(S.tasks - 1)"));
+        let _ = fs::remove_dir_all(&tmp_app);
+
+        // 3. Multi-page site shares a single cached maxel-runtime.js instead of duplicating ~48 KB per route!
+        let saas_src = include_str!("../examples/saas.maxel");
+        let saas_tokens = lexer::tokenize(saas_src).expect("lex saas.maxel");
+        let saas_prog = parser::Parser::new(saas_tokens).parse_program().expect("parse saas.maxel");
+        let tmp_saas = env::temp_dir().join("maxel_test_v22_saas");
+        let _ = fs::remove_dir_all(&tmp_saas);
+        codegen::build_to_dir(&saas_prog, &tmp_saas).expect("build saas.maxel");
+        assert!(tmp_saas.join("maxel-runtime.js").exists());
+        let root_js = fs::read_to_string(tmp_saas.join("app.js")).unwrap();
+        let priv_js = fs::read_to_string(tmp_saas.join("privacy/app.js")).unwrap();
+        let priv_html = fs::read_to_string(tmp_saas.join("privacy/index.html")).unwrap();
+        assert!(priv_html.contains("../maxel-runtime.js"));
+        assert!(root_js.len() < 12_000, "expected compact root app.js, got {} B", root_js.len());
+        assert!(priv_js.len() < 4_000, "expected compact privacy/app.js, got {} B", priv_js.len());
+        let _ = fs::remove_dir_all(&tmp_saas);
     }
 }

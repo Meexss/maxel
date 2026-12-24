@@ -105,8 +105,14 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
             states.insert(n.as_str());
         }
 
+        let ctx = CheckCtx {
+            theme_keys: &theme_keys,
+            states: &states,
+            known_nodes: &known_nodes,
+            known_meshes: &known_meshes,
+        };
         for node in &page.nodes {
-            check_node(node, &theme_keys, &states, &known_nodes, &known_meshes, false, false, &mut diags);
+            check_node(node, &ctx, false, false, &mut diags);
         }
         if page.route.split('/').any(|s| s == "..") {
             diags.push(Diagnostic {
@@ -123,16 +129,24 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     diags
 }
 
+struct CheckCtx<'a> {
+    theme_keys: &'a HashSet<&'a str>,
+    states: &'a HashSet<&'a str>,
+    known_nodes: &'a HashSet<&'a str>,
+    known_meshes: &'a HashSet<&'a str>,
+}
+
 fn check_node(
     node: &Node,
-    theme_keys: &HashSet<&str>,
-    states: &HashSet<&str>,
-    known_nodes: &HashSet<&str>,
-    known_meshes: &HashSet<&str>,
+    ctx: &CheckCtx<'_>,
     in_stage: bool,
     in_model: bool,
     diags: &mut Vec<Diagnostic>,
 ) {
+    let theme_keys = ctx.theme_keys;
+    let states = ctx.states;
+    let known_nodes = ctx.known_nodes;
+    let known_meshes = ctx.known_meshes;
     if !known_nodes.contains(node.kind.as_str()) {
         diags.push(Diagnostic {
             severity: "error",
@@ -264,7 +278,8 @@ fn check_node(
         states
     };
     for child in &node.children {
-        check_node(child, theme_keys, child_states, known_nodes, known_meshes, child_in_stage, child_in_model, diags);
+        let child_ctx = CheckCtx { states: child_states, ..*ctx };
+        check_node(child, &child_ctx, child_in_stage, child_in_model, diags);
     }
 }
 

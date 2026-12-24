@@ -13,8 +13,9 @@ theme {
 }
 
 page "/" {
-  state note = "Launch v0.13 today" persist
-  state tasks = 3 persist
+  state note = "Launch v2.2 today" persist
+  state tasks = 2 persist
+  state taskItems = ("Ship v2.2 docs", "Audit clippy warnings") persist
   state showModal = false
   state showToast = false
   state taskTitle = ""
@@ -54,12 +55,18 @@ page "/" {
 
       tab "Persistent Notes" {
         card (bg: #FFFFFF, border: #E2E8F0, radius: 14, pad: 24, gap: 14, maxWidth: 680) {
-          heading "Saved automatically in localStorage" (level: 3, size: 19, weight: 700, color: theme.fg)
-          text "Edit the note below or increment tasks, then refresh the page — your state stays persisted." (color: theme.muted, size: 14.5)
+          heading "Live Tasks & localStorage" (level: 3, size: 19, weight: 700, color: theme.fg)
+          text "Use + New Task to add a real task title to the list below (persisted automatically in localStorage)." (color: theme.muted, size: 14.5)
+          for t in taskItems (cols: 1, gap: 8, empty: "No tasks yet — click + New Task!") {
+            card (bg: #F8FAFC, border: #E2E8F0, radius: 10, pad: (10, 14)) {
+              text "{t}" (color: theme.fg, size: 14.5, weight: 600)
+            }
+          }
           textarea "Quick note" (bind: note, rows: 3, placeholder: "Write anything...")
           row (gap: 12, wrap: true) {
             button "Add Task (+1)" (bg: theme.accent, color: #FFFFFF, radius: 10, pad: (10, 18), on click { tasks += 1  showToast = true })
-            button "Reset Tasks" (bg: #F1F5F9, color: theme.fg, border: #E2E8F0, radius: 10, pad: (10, 18), on click { tasks = 0 })
+            button "Remove Last" (bg: #F1F5F9, color: theme.fg, border: #E2E8F0, radius: 10, pad: (10, 18), on click { taskItems.pop()  tasks = tasks > 0 ? tasks-1 : 0 })
+            button "Reset Tasks" (bg: #F1F5F9, color: theme.fg, border: #E2E8F0, radius: 10, pad: (10, 18), on click { tasks = 0  taskItems = () })
           }
         }
       }
@@ -77,8 +84,8 @@ page "/" {
   }
 
   modal "Create New Task" (show: showModal, on close { showModal = false }) {
-    form (gap: 14, on submit { tasks += 1  showModal = false  showToast = true }) {
-      input "Task title" (required: true, bind: taskTitle, placeholder: "e.g. Ship v0.13 docs")
+    form (gap: 14, on submit { taskItems.push(taskTitle)  tasks += 1  taskTitle = ""  showModal = false  showToast = true }) {
+      input "Task title" (required: true, bind: taskTitle, placeholder: "e.g. Ship v2.2 docs")
       row (gap: 10, justify: end) {
         button "Cancel" (bg: #F1F5F9, color: theme.fg, border: #E2E8F0, radius: 10, pad: (10, 16), on click { showModal = false })
         button "Create Task" (type: submit, bg: theme.accent, color: #FFFFFF, radius: 10, pad: (10, 18))

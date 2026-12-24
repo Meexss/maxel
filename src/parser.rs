@@ -8,6 +8,8 @@ pub struct ParseError {
     pub fix_hint: String,
 }
 
+type PageBodyResult = Result<(Vec<StateDecl>, Vec<FetchDecl>, Vec<ApiDecl>, Vec<Node>), ParseError>;
+
 pub struct Parser {
     tokens: Vec<Token>,
     pos: usize,
@@ -214,7 +216,7 @@ impl Parser {
         Ok(first)
     }
 
-    fn parse_page_body(&mut self) -> Result<(Vec<StateDecl>, Vec<FetchDecl>, Vec<ApiDecl>, Vec<Node>), ParseError> {
+    fn parse_page_body(&mut self) -> PageBodyResult {
         let mut states = Vec::new();
         let mut fetches = Vec::new();
         let mut apis = Vec::new();
@@ -482,15 +484,42 @@ impl Parser {
         let mut stmts = Vec::new();
         while !matches!(self.peek().kind, TokenKind::RBrace | TokenKind::Eof) {
             let (target, span) = self.expect_ident("Expected state variable name in event handler.")?;
+            // Support list mutations: `items.push(expr)`, `items.remove(idx)`, `items.pop()`
+            if matches!(self.peek().kind, TokenKind::Dot) {
+                self.bump();
+                let (method, mspan) = self.expect_ident("Expected list method (`push`, `remove`, or `pop`).")?;
+                self.expect(&TokenKind::LParen, "Expected `(` after list method name.")?;
+                let (op, value) = match method.as_str() {
+                    "push" => {
+                        let expr = self.parse_expr()?;
+                        (StmtOp::Push, expr)
+                    }
+                    "remove" => {
+                        let expr = self.parse_expr()?;
+                        (StmtOp::Remove, expr)
+                    }
+                    "pop" => (StmtOp::Pop, Expr::Number(0.0, String::new())),
+                    other => {
+                        return Err(ParseError {
+                            message: format!("Unknown list method `{other}`."),
+                            span: mspan,
+                            fix_hint: "Use `items.push(value)`, `items.remove(index)`, or `items.pop()`.".into(),
+                        });
+                    }
+                };
+                self.expect(&TokenKind::RParen, "Expected `)` after list method arguments.")?;
+                stmts.push(Stmt { target, op, value, span });
+                continue;
+            }
             let op = match self.bump().kind {
                 TokenKind::Eq => StmtOp::Assign,
                 TokenKind::PlusEq => StmtOp::AddAssign,
                 TokenKind::MinusEq => StmtOp::SubAssign,
                 other => {
                     return Err(ParseError {
-                        message: format!("Expected `=`, `+=`, or `-=`, found {:?}", other),
+                        message: format!("Expected `=`, `+=`, `-=`, or `.push/.remove/.pop`, found {:?}", other),
                         span,
-                        fix_hint: "Update state using `spins += 1` or `active = !active`.".into(),
+                        fix_hint: "Update state using `spins += 1`, `active = !active`, or `items.push(text)`.".into(),
                     });
                 }
             };
@@ -764,13 +793,11 @@ fn expand_nodes(nodes: Vec<Node>, defs: &[ComponentDef], depth: usize) -> Vec<No
             for p in &node.props {
                 env.push((p.name.clone(), p.value.clone()));
             }
-            if let Some(lbl) = &node.label {
-                if let Some(first_param) = def.params.first() {
-                    if !env.iter().any(|(k, _)| k == first_param) {
+            if let Some(lbl) = &node.label
+                && let Some(first_param) = def.params.first()
+                    && !env.iter().any(|(k, _)| k == first_param) {
                         env.push((first_param.clone(), Expr::Str(lbl.clone())));
                     }
-                }
-            }
             let instantiated: Vec<Node> = def.body.iter().map(|n| subst_node(n, &env)).collect();
             out.extend(expand_nodes(instantiated, defs, depth + 1));
         } else {

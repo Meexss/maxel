@@ -3,6 +3,7 @@ pub mod checker;
 pub mod codegen;
 pub mod lexer;
 pub mod parser;
+pub mod runtimes;
 
 use std::sync::Mutex;
 use ast::{Diagnostic, json_escape};
@@ -63,6 +64,7 @@ pub extern "C" fn maxel_alloc(len: usize) -> *mut u8 {
     ptr
 }
 
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[unsafe(no_mangle)]
 pub extern "C" fn maxel_free(ptr: *mut u8, len: usize) {
     if !ptr.is_null() {
@@ -96,6 +98,7 @@ pub fn compile_source_html(src: &str) -> Result<String, String> {
 
 /// Compiles a UTF-8 `.maxel` source string directly to a self-contained HTML preview.
 /// Returns `0` on success (HTML in result buffer), `1` on error (message in result buffer).
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[unsafe(no_mangle)]
 pub extern "C" fn maxel_compile_html(ptr: *const u8, len: usize) -> i32 {
     if ptr.is_null() {
@@ -124,6 +127,7 @@ pub extern "C" fn maxel_compile_html(ptr: *const u8, len: usize) -> i32 {
 
 /// Validates a UTF-8 `.maxel` source string using the real Rust compiler.
 /// Returns `0` when valid (no errors), `1` when errors were found.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[unsafe(no_mangle)]
 pub extern "C" fn maxel_check_json(ptr: *const u8, len: usize) -> i32 {
     if ptr.is_null() {

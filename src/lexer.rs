@@ -279,8 +279,16 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
             }
             c if c.is_alphabetic() || c == '_' => {
                 let mut id = String::new();
-                while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '-') {
-                    id.push(advance(&mut i, &mut line, &mut col));
+                while i < chars.len() {
+                    let ch = chars[i];
+                    if ch.is_alphanumeric() || ch == '_' {
+                        id.push(advance(&mut i, &mut line, &mut col));
+                    } else if ch == '-' && i + 1 < chars.len() && (chars[i + 1].is_alphabetic() || chars[i + 1] == '_') {
+                        // Allow kebab-case identifiers like `slide-up` while keeping `count-1` as subtraction!
+                        id.push(advance(&mut i, &mut line, &mut col));
+                    } else {
+                        break;
+                    }
                 }
                 tokens.push(Token { kind: TokenKind::Ident(id), span });
             }
