@@ -13,6 +13,23 @@ use std::time::{Instant, SystemTime};
 
 use ast::{Diagnostic, Program, json_escape};
 
+fn is_safe_relative_include(raw: &str, base_dir: &Path) -> bool {
+    if raw.is_empty() || raw.contains(':') || raw.contains('\0') {
+        return false;
+    }
+    if raw.starts_with('/') || raw.starts_with('\\') {
+        return false;
+    }
+    if raw.split(['/', '\\']).any(|seg| seg == "..") {
+        return false;
+    }
+    let joined = base_dir.join(raw);
+    if let (Ok(canon_base), Ok(canon_target)) = (fs::canonicalize(base_dir), fs::canonicalize(&joined)) {
+        return canon_target.starts_with(&canon_base);
+    }
+    true
+}
+
 fn preprocess_imports(
     file: &Path,
     visited: &mut std::collections::HashSet<PathBuf>,
@@ -51,14 +68,14 @@ fn preprocess_imports(
             if let Some(after_q) = rest.strip_prefix('"') {
                 if let Some(end_q) = after_q.find('"') {
                     let rel = &after_q[..end_q];
-                    if rel.split('/').any(|s| s == "..") && rel.contains(':') {
+                    if !is_safe_relative_include(rel, base_dir) {
                         return Err(vec![Diagnostic {
                             severity: "error",
                             rule: "unsafe-import".into(),
                             message: format!("Unsafe import path `{rel}`."),
                             line: line_idx + 1,
                             col: 1,
-                            fix_hint: "Use a relative path like `import \"parts/cards.maxel\"`.".into(),
+                            fix_hint: "Use a relative path inside your project like `import \"parts/cards.maxel\"`.".into(),
                         }]);
                     }
                     let inc_path = base_dir.join(rel);
@@ -76,14 +93,14 @@ fn preprocess_imports(
                 if let Some(src_kv) = inner.trim().strip_prefix("src:") {
                     let sq = src_kv.trim();
                     if let Some(raw_path) = sq.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-                        if raw_path.split('/').any(|s| s == "..") && raw_path.contains(':') {
+                        if !is_safe_relative_include(raw_path, base_dir) {
                             return Err(vec![Diagnostic {
                                 severity: "error",
                                 rule: "unsafe-import".into(),
                                 message: format!("Unsafe markdown path `{raw_path}`."),
                                 line: line_idx + 1,
                                 col: 1,
-                                fix_hint: "Use a relative path like `prose (src: \"assets/guide.md\")`.".into(),
+                                fix_hint: "Use a relative path inside your project like `prose (src: \"assets/guide.md\")`.".into(),
                             }]);
                         }
                         let md_path = base_dir.join(raw_path);
@@ -637,7 +654,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v2.0.0 — universal AI-native web language (zero hardcodes, preset:auto, adaptive floating HUD, tabs swatches/underline, mobile polish, SVG wave dividers, minimal tables + optional 3D)\n\n\
+        "maxel v2.1.0 — zero-dependency declarative Web & optional WebGL2 DSL (hardened URL/CSS/import checks, honest docs, clippy-clean, WASM CI)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1989,6 +2006,49 @@ page "/" {
         assert!(css.contains("data:image/svg+xml"));
         assert!(!css.contains("#5EEAD4"));
         assert!(!css.contains("rgba(94,234,212"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn v21_security_and_zero_legacy_accent_in_stage() {
+        let base = env::temp_dir().join("maxel_sec_base");
+        let _ = fs::create_dir_all(&base);
+        assert!(is_safe_relative_include("parts/cards.maxel", &base));
+        assert!(is_safe_relative_include("assets/guide.md", &base));
+        assert!(!is_safe_relative_include("../../etc/passwd", &base));
+        assert!(!is_safe_relative_include("..\\..\\secret.txt", &base));
+        assert!(!is_safe_relative_include("/etc/passwd", &base));
+        assert!(!is_safe_relative_include("C:\\Windows\\win.ini", &base));
+        assert!(!is_safe_relative_include("", &base));
+        let _ = fs::remove_dir_all(&base);
+
+        let src = r##"
+meta { title: "Stage Clean", lang: "en" }
+theme { preset: "dark" }
+page "/" {
+  stage (ratio: 1) {
+    assembly "obj" {
+      shape blob1 (op: blob, radius: 0.2, material: subsurface)
+    }
+  }
+  card (mode: 3d) { text "Hello" }
+}
+"##;
+        let tokens = lexer::tokenize(src).expect("lex v2.1");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse v2.1");
+        let tmp = env::temp_dir().join("maxel_test_v21");
+        let _ = fs::remove_dir_all(&tmp);
+        codegen::build_to_dir(&prog, &tmp).expect("build v2.1");
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let css = fs::read_to_string(tmp.join("app.css")).unwrap();
+        let stage = fs::read_to_string(tmp.join("stage.js")).unwrap();
+        assert!(!html.contains("Открыть почти на весь экран"));
+        assert!(!css.contains("#5EEAD4"));
+        assert!(!css.contains("rgba(94,234,212"));
+        assert!(!stage.contains("#5EEAD4"));
+        assert!(!stage.contains("0x5eead4"));
+        assert!(!stage.contains("condensed-milk"));
+        assert!(!stage.contains("WEBGL2+WGPU"));
         let _ = fs::remove_dir_all(&tmp);
     }
 }

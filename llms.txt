@@ -1,6 +1,6 @@
-# Maxel (v2.0)
+# Maxel (v2.1)
 
-> Universal AI-native declarative web language compiled by a zero-dependency pure-Rust binary (or browser WASM) into clean static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
+> Declarative Web & optional WebGL2 DSL compiled by a zero-dependency pure-Rust binary (or browser WASM) into static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
 
 - Repo: https://github.com/Meexss/maxel
 - Crates.io: https://crates.io/crates/maxel (`cargo install maxel`)

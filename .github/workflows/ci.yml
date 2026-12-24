@@ -23,31 +23,30 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Run Clippy
+        run: cargo clippy --all-targets
+
       - name: Run unit tests
         run: cargo test
 
       - name: Build release binary
         run: cargo build --release
 
-      - name: Validate examples
+      - name: Validate all examples
         shell: bash
         run: |
           BIN="./target/release/maxel"
           if [ -f "./target/release/maxel.exe" ]; then BIN="./target/release/maxel.exe"; fi
-          "$BIN" check examples/showroom.maxel --json
-          "$BIN" check examples/watch.maxel --json
-          "$BIN" check examples/ui3d.maxel --json
-          "$BIN" check examples/studio.maxel --json
-          "$BIN" check examples/sculpture.maxel --json
-          "$BIN" check examples/reactor.maxel --json
-          "$BIN" check examples/motion.maxel --json
-          "$BIN" check examples/saas.maxel --json
-          "$BIN" check examples/shop3d.maxel --json
-          "$BIN" check examples/blog.maxel --json
-          "$BIN" check examples/bootstrap.maxel --json
-          "$BIN" check examples/dashboard.maxel --json
-          "$BIN" check examples/app.maxel --json
-          "$BIN" check examples/crm.maxel --json
+          for f in examples/*.maxel; do
+            echo "Checking $f"
+            "$BIN" check "$f" --json
+          done
+
+      - name: Build WASM compiler (ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --lib --target wasm32-unknown-unknown --release
           "$BIN" check examples/components.maxel --json
           "$BIN" check examples/docs_site.maxel --json
           "$BIN" build examples/showroom.maxel -o dist

@@ -1,8 +1,10 @@
-# Maxel Language Specification (v1.5)
+# Maxel Language Specification (v2.1)
 
-Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
+Maxel is a single-file **declarative Web & optional WebGL2 DSL** (not a Turing-complete general-purpose programming language) compiled with **zero external Rust dependencies** to static HTML, CSS, JS (and optional WebGL2 runtimes — **0 bytes emitted when unused**).
 
-It compiles with **zero external Rust dependencies** to a static `dist/` folder: `index.html`, `app.css`, `app.js` (and optional `stage.js` / `mini3d.js` only when 3D nodes are declared).
+## Honest Scope & Limits
+- **What it is great for**: landing pages, simple dashboards/CRMs, product promos, static multi-page sites, MCP App single-file widgets, and optional WebGL2/glTF product stages.
+- **Current DSL limits**: no user-defined functions, closures, local variables, loops/branches inside event handlers, custom types/enums, or array mutations (`on click/submit/...` supports `=`, `+=`, `-=`). `import` is a CLI-only compile-time preprocessor. 3D rendering runs on **WebGL2** (WebGPU rendering is not yet implemented).
 
 ## Top-Level Blocks
 

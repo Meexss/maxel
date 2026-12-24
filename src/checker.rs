@@ -167,19 +167,18 @@ fn check_node(
         });
     }
 
-    if node.kind == "mesh" {
-        if let Some(label) = &node.label {
-            if !known_meshes.contains(label.as_str()) {
-                diags.push(Diagnostic {
-                    severity: "warning",
-                    rule: "unknown-mesh".into(),
-                    message: format!("Unknown procedural mesh `{label}` (falling back to `watch`)."),
-                    line: node.span.line,
-                    col: node.span.col,
-                    fix_hint: "Use one of: \"watch\", \"torus\", \"crystal\", \"sphere\", \"cube\".".into(),
-                });
-            }
-        }
+    if node.kind == "mesh"
+        && let Some(label) = &node.label
+        && !known_meshes.contains(label.as_str())
+    {
+        diags.push(Diagnostic {
+            severity: "warning",
+            rule: "unknown-mesh".into(),
+            message: format!("Unknown procedural mesh `{label}` (falling back to `watch`)."),
+            line: node.span.line,
+            col: node.span.col,
+            fix_hint: "Use one of: \"watch\", \"torus\", \"crystal\", \"sphere\", \"cube\".".into(),
+        });
     }
 
     if let Some(label) = &node.label {
@@ -222,19 +221,18 @@ fn check_node(
             // `form (state: prefix)` declares prefix_loading / prefix_ok / prefix_error / prefix_status
             continue;
         }
-        if p.name == "motion" {
-            if let Expr::Call(fn_name, _) = &p.value {
-                if fn_name != "spring" {
-                    diags.push(Diagnostic {
-                        severity: "error",
-                        rule: "unknown-motion".into(),
-                        message: format!("Unknown motion function `{fn_name}`."),
-                        line: p.span.line,
-                        col: p.span.col,
-                        fix_hint: "Use `motion: spring(stiffness: 320, damping: 22)`.".into(),
-                    });
-                }
-            }
+        if p.name == "motion"
+            && let Expr::Call(fn_name, _) = &p.value
+            && fn_name != "spring"
+        {
+            diags.push(Diagnostic {
+                severity: "error",
+                rule: "unknown-motion".into(),
+                message: format!("Unknown motion function `{fn_name}`."),
+                line: p.span.line,
+                col: p.span.col,
+                fix_hint: "Use `motion: spring(stiffness: 320, damping: 22)`.".into(),
+            });
         }
         check_expr(&p.value, theme_keys, states, p.span.line, p.span.col, diags);
     }
@@ -300,7 +298,7 @@ fn check_expr(
                 "slide-up", "slide-left", "slide-right", "fly-in", "zoom-in", "flip-in",
                 "arc-in", "twist-arc", "float", "stretch", "squeeze", "pulse", "orbit-arc",
                 "x", "y", "z", "lathe", "bevel", "extrude", "tube", "sphere", "drop", "splash", "blob",
-                "carpaint", "chrome", "glass", "matte", "carbon", "emissive", "gold", "copper", "cream", "paper", "litho",
+                "carpaint", "chrome", "glass", "matte", "carbon", "emissive", "gold", "copper", "cream", "subsurface", "paper", "litho",
                 "reflective", "grid", "shadow-catcher", "void", "auto",
                 "timer", "scroll", "click", "pointer", "pingpong", "email", "tel", "url", "password", "number", "search", "range",
                 "check", "star", "bolt", "shield", "dot", "blank", "self", "submit", "button",
@@ -347,17 +345,16 @@ fn check_expr(
 
 fn collect_form_state_names(nodes: &[Node], out: &mut Vec<String>) {
     for n in nodes {
-        if n.kind == "form" {
-            if let Some(p) = n.props.iter().find(|p| p.name == "state") {
-                if let Expr::Ident(s) | Expr::Str(s) = &p.value {
-                    out.push(s.clone());
-                    out.push(format!("{s}_loading"));
-                    out.push(format!("{s}_error"));
-                    out.push(format!("{s}_ok"));
-                    out.push(format!("{s}_status"));
-                    out.push(format!("{s}_ms"));
-                }
-            }
+        if n.kind == "form"
+            && let Some(p) = n.props.iter().find(|p| p.name == "state")
+            && let Expr::Ident(s) | Expr::Str(s) = &p.value
+        {
+            out.push(s.clone());
+            out.push(format!("{s}_loading"));
+            out.push(format!("{s}_error"));
+            out.push(format!("{s}_ok"));
+            out.push(format!("{s}_status"));
+            out.push(format!("{s}_ms"));
         }
         if !n.children.is_empty() {
             collect_form_state_names(&n.children, out);

@@ -1,6 +1,6 @@
 # Building MCP App Widgets with Maxel (`--target mcp-app`)
 
-**Maxel v1.2** compiles any `.maxel` source file into a **single, self-contained HTML widget** with all CSS, JS, and optional 3D runtimes inlined and `</script>`/`</style>` escaped.
+**Maxel v2.1** compiles any `.maxel` source file into a **single, self-contained HTML widget** with all CSS, JS, and optional WebGL2 runtimes inlined and `</script>`/`</style>` escaped.
 
 This is built directly for **MCP Apps** — MCP servers that return interactive HTML widgets inside Claude, Cursor, Antigravity, or VS Code.
 
@@ -38,7 +38,7 @@ def render_dashboard_widget(maxel_file: str) -> str:
 ```
 
 ## Why Maxel for MCP Apps?
-- **Tiny prompt surface** (`llms.txt` is under 1.2 KB) — LLMs write valid `.maxel` with far fewer tokens than React + Tailwind + JSX.
+- **Compact prompt surface** (`llms.txt` is ~5 KB) — LLMs write valid declarative `.maxel` UI/3D specs with far less boilerplate than a React + bundler setup.
 - **Compiler-verified before rendering** (`maxel check --json` catches typos, missing state, and invalid identifiers in milliseconds).
 - **Zero bundler / zero `node_modules`** — one pure-Rust binary (or `play/maxel.wasm` right in the browser).
 - **Safe inline output** — escapes `</script>`/`</style>`, rejects `javascript:` URLs, escapes all HTML interpolations and Analytics Inspector strings.

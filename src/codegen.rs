@@ -729,7 +729,7 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Str(s)) => s.as_str(),
                     _ => "check",
                 };
-                let accent = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let accent = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                 let svg = match icon_name {
                     "star" => format!("<svg class=\"sc-li-ico\" viewBox=\"0 0 20 20\" fill=\"{accent}\" aria-hidden=\"true\"><path d=\"M10 1.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L10 14.9 4.7 17.6l1-5.8-4.2-4.1 5.9-.9L10 1.5z\"/></svg>"),
                     "bolt" => format!("<svg class=\"sc-li-ico\" viewBox=\"0 0 20 20\" fill=\"{accent}\" aria-hidden=\"true\"><path d=\"M11 1L3 11h6l-1 8 8-10h-6l1-8z\"/></svg>"),
@@ -960,7 +960,7 @@ impl<'a> Codegen<'a> {
                 let (fg, muted, bd, code_bg, accent) = if self.is_light() {
                     (self.theme_get("fg", "#0F172A"), self.theme_get("muted", "#475569"), "#E2E8F0", "#F1F5F9", self.theme_get("accent", "#2563EB"))
                 } else {
-                    (self.theme_get("fg", "#F5F8FF"), self.theme_get("muted", "#94A3B8"), "rgba(255,255,255,.14)", "rgba(255,255,255,.08)", self.theme_get("accent", "#5EEAD4"))
+                    (self.theme_get("fg", "#F5F8FF"), self.theme_get("muted", "#94A3B8"), "rgba(255,255,255,.14)", "rgba(255,255,255,.08)", self.theme_get("accent", "#38BDF8"))
                 };
                 self.css_rules.push(format!(
                     ".{cls}{{line-height:1.7;color:{fg};max-width:72ch;width:100%}}.{cls} h1,.{cls} h2,.{cls} h3,.{cls} h4{{margin:1.2em 0 .45em;line-height:1.2;letter-spacing:-0.02em;font-weight:800}}.{cls} h1:first-child,.{cls} h2:first-child,.{cls} h3:first-child{{margin-top:0}}.{cls} p{{margin:0 0 1em;overflow-wrap:anywhere}}.{cls} ul{{margin:0 0 1em;padding-left:1.35em}}.{cls} li{{margin:.32em 0}}.{cls} code{{background:{code_bg};padding:2px 6px;border-radius:6px;font:600 .9em/1.3 ui-monospace,SFMono-Regular,Consolas,monospace}}.{cls} pre{{background:#0F172A;color:#E2E8F0;padding:16px 18px;border-radius:12px;overflow-x:auto;margin:0 0 1.2em;font:500 13.5px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}}.{cls} pre code{{background:transparent;padding:0;color:inherit;font-weight:500}}.{cls} blockquote{{margin:0 0 1em;padding:10px 16px;border-left:3px solid {accent};color:{muted};background:{code_bg};border-radius:0 8px 8px 0}}.{cls} a{{color:{accent};font-weight:600;text-decoration:underline;text-underline-offset:3px}}.{cls} hr{{border:0;border-top:1px solid {bd};margin:1.4em 0}}"
@@ -1122,7 +1122,7 @@ impl<'a> Codegen<'a> {
                     _ => "pointer".into(),
                 };
                 let no_frame = matches!(self.prop(node, "frame"), Some(Expr::Bool(false)));
-                let color = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let color = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                 let ratio = match self.prop(node, "ratio") {
                     Some(Expr::Str(s)) => s.clone(),
                     Some(e) => self.css_val(e, ""),
@@ -1159,7 +1159,7 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Bool(b)) => *b,
                     _ => true,
                 };
-                let color_expr = self.prop(node, "color").map(|e| self.expr_to_js(e, false)).unwrap_or_else(|| format!("\"{}\"", self.theme_get("accent", "#5EEAD4")));
+                let color_expr = self.prop(node, "color").map(|e| self.expr_to_js(e, false)).unwrap_or_else(|| format!("\"{}\"", self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" })));
                 let height = self.prop(node, "height").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "280px".into());
                 let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| "transparent".into());
                 let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "0px".into());
@@ -1340,7 +1340,12 @@ impl<'a> Codegen<'a> {
                     let expandable = !matches!(self.prop(node, "expandable"), Some(Expr::Bool(false)));
                     if expandable {
                         attrs.push_str(&format!(" data-sc-3d=\"card\" data-sc-tilt=\"{tilt}\" data-sc-expandable=\"1\""));
-                        exp_btn = "<button type=\"button\" class=\"sc-exp-btn\" data-sc-expand=\"1\" title=\"Открыть почти на весь экран\" aria-label=\"Expand card\">⤢</button>".to_string();
+                        let (exp_title, exp_aria) = if self.lang == "ru" {
+                            ("Открыть почти на весь экран", "Раскрыть карточку")
+                        } else {
+                            ("Expand card", "Expand card")
+                        };
+                        exp_btn = format!("<button type=\"button\" class=\"sc-exp-btn\" data-sc-expand=\"1\" title=\"{exp_title}\" aria-label=\"{exp_aria}\">⤢</button>");
                     } else {
                         attrs.push_str(&format!(" data-sc-3d=\"card\" data-sc-tilt=\"{tilt}\""));
                     }
@@ -1384,7 +1389,7 @@ impl<'a> Codegen<'a> {
                     let tilt = self.tilt_deg(node, 14.0);
                     let style_clean = matches!(self.prop(node, "style"), Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "clean" || s == "editorial");
                     let no_glow = matches!(self.prop(node, "glow"), Some(Expr::Ident(s)) if s == "none");
-                    let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                    let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                     let ext = if style_clean {
                         if no_glow {
                             "0 8px 28px rgba(0,0,0,0.22)".to_string()
@@ -1973,7 +1978,7 @@ impl<'a> Codegen<'a> {
                     rot_y_expr: "SIG.scroll * 180".into(),
                     rot_x_expr: "SIG.py * 12".into(),
                     scale_expr: "1.0".into(),
-                    color_expr: format!("\"{}\"", self.theme_get("accent", "#5EEAD4")),
+                    color_expr: format!("\"{}\"", self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" })),
                     variant_expr: None,
                     paint_expr: None,
                     lights_expr: None,
@@ -2501,7 +2506,7 @@ impl<'a> Codegen<'a> {
                 _ => format!("S.{id}"),
             },
             Expr::Member(obj, field) => match obj.as_str() {
-                "theme" => format!("\"{}\"", json_escape(&self.theme_get(field, "#5EEAD4"))),
+                "theme" => format!("\"{}\"", json_escape(&self.theme_get(field, "#38BDF8"))),
                 "scroll" if field == "progress" => "SIG.scroll".into(),
                 "pointer" if field == "x" => "SIG.px".into(),
                 "pointer" if field == "y" => "SIG.py".into(),
@@ -2722,11 +2727,25 @@ fn is_safe_url(raw: &str) -> bool {
         .filter(|c| !c.is_control() && !c.is_whitespace())
         .collect::<String>()
         .to_ascii_lowercase();
-    if cleaned.starts_with("javascript:")
-        || cleaned.starts_with("vbscript:")
-        || cleaned.starts_with("data:text/html")
-        || cleaned.starts_with("data:image/svg")
+    if cleaned.is_empty() {
+        return false;
+    }
+    if cleaned.starts_with('#') || cleaned.starts_with('?') || cleaned.starts_with('/') || cleaned.starts_with("./") || cleaned.starts_with("../") {
+        return true;
+    }
+    if cleaned.starts_with("https://") || cleaned.starts_with("http://") || cleaned.starts_with("mailto:") || cleaned.starts_with("tel:") {
+        return true;
+    }
+    if cleaned.starts_with("data:image/png;base64,")
+        || cleaned.starts_with("data:image/jpeg;base64,")
+        || cleaned.starts_with("data:image/jpg;base64,")
+        || cleaned.starts_with("data:image/webp;base64,")
+        || cleaned.starts_with("data:image/gif;base64,")
     {
+        return true;
+    }
+    // Reject any other URI scheme (javascript:, vbscript:, data:text/html, data:image/svg, file:, etc.)
+    if cleaned.contains(':') {
         return false;
     }
     true
@@ -2878,20 +2897,25 @@ fn build_head_extra(program: &Program, title: &str, desc: &str, page_route: &str
             let p = part.trim();
             if p.is_empty() { continue; }
             let mut it = p.splitn(2, ':');
-            let fam = it.next().unwrap_or("").trim().replace(' ', "+");
+            let fam_raw: String = it.next().unwrap_or("").trim().chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-' || *c == '_').collect();
+            if fam_raw.is_empty() { continue; }
+            let fam = fam_raw.replace(' ', "+");
             if let Some(w) = it.next() {
-                let ws = w.trim().replace(',', ";");
-                fams.push(format!("family={fam}:wght@{ws}"));
+                let ws: String = w.trim().chars().filter(|c| c.is_ascii_digit() || *c == ',' || *c == ';' || *c == '.').collect();
+                let ws = ws.replace(',', ";");
+                if ws.is_empty() {
+                    fams.push(format!("family={fam}"));
+                } else {
+                    fams.push(format!("family={fam}:wght@{ws}"));
+                }
             } else {
                 fams.push(format!("family={fam}"));
             }
         }
         if !fams.is_empty() {
+            let href = html_escape(&format!("https://fonts.googleapis.com/css2?{}&display=swap", fams.join("&")));
             out.push_str("\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>");
-            out.push_str(&format!(
-                "\n  <link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?{}&display=swap\">",
-                fams.join("&")
-            ));
+            out.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"{href}\">"));
         }
     }
     out
@@ -4353,7 +4377,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
 
     let body_extra = if cg.has_fullscreen_stage { "overflow:hidden;height:100vh;" } else { "" };
     let stage_css = if has_stage {
-        ".sc-canvas{position:relative;z-index:2;width:100%;height:100%;display:block;cursor:grab;touch-action:none}.sc-canvas:active{cursor:grabbing}.sc-stage-glow{position:absolute;inset:12%;border-radius:999px;filter:blur(72px);opacity:.34;z-index:1;transition:background-color .55s ease;pointer-events:none}.sc-stage-hint{position:absolute;bottom:14px;right:18px;z-index:3;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:rgba(244,247,252,.42);pointer-events:none}.sc-hud{position:fixed;top:24px;right:28px;z-index:25;display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:rgba(10,14,22,.56);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:11px;font-weight:700;letter-spacing:.08em;color:#d6e0f0;pointer-events:none}.sc-hud-dot{width:7px;height:7px;border-radius:99px;background:#5EEAD4;box-shadow:0 0 12px #5EEAD4}.sc-parts{position:fixed;top:64px;right:28px;z-index:25;width:272px;max-height:calc(100vh - 180px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:rgba(10,14,22,.64);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:12px;color:#dce4f2;pointer-events:auto}.sc-parts[hidden]{display:none}.sc-parts-hd{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;padding:0 2px 4px}.sc-part-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}.sc-part-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;max-width:110px}.sc-part-badges{display:flex;gap:3px;align-items:center}.sc-tb{font-size:9px;padding:1px 4px;border-radius:4px;background:rgba(94,234,212,.16);color:#5EEAD4;font-weight:700}.sc-pbtn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e2e8f0;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:700;cursor:pointer}.sc-pbtn.on{background:#5EEAD4;color:#071012;border-color:#5EEAD4}.sc-drop{position:fixed;inset:18px;z-index:50;display:none;place-items:center;border:2px dashed #5EEAD4;border-radius:24px;background:rgba(7,12,20,.78);backdrop-filter:blur(14px);font-size:20px;font-weight:700;color:#5EEAD4;pointer-events:none}.sc-drop.active{display:grid}.sc-swatches{display:inline-flex;align-items:center;gap:7px;padding:0 6px}.sc-swatch{width:24px;height:24px;border-radius:999px;border:2px solid rgba(255,255,255,.22);cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),box-shadow .25s ease;padding:0}.sc-swatch:hover{transform:scale(1.16)}.sc-swatch.active{border-color:#fff;transform:scale(1.14);box-shadow:0 0 0 3px rgba(255,255,255,.16)}.sc-file-btn{display:inline-flex;align-items:center;padding:9px 14px;border-radius:12px;background:rgba(94,234,212,.14);border:1px solid rgba(94,234,212,.38);color:#5EEAD4;font-size:13.5px;font-weight:700;cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),background .2s ease;white-space:nowrap}.sc-file-btn:hover{transform:scale(1.04);background:rgba(94,234,212,.22)}"
+        ".sc-canvas{position:relative;z-index:2;width:100%;height:100%;display:block;cursor:grab;touch-action:none}.sc-canvas:active{cursor:grabbing}.sc-stage-glow{position:absolute;inset:12%;border-radius:999px;filter:blur(72px);opacity:.34;z-index:1;transition:background-color .55s ease;pointer-events:none}.sc-stage-hint{position:absolute;bottom:14px;right:18px;z-index:3;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:rgba(244,247,252,.42);pointer-events:none}.sc-hud{position:fixed;top:24px;right:28px;z-index:25;display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:rgba(10,14,22,.56);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:11px;font-weight:700;letter-spacing:.08em;color:#d6e0f0;pointer-events:none}.sc-hud-dot{width:7px;height:7px;border-radius:99px;background:var(--sc-accent,#38BDF8);box-shadow:0 0 12px var(--sc-accent,#38BDF8)}.sc-parts{position:fixed;top:64px;right:28px;z-index:25;width:272px;max-height:calc(100vh - 180px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:rgba(10,14,22,.64);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:12px;color:#dce4f2;pointer-events:auto}.sc-parts[hidden]{display:none}.sc-parts-hd{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;padding:0 2px 4px}.sc-part-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}.sc-part-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;max-width:110px}.sc-part-badges{display:flex;gap:3px;align-items:center}.sc-tb{font-size:9px;padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--sc-accent,#38BDF8) 18%,transparent);color:var(--sc-accent,#38BDF8);font-weight:700}.sc-pbtn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e2e8f0;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:700;cursor:pointer}.sc-pbtn.on{background:var(--sc-accent,#38BDF8);color:#fff;border-color:var(--sc-accent,#38BDF8)}.sc-drop{position:fixed;inset:18px;z-index:50;display:none;place-items:center;border:2px dashed var(--sc-accent,#38BDF8);border-radius:24px;background:rgba(7,12,20,.78);backdrop-filter:blur(14px);font-size:20px;font-weight:700;color:var(--sc-accent,#38BDF8);pointer-events:none}.sc-drop.active{display:grid}.sc-swatches{display:inline-flex;align-items:center;gap:7px;padding:0 6px}.sc-swatch{width:24px;height:24px;border-radius:999px;border:2px solid rgba(255,255,255,.22);cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),box-shadow .25s ease;padding:0}.sc-swatch:hover{transform:scale(1.16)}.sc-swatch.active{border-color:#fff;transform:scale(1.14);box-shadow:0 0 0 3px rgba(255,255,255,.16)}.sc-file-btn{display:inline-flex;align-items:center;padding:9px 14px;border-radius:12px;background:color-mix(in srgb,var(--sc-accent,#38BDF8) 14%,transparent);border:1px solid color-mix(in srgb,var(--sc-accent,#38BDF8) 38%,transparent);color:var(--sc-accent,#38BDF8);font-size:13.5px;font-weight:700;cursor:pointer;transition:transform .25s cubic-bezier(.2,1.4,.3,1),background .2s ease;white-space:nowrap}.sc-file-btn:hover{transform:scale(1.04);background:color-mix(in srgb,var(--sc-accent,#38BDF8) 22%,transparent)}"
     } else {
         ""
     };
@@ -4606,18 +4630,44 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
 }
 
 fn is_css_func(s: &str) -> bool {
-    let t = s.trim_start();
-    t.starts_with("linear-gradient(")
-        || t.starts_with("radial-gradient(")
-        || t.starts_with("conic-gradient(")
-        || t.starts_with("url(")
-        || t.starts_with("calc(")
-        || t.starts_with("clamp(")
-        || t.starts_with("var(")
-        || t.starts_with("rgba(")
-        || t.starts_with("rgb(")
-        || t.starts_with("hsl(")
-        || t.starts_with("hsla(")
+    let t = s.trim();
+    if t.is_empty()
+        || t.contains(';')
+        || t.contains('{')
+        || t.contains('}')
+        || t.contains('<')
+        || t.contains('>')
+        || t.contains('\\')
+    {
+        return false;
+    }
+    let low = t.to_ascii_lowercase();
+    if low.contains("expression(") || low.contains("javascript:") || low.contains("vbscript:") || low.contains("data:text/html") || low.contains("data:image/svg") {
+        return false;
+    }
+    let mut depth = 0i32;
+    for ch in t.chars() {
+        if ch == '(' { depth += 1; }
+        else if ch == ')' {
+            depth -= 1;
+            if depth < 0 { return false; }
+        }
+    }
+    if depth != 0 || !t.ends_with(')') {
+        return false;
+    }
+    low.starts_with("linear-gradient(")
+        || low.starts_with("radial-gradient(")
+        || low.starts_with("conic-gradient(")
+        || low.starts_with("url(")
+        || low.starts_with("calc(")
+        || low.starts_with("clamp(")
+        || low.starts_with("var(")
+        || low.starts_with("color-mix(")
+        || low.starts_with("rgba(")
+        || low.starts_with("rgb(")
+        || low.starts_with("hsl(")
+        || low.starts_with("hsla(")
 }
 
 fn expr_to_static_css(expr: &Expr, theme: &HashMap<String, String>) -> String {
@@ -4707,9 +4757,9 @@ __STAGES__
   const MODES = ["watch", "torus", "crystal", "sphere", "cube"];
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hexToRgb = (hex) => {
-    const h = String(hex || "#5EEAD4").replace("#", "");
+    const h = String(hex || "#38BDF8").replace("#", "");
     const f = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
-    const n = parseInt(f, 16) || 0x5eead4;
+    const n = parseInt(f, 16) || 0x38bdf8;
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   };
   const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
@@ -4739,7 +4789,8 @@ __STAGES__
     emissive: [0.12, 0.08, 2.8],
     gold:     [0.96, 0.14, 0.0],
     copper:   [0.92, 0.22, 0.0],
-    cream:    [0.04, 0.22, -1.0], // subsurface creamy gloss marker!
+    cream:      [0.04, 0.22, -1.0], // subsurface glossy marker (alias: subsurface)
+    subsurface: [0.04, 0.22, -1.0],
     paper:    [0.08, 0.36, 0.0],  // coated semi-gloss label paper
     litho:    [0.10, 0.30, 0.0],  // offset lithographed tin label
   };
@@ -4983,7 +5034,7 @@ __STAGES__
       const waveW1 = isSplash ? (1.0 + 0.34 * Math.sin(u1 * Math.PI * 5.0)) : 1.0;
       const sc0 = 0.22 + rScaleAt(u0) * 0.78;
       const sc1 = 0.22 + rScaleAt(u1) * 0.78;
-      // Plush glossy condensed-milk / splash ribbon cross-section
+      // Plush glossy liquid / ribbon cross-section
       const w0 = tubeR * wMul * waveW * sc0, th0 = tubeR * thMul * sc0;
       const w1 = tubeR * wMul * waveW1 * sc1, th1 = tubeR * thMul * sc1;
       for (let j = 0; j < sV; j++) {
@@ -5829,15 +5880,7 @@ __STAGES__
     const floorMesh = makeMeshVao(makeFloor());
     let heroMesh = null, assemblyParts = null, builtKey = "", customParts = null, customName = "";
     let hoveredPart = "", selectedPart = "", activeBackend = "WEBGL2";
-    // Multi-engine probe: detect WebGPU capability (WGSL shader target) with seamless WebGL2 fallback
-    if (cfg.backend !== "webgl2" && typeof navigator !== "undefined" && navigator.gpu) {
-      navigator.gpu.requestAdapter().then((ad) => {
-        if (ad) {
-          activeBackend = cfg.backend === "webgpu" ? "WEBGPU" : "WEBGL2+WGPU";
-          if (window.__MAXEL__) window.__MAXEL__.backend = activeBackend;
-        }
-      }).catch(() => {});
-    }
+    // Note: WebGPU rendering backend is not yet implemented; renderer runs on WebGL2 (HDR FBO or direct pass).
     if (window.__MAXEL__) window.__MAXEL__.backend = activeBackend;
     const partsEl = document.querySelector("[data-sc-parts]");
 
@@ -6590,9 +6633,9 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
       carpaint: [0.82, 0.16, 0.08, 1.0],
     };
     const hexRgb = (h) => {
-      const s = String(h || "#5EEAD4").replace("#", "");
+      const s = String(h || "#38BDF8").replace("#", "");
       const f = s.length === 3 ? s.split("").map((c) => c + c).join("") : s;
-      const n = parseInt(f, 16) || 0x5eead4;
+      const n = parseInt(f, 16) || 0x38bdf8;
       return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
     };
     const mat4Mul = (a, b) => {
@@ -6712,9 +6755,9 @@ const SHADER_RUNTIME_JS: &str = r##"(() => {
 __SHADERS__
   ];
   const hexRgb = (h) => {
-    const s = String(h || "#5EEAD4").replace("#", "");
+    const s = String(h || "#38BDF8").replace("#", "");
     const f = s.length === 3 ? s.split("").map((c) => c + c).join("") : s;
-    const n = parseInt(f, 16) || 0x5eead4;
+    const n = parseInt(f, 16) || 0x38bdf8;
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   };
   const VS = `#version 300 es
@@ -6782,3 +6825,61 @@ __SHADERS__
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
 "##;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::Span;
+
+    #[test]
+    fn url_allowlist_blocks_dangerous_schemes() {
+        assert!(is_safe_url("https://example.com/app"));
+        assert!(is_safe_url("http://localhost:8080"));
+        assert!(is_safe_url("mailto:hi@example.com"));
+        assert!(is_safe_url("tel:+1234567890"));
+        assert!(is_safe_url("/about"));
+        assert!(is_safe_url("./assets/pic.png"));
+        assert!(is_safe_url("../shared/logo.png"));
+        assert!(is_safe_url("#section"));
+        assert!(is_safe_url("data:image/png;base64,iVBORw0KGgo="));
+        assert!(!is_safe_url(""));
+        assert!(!is_safe_url("javascript:alert(1)"));
+        assert!(!is_safe_url("JaVa\tScRiPt:alert(1)"));
+        assert!(!is_safe_url("vbscript:msgbox(1)"));
+        assert!(!is_safe_url("data:text/html,<script>alert(1)</script>"));
+        assert!(!is_safe_url("data:image/svg+xml,<svg onload=alert(1)>"));
+        assert!(!is_safe_url("file:///etc/passwd"));
+        assert!(!is_safe_url("ftp://example.com/a"));
+    }
+
+    #[test]
+    fn css_func_blocks_injection_and_unbalanced_parens() {
+        assert!(is_css_func("rgba(15, 23, 42, 0.5)"));
+        assert!(is_css_func("linear-gradient(135deg, #000, #fff)"));
+        assert!(is_css_func("color-mix(in srgb, #2563EB 20%, transparent)"));
+        assert!(!is_css_func("rgba(0,0,0,0); background: url(evil)"));
+        assert!(!is_css_func("var(--x)} body{display:none"));
+        assert!(!is_css_func("rgba(0,0,0,1"));
+        assert!(!is_css_func("url(javascript:alert(1))"));
+        assert!(!is_css_func("expression(alert(1))"));
+    }
+
+    #[test]
+    fn meta_fonts_escapes_and_sanitizes() {
+        let prog = Program {
+            uses: vec![],
+            meta: vec![Prop {
+                name: "fonts".into(),
+                value: Expr::Str("Inter\"><script>alert(1)</script>:400,700".into()),
+                span: Span { line: 1, col: 1 },
+            }],
+            theme: vec![],
+            analytics: vec![],
+            components: vec![],
+            pages: vec![],
+        };
+        let head = build_head_extra(&prog, "Test", "Desc", "/");
+        assert!(!head.contains("<script>"));
+        assert!(head.contains("fonts.googleapis.com/css2?family="));
+    }
+}

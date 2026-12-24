@@ -2,6 +2,24 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v2.1.0 — 2026-12-24
+**Hardening, security fixes, honest positioning, and CI upgrade.**
+- **Security fixes**:
+  - Fixed `import` and `prose (src: ...)` path traversal check in `src/main.rs` (`is_safe_relative_include`: rejects `..` across both `/` and `\`, absolute paths, drive prefixes, and symlink escapes via `canonicalize` + `starts_with`).
+  - Replaced blacklist `is_safe_url` with a strict **allowlist** (`https:`, `http:`, `mailto:`, `tel:`, relative paths, `#`/`?`, safe raster `data:image/*;base64,...`).
+  - Hardened `meta.fonts` with strict character sanitization + `html_escape`.
+  - Hardened `is_css_func` against `;`, `{`, `}`, `<`, `>`, `\`, `expression(`, dangerous URI schemes, and unbalanced parentheses.
+- **Zero `#5EEAD4` across ALL code paths (including `stage.js`, `mini3d.js`, `shader.js`, and CSS)**:
+  - Replaced the final 14 occurrences in `stage_css` (`.sc-hud-dot`, `.sc-tb`, `.sc-pbtn.on`, `.sc-drop`, `.sc-file-btn`), `prose`, `heading`, `mini3d`, `shader`, and JS fallback color parsers with `var(--sc-accent,#38BDF8)` / `#38BDF8`.
+  - Localized `card (mode: 3d)` expand button `title`/`aria-label` by `meta.lang` (no Russian tooltip on English pages).
+  - Added generic `subsurface` material alias alongside `cream` and removed domain-specific comments.
+- **Honest docs & WebGPU claim removal**:
+  - Removed misleading `navigator.gpu.requestAdapter()` status spoofing (`WEBGPU` / `WEBGL2+WGPU`) — `activeBackend` now honestly reports `"WEBGL2"` until a real WGSL renderer exists.
+  - Updated `SPEC.md`, `docs/compatibility.md`, `docs/mcp-app.md` (fixed `llms.txt` size claim), `docs/token-benchmark.md` (clarified comparison methodology), and `llms.txt` to describe Maxel accurately as a **zero-dependency declarative Web & optional WebGL2 DSL**.
+- **CI & unit tests**:
+  - Updated `.github/workflows/ci.yml` to run `cargo clippy --all-targets`, validate **all** `examples/*.maxel`, and build `wasm32-unknown-unknown`.
+  - Added focused unit tests inside `src/codegen.rs` (`url_allowlist`, `css_func`, `meta_fonts`) and `src/main.rs` (`is_safe_relative_include` path traversal checks).
+
 ## v2.0.0 — 2026-12-24
 **Universal Polish release — designed for every website, not just 3D.**
 - **Zero remaining dark/neon hardcodes across ALL core UI nodes**:

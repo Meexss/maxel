@@ -10,8 +10,9 @@ Measured directly with `maxel build examples/<name>.maxel --target mcp-app` (`ap
 | `app.maxel` (tabs, modal, toast, persist, fetch, for) | `4,309 B` | `~1,077` | `60,854 B` | `~15,214` | **14.1×** |
 | `crm.maxel` (API, JSON form, drawer, search/sort, analytics) | `6,512 B` | `~1,628` | `67,011 B` | `~16,753` | **10.3×** |
 
-### Methodology Note
+### Honest Methodology Note
 - `single-file HTML` includes Maxel's full inlined CSS animations, reactive runtime, form/API helper, and (for `crm.maxel`) the opt-in Analytics Inspector.
+- Note that this table measures **`.maxel` source vs. Maxel's own compiled self-contained HTML** (not vs. hand-written HTML, Alpine, Svelte, or React).
 - All 5 examples emit **0 bytes of WebGL/3D**.
 - Total compile time for `dashboard.maxel --target mcp-app`: **`1.75 ms`**.
 - Reproduce locally:
