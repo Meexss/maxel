@@ -1,59 +1,82 @@
 {
-  "Maxel Starter Page": {
+  "Maxel v2 Starter Page": {
     "prefix": "mx-app",
     "body": [
       "meta {",
       "  title: \"${1:My Maxel App}\"",
       "  lang: \"${2|en,ru|}\"",
-      "  description: \"${3:Built with Maxel}\"",
-      "  fonts: \"Inter:400,600,800,900\"",
+      "  description: \"${3:Built with Maxel v2.0}\"",
+      "  fonts: \"Inter:400,500,600,700,800,900\"",
       "}",
       "",
       "theme {",
-      "  bg: #05070D",
-      "  surface: rgba(14, 20, 34, 0.82)",
-      "  border: rgba(255, 255, 255, 0.12)",
-      "  fg: #F5F8FF",
-      "  muted: #9AA6BF",
-      "  accent: #5EEAD4",
-      "  font: \"Inter\", system-ui, sans-serif",
+      "  preset: \"${4|auto,light,editorial,corporate,dark|}\"",
       "}",
       "",
       "page \"/\" {",
-      "  state depth = 1.0",
-      "  section hero (pad: 48..72, gap: 20) {",
-      "    heading \"${4:Hello Spatial Web}\" (level: 1, mode: 3d, depth: 14, size: 36..64, weight: 900, glow: theme.accent)",
+      "  header (floating: true) {",
+      "    badge \"${5:BRAND}\" (bg: theme.accent, color: #FFFFFF, radius: 999)",
+      "    nav (gap: 8) {",
+      "      link \"Overview\" (href: \"#hero\", size: 13, pad: (5, 10))",
+      "    }",
+      "    chapter",
+      "  }",
+      "  section hero (full: true, minHeight: 86vh, pad: 48, gap: 20) {",
+      "    heading \"${6:Hello Maxel v2}\" (level: 1, size: 36..64, weight: 900)",
       "  }",
       "}"
     ],
-    "description": "Scaffold a full Maxel v0.11 app"
+    "description": "Scaffold a Maxel v2.0 responsive app"
+  },
+  "Maxel Swatch / Underline Tabs": {
+    "prefix": "mx-tabs-swatches",
+    "body": [
+      "tabs (variant: \"${1|swatches,underline,pills|}\") {",
+      "  tab \"${2:Ocean}\" (active: true, swatch: ${3:#2563EB}) {",
+      "    text \"${4:Tab content}\"",
+      "  }",
+      "  tab \"${5:Emerald}\" (swatch: ${6:#0F766E}) {",
+      "    text \"${7:Second tab content}\"",
+      "  }",
+      "}"
+    ],
+    "description": "Insert editorial tabs with optional color swatches"
+  },
+  "Maxel Minimal Table": {
+    "prefix": "mx-table-minimal",
+    "body": [
+      "table (cols: (\"${1:Metric}\", \"${2:Value}\", \"${3:Note}\"), variant: \"${4|minimal,striped,cards|}\", sortable: true) {",
+      "  tr (\"${5:Latency}\", \"${6:4 ms}\", \"${7:Zero deps}\")",
+      "}"
+    ],
+    "description": "Insert a theme-aware minimal/striped/cards table"
   },
   "Maxel E-Commerce 3D Card": {
     "prefix": "mx-card3d",
     "body": [
-      "card (mode: 3d, depth: 14, tilt: 12, hover: { scale: 1.06 }, radius: 22, pad: 24, gap: 14, glow: #5EEAD4) {",
+      "card (mode: 3d, depth: 12, tilt: 10, hover: { scale: 1.05 }, radius: 22, pad: 24, gap: 14) {",
       "  badge \"${1:PRO}\" (radius: 999)",
-      "  mini3d (mesh: \"${2|orb,prism,ring,core,capsule|}\", material: ${3|glass,gold,chrome,emissive|}, color: #5EEAD4, follow: pointer, ratio: 16/10)",
+      "  mini3d (mesh: \"${2|orb,prism,ring,core,capsule,can,lid|}\", material: ${3|glass,gold,chrome,cream|}, follow: pointer, ratio: 16/10)",
       "  heading \"${4:Product Name}\" (level: 3, size: 22, weight: 800)",
-      "  text \"${5:Short spatial description.}\" (color: theme.muted, size: 14)",
-      "  button \"${6:Buy Now}\" (bg: theme.accent, color: #051012, radius: 11, pad: (10, 16), on click { cart += 1 })",
+      "  text \"${5:Short description.}\" (color: theme.muted, size: 14)",
+      "  button \"${6:Buy Now}\" (bg: theme.accent, color: #FFFFFF, radius: 11, pad: (10, 16), on click { cart += 1 })",
       "}"
     ],
-    "description": "Insert a 3D product card with live mini3d viewport"
+    "description": "Insert a theme-aware 3D product card with mini3d viewport"
   },
   "Maxel 3D Cell Table": {
     "prefix": "mx-table3d",
     "body": [
-      "table (mode: 3d, cell: ${1|zoom,shrink,float|}, depth: 12, cols: (\"${2:Name}\", \"${3:Value}\")) {",
-      "  tr (\"${4:Speed}\", \"${5:5 ms}\")",
+      "table (mode: 3d, cell: ${1|zoom,shrink,float|}, depth: 10, cols: (\"${2:Name}\", \"${3:Value}\")) {",
+      "  tr (\"${4:Speed}\", \"${5:4 ms}\")",
       "}"
     ],
-    "description": "Insert a per-cell 3D zoom/shrink table"
+    "description": "Insert a theme-aware per-cell 3D zoom/shrink table"
   },
   "Maxel Motion Timeline": {
     "prefix": "mx-motion",
     "body": [
-      "motion \"${1:anim}\" (target: \"${2:hero}\", trigger: ${3|timer,scroll,pointer,click|}, duration: ${4:3600}, loop: true, pingpong: true) {",
+      "motion \"${1:anim}\" (target: \"${2:hero}\", trigger: ${3|scroll,timer,pointer,click|}) {",
       "  at 0%   (rotY: 0, y: 0)",
       "  at 100% (rotY: 180, y: -12)",
       "}"

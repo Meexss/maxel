@@ -163,7 +163,7 @@ struct Codegen<'a> {
 impl<'a> Codegen<'a> {
     fn new(program: &'a Program, lang: String) -> Self {
         let mut theme = HashMap::new();
-        // Optional theme preset (`preset: "light" | "minimal" | "corporate" | "editorial" | "bootstrap" | "dark"`)
+        // Optional theme preset (`preset: "auto" | "light" | "minimal" | "corporate" | "editorial" | "bootstrap" | "dark"`)
         let preset_name = program.theme.iter().find(|p| p.name == "preset").and_then(|p| match &p.value {
             Expr::Str(s) => Some(s.as_str()),
             Expr::Ident(s) => Some(s.as_str()),
@@ -171,7 +171,7 @@ impl<'a> Codegen<'a> {
         });
         if let Some(pn) = preset_name {
             let defaults: &[(&str, &str)] = match pn {
-                "light" | "minimal" => &[
+                "auto" | "light" | "minimal" => &[
                     ("bg", "#FFFFFF"),
                     ("surface", "#F8FAFC"),
                     ("border", "#E2E8F0"),
@@ -204,7 +204,7 @@ impl<'a> Codegen<'a> {
                     ("border", "rgba(255, 255, 255, 0.12)"),
                     ("fg", "#F5F8FF"),
                     ("muted", "#9AA6BF"),
-                    ("accent", "#5EEAD4"),
+                    ("accent", "#38BDF8"),
                     ("font", "\"Inter\", system-ui, sans-serif"),
                 ],
             };
@@ -546,7 +546,7 @@ impl<'a> Codegen<'a> {
                         extra_css.push_str(&format!(".{cls}::before{{content:'';position:absolute;left:0;right:0;top:0;height:3.5vw;background:inherit;clip-path:polygon(0 0,50% 100%,100% 0,100% 100%,0 100%);transform:translateY(-99%);pointer-events:none;z-index:0}}"));
                     }
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "wave" => {
-                        extra_css.push_str(&format!(".{cls}::before{{content:'';position:absolute;left:0;right:0;top:0;height:36px;background:inherit;border-radius:48px 48px 0 0;transform:translateY(-99%);pointer-events:none;z-index:0}}"));
+                        extra_css.push_str(&format!(".{cls}::before{{content:'';position:absolute;left:0;right:0;top:0;height:clamp(28px,4.5vw,56px);background:inherit;-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120' preserveAspectRatio='none'%3E%3Cpath fill='%23000' d='M0,64 C240,120 480,0 720,56 C960,112 1200,12 1440,60 L1440,120 L0,120 Z'/%3E%3C/svg%3E\") center/100% 100% no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120' preserveAspectRatio='none'%3E%3Cpath fill='%23000' d='M0,64 C240,120 480,0 720,56 C960,112 1200,12 1440,60 L1440,120 L0,120 Z'/%3E%3C/svg%3E\") center/100% 100% no-repeat;transform:translateY(-99%);pointer-events:none;z-index:0}}"));
                     }
                     _ => {}
                 }
@@ -610,15 +610,24 @@ impl<'a> Codegen<'a> {
                         "flex-direction:row".to_string(),
                         "align-items:center".to_string(),
                         "justify-content:center".to_string(),
-                        "gap:14px".to_string(),
-                        "padding:8px 18px".to_string(),
+                        "flex-wrap:nowrap".to_string(),
+                        "overflow-x:auto".to_string(),
+                        "scrollbar-width:none".to_string(),
+                        "gap:12px".to_string(),
+                        "padding:8px 16px".to_string(),
                         "border-radius:999px".to_string(),
-                        "background:rgba(7,16,32,.66)".to_string(),
+                        "background:rgba(7,16,32,.72)".to_string(),
+                        "color:#F8FAFC".to_string(),
                         "border:1px solid rgba(255,255,255,.16)".to_string(),
                         "backdrop-filter:blur(14px)".to_string(),
                         "-webkit-backdrop-filter:blur(14px)".to_string(),
+                        "box-shadow:0 10px 30px rgba(2,6,23,.22)".to_string(),
+                        "transition:background .22s ease,color .22s ease,border-color .22s ease".to_string(),
                         "z-index:50".to_string(),
                     ]);
+                    extra_css.push_str(&format!(
+                        ".{cls}[data-hdr-theme=light]{{background:rgba(255,255,255,.84)!important;color:#0F172A!important;border-color:rgba(15,23,42,.12)!important;box-shadow:0 10px 28px rgba(15,23,42,.10)!important}}.{cls}[data-hdr-theme=light] a,.{cls}[data-hdr-theme=light] .sc-chapter{{color:inherit}}.{cls}[data-hdr-theme=light] a.is-active,.{cls}[data-hdr-theme=light] nav a.is-active{{background:rgba(15,23,42,.08)}}.{cls}[data-hdr-theme=light] a{{color:#0F172A!important}}.{cls}>*,.{cls} nav,.{cls} nav>*{{white-space:nowrap;flex-shrink:0}}.{cls} nav{{flex-wrap:nowrap!important}}.{cls}::-webkit-scrollbar{{display:none}}"
+                    ));
                 } else {
                     match self.prop(node, "sticky") {
                         Some(Expr::Ident(s)) if s == "top" => hdecls.push("position:sticky;top:0".to_string()),
@@ -630,7 +639,8 @@ impl<'a> Codegen<'a> {
                 hdecls.extend(decls);
                 let body = self.render_children(node);
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", hdecls.join(";")));
-                format!("<header class=\"{cls}\"{id_attr}{data_id_attr}{mot}>{body}</header>")
+                let hdr_cls = if is_floating { format!("{cls} sc-hdr-float") } else { cls.clone() };
+                format!("<header class=\"{hdr_cls}\"{id_attr}{data_id_attr}{mot}>{body}</header>")
             }
             "nav" => {
                 let mot = self.motion_attrs(node);
@@ -847,6 +857,10 @@ impl<'a> Codegen<'a> {
                 let mut btns = String::new();
                 let mut panels = String::new();
                 let gap = self.prop(node, "gap").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "6px".into());
+                let variant = match self.prop(node, "variant") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.as_str(),
+                    _ => "pills",
+                };
                 let mut active_idx = 0usize;
                 for (i, ch) in node.children.iter().enumerate() {
                     if ch.kind == "tab" && matches!(self.prop(ch, "active"), Some(Expr::Bool(true))) {
@@ -868,18 +882,36 @@ impl<'a> Codegen<'a> {
                         self.handlers.push((bid.clone(), body));
                         btn_id_attr = format!(" data-sc-id=\"{bid}\" data-sc-click-id=\"{bid}\"");
                     }
-                    btns.push_str(&format!("<button type=\"button\" role=\"tab\" class=\"sc-tab-btn\" data-sc-tab-idx=\"{i}\" aria-selected=\"{sel}\"{btn_id_attr}>{label}</button>"));
+                    let swatch_html = match self.prop(ch, "swatch") {
+                        Some(Expr::Color(c)) | Some(Expr::Str(c)) | Some(Expr::Ident(c)) => {
+                            format!("<span class=\"sc-tab-dot\" style=\"background:{}\" aria-hidden=\"true\"></span>", html_escape(c))
+                        }
+                        _ => String::new(),
+                    };
+                    btns.push_str(&format!("<button type=\"button\" role=\"tab\" class=\"sc-tab-btn\" data-sc-tab-idx=\"{i}\" aria-selected=\"{sel}\"{btn_id_attr}>{swatch_html}{label}</button>"));
                     panels.push_str(&format!("<div role=\"tabpanel\" class=\"sc-tab-panel\" data-sc-panel-idx=\"{i}\"{hid}>{pbody}</div>"));
                 }
+                let def_accent = if self.is_light() { "#2563EB" } else { "#38BDF8" };
                 let (tbd, tbg, tfg, tact, tabg) = if self.is_light() {
-                    ("#E2E8F0", "#F1F5F9", "#475569", self.theme_get("accent", "#2563EB"), "#FFFFFF")
+                    ("#E2E8F0", "#F1F5F9", "#475569", self.theme_get("accent", def_accent), "#FFFFFF")
                 } else {
-                    ("rgba(255,255,255,.12)", "rgba(255,255,255,.06)", "#9AA6BF", self.theme_get("accent", "#5EEAD4"), "rgba(255,255,255,.12)")
+                    ("rgba(255,255,255,.12)", "rgba(255,255,255,.06)", "#CBD5E1", self.theme_get("accent", def_accent), "rgba(255,255,255,.14)")
+                };
+                let bar_css = match variant {
+                    "underline" => format!(
+                        ".{cls} .sc-tab-bar{{display:flex;flex-wrap:wrap;gap:calc({gap} + 10px);padding:0;background:transparent;border:0;border-bottom:1px solid {tbd};width:100%}}.{cls} .sc-tab-btn{{border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:{tfg};font:600 14.5px/1.2 inherit;padding:10px 4px;border-radius:0;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:color .16s,border-color .16s}}.{cls} .sc-tab-btn[aria-selected=true]{{background:transparent;color:{tact};border-bottom-color:{tact};box-shadow:none}}"
+                    ),
+                    "swatches" => format!(
+                        ".{cls} .sc-tab-bar{{display:flex;flex-wrap:wrap;gap:8px;padding:0;background:transparent;border:0;width:fit-content}}.{cls} .sc-tab-btn{{border:1px solid {tbd};background:{tbg};color:{tfg};font:600 14px/1.2 inherit;padding:9px 14px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:background .16s,color .16s,border-color .16s,box-shadow .16s}}.{cls} .sc-tab-btn[aria-selected=true]{{background:{tabg};color:{tact};border-color:{tact};box-shadow:0 2px 10px color-mix(in srgb,{tact} 20%,transparent)}}"
+                    ),
+                    _ => format!(
+                        ".{cls} .sc-tab-bar{{display:flex;flex-wrap:wrap;gap:{gap};padding:5px;border-radius:12px;background:{tbg};border:1px solid {tbd};width:fit-content;max-width:100%}}.{cls} .sc-tab-btn{{border:0;background:transparent;color:{tfg};font:600 14px/1.2 inherit;padding:9px 16px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:background .16s,color .16s}}.{cls} .sc-tab-btn[aria-selected=true]{{background:{tabg};color:{tact};box-shadow:0 1px 4px rgba(0,0,0,.12)}}"
+                    ),
                 };
                 self.css_rules.push(format!(
-                    ".{cls}{{width:100%;display:flex;flex-direction:column;gap:16px}}.{cls} .sc-tab-bar{{display:flex;flex-wrap:wrap;gap:{gap};padding:5px;border-radius:12px;background:{tbg};border:1px solid {tbd};width:fit-content}}.{cls} .sc-tab-btn{{border:0;background:transparent;color:{tfg};font:600 14px/1.2 inherit;padding:9px 16px;border-radius:9px;cursor:pointer;transition:background .16s,color .16s}}.{cls} .sc-tab-btn[aria-selected=true]{{background:{tabg};color:{tact};box-shadow:0 1px 4px rgba(0,0,0,.12)}}.{cls} .sc-tab-panel{{display:flex;flex-direction:column;gap:14px}}"
+                    ".{cls}{{width:100%;display:flex;flex-direction:column;gap:16px}}{bar_css}.{cls} .sc-tab-dot{{width:12px;height:12px;border-radius:999px;flex:0 0 12px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.16)}}.{cls} .sc-tab-panel{{display:flex;flex-direction:column;gap:14px}}[data-sc-hdr-theme=light] .{cls} .sc-tab-btn{{color:#475569}}[data-sc-hdr-theme=light] .{cls} .sc-tab-btn[aria-selected=true]{{color:{tact}}}"
                 ));
-                format!("<div class=\"{cls} sc-tabs\" data-sc-tabs=\"1\"{data_id_attr}{mot}><div class=\"sc-tab-bar\" role=\"tablist\">{btns}</div><div class=\"sc-tab-panels\">{panels}</div></div>")
+                format!("<div class=\"{cls} sc-tabs\" data-sc-tabs=\"1\" data-sc-tab-variant=\"{variant}\"{data_id_attr}{mot}><div class=\"sc-tab-bar\" role=\"tablist\">{btns}</div><div class=\"sc-tab-panels\">{panels}</div></div>")
             }
             "chapter" => {
                 let mut cdecls = vec![
@@ -1289,15 +1321,21 @@ impl<'a> Codegen<'a> {
                 if is3d {
                     let depth = self.depth_px(node, 14);
                     let tilt = self.tilt_deg(node, 11.0);
-                    let wall = make_slab_extrusion(depth, "#09101d", "#243b5c");
+                    let (w1, w2, card_bd, card_sh) = if self.is_light() {
+                        ("#E2E8F0", "#CBD5E1", "rgba(15,23,42,0.08)", "0 12px 32px rgba(15,23,42,0.10)")
+                    } else {
+                        ("#0F172A", "#334155", "rgba(255,255,255,0.08)", "0 16px 48px rgba(0,0,0,0.28)")
+                    };
+                    let wall = make_slab_extrusion(depth, w1, w2);
                     let hover_scale = match self.prop(node, "hover") {
                         Some(Expr::Object(props)) => prop_num(props, "scale").unwrap_or(1.075),
                         _ => 1.075,
                     };
                     let dz = (hover_scale - 1.0).max(0.02);
-                    let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                    let def_accent = if self.is_light() { "#2563EB" } else { "#38BDF8" };
+                    let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", def_accent));
                     decls.push(format!(
-                        "transform-style:preserve-3d;transform:perspective(1150px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) translateZ(calc(var(--lz,0px) * var(--sc-depth,1))) scale(calc(1 + var(--lsc,0) * {dz:.3} * var(--sc-depth,1)));box-shadow:0 16px 48px rgba(0,0,0,0.28),0 0 0 1px rgba(255,255,255,0.06);transition:transform .32s cubic-bezier(.2,1.25,.32,1),box-shadow .32s ease,border-color .28s ease;will-change:transform"
+                        "transform-style:preserve-3d;transform:perspective(1150px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) translateZ(calc(var(--lz,0px) * var(--sc-depth,1))) scale(calc(1 + var(--lsc,0) * {dz:.3} * var(--sc-depth,1)));box-shadow:{card_sh},0 0 0 1px {card_bd};transition:transform .32s cubic-bezier(.2,1.25,.32,1),box-shadow .32s ease,border-color .28s ease;will-change:transform"
                     ));
                     let expandable = !matches!(self.prop(node, "expandable"), Some(Expr::Bool(false)));
                     if expandable {
@@ -1307,7 +1345,7 @@ impl<'a> Codegen<'a> {
                         attrs.push_str(&format!(" data-sc-3d=\"card\" data-sc-tilt=\"{tilt}\""));
                     }
                     extra_css.push_str(&format!(
-                        ".{cls}:hover{{--lz:64px;--lsc:1;z-index:12;border-color:{accent};box-shadow:{wall},0 30px 76px rgba(0,0,0,.64),0 0 42px rgba(94,234,212,.26)}}\
+                        ".{cls}:hover{{--lz:48px;--lsc:1;z-index:12;border-color:{accent};box-shadow:{wall},0 24px 60px rgba(15,23,42,.24),0 0 36px color-mix(in srgb,{accent} 24%,transparent)}}\
 .{cls}:hover .sc-exp-btn{{opacity:1;transform:translateZ(calc(38px * var(--sc-depth,1))) scale(1)}}\
 .{cls}>*{{transition:transform .34s cubic-bezier(.2,1.25,.32,1)}}\
 .{cls}:hover>figure{{transform:translateZ(calc(40px * var(--sc-depth,1))) scale(1.04)}}\
@@ -1410,7 +1448,7 @@ impl<'a> Codegen<'a> {
                 };
                 let bg = self.prop(node, "bg").map(|e| self.css_bg_val(e)).unwrap_or_else(|| if self.is_light() { "#FFFFFF".into() } else { "rgba(15,22,36,0.92)".into() });
                 let fg = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("fg", "#F4F7FC"));
-                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                 let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "12px".into());
                 let mot = self.motion_attrs(node);
                 if input_type == "range" {
@@ -1421,9 +1459,10 @@ impl<'a> Codegen<'a> {
                     ));
                     format!("<label class=\"{cls}\"{data_id_attr}{mot}>{label_html}<input class=\"sc-in-range\" type=\"range\" placeholder=\"{placeholder}\"{range_attrs}{name_attr}{bind_attr}></label>")
                 } else if is3d {
-                    let wall = make_slab_extrusion(depth, "#0a1626", &accent);
+                    let (i_wall, i_bd) = if self.is_light() { ("#CBD5E1", "#CBD5E1") } else { ("#0F172A", "rgba(255,255,255,.16)") };
+                    let wall = make_slab_extrusion(depth, i_wall, &accent);
                     self.css_rules.push(format!(
-                        ".{cls}{{display:flex;flex-direction:column;gap:8px;width:100%;transform-style:preserve-3d;transform:perspective(950px) rotateX(calc(var(--rx,4deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-4deg) * var(--sc-depth,1)));transition:transform .28s cubic-bezier(.2,1.3,.3,1);will-change:transform}}.{cls}:focus-within{{transform:perspective(950px) rotateX(0deg) rotateY(0deg) translateZ(calc(18px * var(--sc-depth,1))) scale(1.015)}}.{cls} .sc-in-field{{width:100%;padding:15px 18px;border-radius:{radius};border:1px solid rgba(255,255,255,.16);background:{bg};color:{fg};font:600 16px/1.2 inherit;outline:none;box-shadow:{wall};transition:border-color .22s ease,box-shadow .22s ease}}.{cls} .sc-in-field:focus{{border-color:{accent};box-shadow:0 0 0 3px rgba(94,234,212,.22),{wall}}}"
+                        ".{cls}{{display:flex;flex-direction:column;gap:8px;width:100%;transform-style:preserve-3d;transform:perspective(950px) rotateX(calc(var(--rx,4deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-4deg) * var(--sc-depth,1)));transition:transform .28s cubic-bezier(.2,1.3,.3,1);will-change:transform}}.{cls}:focus-within{{transform:perspective(950px) rotateX(0deg) rotateY(0deg) translateZ(calc(18px * var(--sc-depth,1))) scale(1.015)}}.{cls} .sc-in-field{{width:100%;padding:15px 18px;border-radius:{radius};border:1px solid {i_bd};background:{bg};color:{fg};font:600 16px/1.2 inherit;outline:none;box-shadow:{wall};transition:border-color .22s ease,box-shadow .22s ease}}.{cls} .sc-in-field:focus{{border-color:{accent};box-shadow:0 0 0 3px color-mix(in srgb,{accent} 22%,transparent),{wall}}}"
                     ));
                     format!("<label class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{data_id_attr}{mot}>{label_html}<input class=\"sc-in-field\" type=\"{input_type}\" placeholder=\"{placeholder}\"{range_attrs}{name_attr}{req_attr}{bind_attr}></label>")
                 } else {
@@ -1458,11 +1497,11 @@ impl<'a> Codegen<'a> {
                 };
                 let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| if self.is_light() { "#FFFFFF".into() } else { "rgba(15,22,36,0.92)".into() });
                 let fg = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("fg", "#F4F7FC"));
-                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                 let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "12px".into());
                 let tbd = if self.is_light() { "#CBD5E1" } else { "rgba(255,255,255,.16)" };
                 let mot = self.motion_attrs(node);
-                let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(depth, "#0a1626", &accent)) } else { String::new() };
+                let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(depth, if self.is_light() { "#CBD5E1" } else { "#0F172A" }, &accent)) } else { String::new() };
                 let attr3d = if is3d { format!(" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"") } else { String::new() };
                 let xf = if is3d { "transform-style:preserve-3d;transform:perspective(950px) rotateX(var(--rx,4deg)) rotateY(var(--ry,-4deg));transition:transform .28s cubic-bezier(.2,1.3,.3,1);will-change:transform" } else { "" };
                 self.css_rules.push(format!(
@@ -1502,12 +1541,12 @@ impl<'a> Codegen<'a> {
                 };
                 let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| if self.is_light() { "#FFFFFF".into() } else { "rgba(15,22,36,0.95)".into() });
                 let fg = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("fg", "#F4F7FC"));
-                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                 let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "12px".into());
                 let sbd = if self.is_light() { "#CBD5E1" } else { "rgba(255,255,255,.16)" };
                 let (obg, ofg) = if self.is_light() { ("#FFFFFF", "#0F172A") } else { ("#0F1626", "#F5F8FF") };
                 let mot = self.motion_attrs(node);
-                let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(depth, "#0a1626", &accent)) } else { String::new() };
+                let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(depth, if self.is_light() { "#CBD5E1" } else { "#0F172A" }, &accent)) } else { String::new() };
                 let attr3d = if is3d { format!(" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"") } else { String::new() };
                 let xf = if is3d { "transform-style:preserve-3d;transform:perspective(950px) rotateX(var(--rx,4deg)) rotateY(var(--ry,-4deg));transition:transform .28s cubic-bezier(.2,1.3,.3,1);will-change:transform" } else { "" };
                 self.css_rules.push(format!(
@@ -1522,11 +1561,16 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Ident(st)) => format!(" data-sc-bind-bool=\"{st}\""),
                     _ => String::new(),
                 };
-                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                 let mot = self.motion_attrs(node);
-                let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(6, "#081220", "rgba(255,255,255,.14)")) } else { String::new() };
+                let (tw_bg, tw_bd, tw_fg, tw_tr) = if self.is_light() {
+                    ("#FFFFFF", "#CBD5E1", "#0F172A", "#E2E8F0")
+                } else {
+                    ("rgba(15,22,36,.8)", "rgba(255,255,255,.12)", "#E6EDF7", "rgba(255,255,255,.14)")
+                };
+                let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(6, if self.is_light() { "#CBD5E1" } else { "#0F172A" }, tw_bd)) } else { String::new() };
                 self.css_rules.push(format!(
-                    ".{cls}{{display:inline-flex;align-items:center;gap:12px;cursor:pointer;user-select:none;font:600 14.5px/1.2 inherit;color:#e6edf7;padding:8px 14px;border-radius:14px;background:rgba(15,22,36,.8);border:1px solid rgba(255,255,255,.12);{wall}}}.{cls} input{{position:absolute;opacity:0;pointer-events:none}}.{cls} .sc-sw-track{{position:relative;width:48px;height:26px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);transition:background .22s ease;box-shadow:inset 0 2px 5px rgba(0,0,0,.45)}}.{cls} .sc-sw-knob{{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 3px 6px rgba(0,0,0,.45);transition:transform .28s cubic-bezier(.2,1.5,.3,1)}}.{cls} input:checked + .sc-sw-track{{background:{accent}}}.{cls} input:checked + .sc-sw-track .sc-sw-knob{{transform:translateX(22px)}}"
+                    ".{cls}{{display:inline-flex;align-items:center;gap:12px;cursor:pointer;user-select:none;font:600 14.5px/1.2 inherit;color:{tw_fg};padding:8px 14px;border-radius:14px;background:{tw_bg};border:1px solid {tw_bd};{wall}}}.{cls} input{{position:absolute;opacity:0;pointer-events:none}}.{cls} .sc-sw-track{{position:relative;width:48px;height:26px;border-radius:999px;background:{tw_tr};border:1px solid {tw_bd};transition:background .22s ease}}.{cls} .sc-sw-knob{{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.22);transition:transform .28s cubic-bezier(.2,1.5,.3,1)}}.{cls} input:checked + .sc-sw-track{{background:{accent};border-color:{accent}}}.{cls} input:checked + .sc-sw-track .sc-sw-knob{{transform:translateX(22px)}}"
                 ));
                 format!("<label class=\"{cls}\"{mot}><input type=\"checkbox\"{bind_attr}><span class=\"sc-sw-track\"><span class=\"sc-sw-knob\"></span></span><span>{label_html}</span></label>")
             }
@@ -1550,12 +1594,12 @@ impl<'a> Codegen<'a> {
                     _ => "cover",
                 };
                 let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "20px".into());
-                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", if self.is_light() { "#2563EB" } else { "#38BDF8" }));
                 let mot = self.motion_attrs(node);
                 let max_w = self.prop(node, "maxWidth").map(|e| format!("max-width:{};", self.css_val(e, "px"))).unwrap_or_default();
                 let depth_fx = matches!(self.prop(node, "depthEffect"), Some(Expr::Bool(true)));
                 if is3d {
-                    let wall = make_slab_extrusion(depth, "#091321", &accent);
+                    let wall = make_slab_extrusion(depth, if self.is_light() { "#CBD5E1" } else { "#0F172A" }, &accent);
                     let par_css = if depth_fx {
                         format!(".{cls} img{{width:100%;height:100%;object-fit:{fit};display:block;transform:scale(1.12) translate3d(calc((var(--lgx,50%) - 50%) * -0.18),calc((var(--lgy,50%) - 50%) * -0.18),0);transition:transform .22s ease-out}}")
                     } else {
@@ -1903,7 +1947,7 @@ impl<'a> Codegen<'a> {
                     } else if self.is_light() {
                         "background:radial-gradient(circle at 50% 42%,rgba(15,23,42,0.04),rgba(241,245,249,0) 70%)".to_string()
                     } else {
-                        "background:radial-gradient(circle at 50% 42%,rgba(94,234,212,0.14),rgba(8,11,18,0) 68%)".to_string()
+                        "background:radial-gradient(circle at 50% 42%,color-mix(in srgb, var(--sc-accent,#38BDF8) 14%, transparent),rgba(8,11,18,0) 68%)".to_string()
                     };
                     decls.push(format!("position:relative;width:100%;flex:1 1 360px;aspect-ratio:{ratio};min-height:300px;border-radius:28px;overflow:hidden;{bg_css}"));
                 }
@@ -4352,8 +4396,17 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
 @keyframes scSqueezeY{{0%,100%{{scale:1 1}}50%{{scale:1.05 .92}}}}\
 @keyframes scOrbitArc{{0%{{translate:0 0;rotate:0deg}}25%{{translate:16px -14px;rotate:2deg}}50%{{translate:0 -22px;rotate:0deg}}75%{{translate:-16px -14px;rotate:-2deg}}100%{{translate:0 0;rotate:0deg}}}}"
     );
+    let is_auto_preset = program.theme.iter().any(|p| p.name == "preset" && matches!(&p.value, Expr::Str(s) | Expr::Ident(s) if s == "auto"));
+    let auto_theme_css = if is_auto_preset {
+        "@media(prefers-color-scheme:dark){:root:not([data-maxel-theme=light]){--sc-bg:#0B1120;--sc-surface:#111A2E;--sc-border:rgba(148,163,184,.22);--sc-fg:#F1F5F9;--sc-muted:#94A3B8}html:not([data-maxel-theme=light]),html:not([data-maxel-theme=light]) body{background:#0B1120;color:#F1F5F9}html:not([data-maxel-theme=light]) article:not(.sc-prose){background:#111A2E;border-color:rgba(148,163,184,.22);color:#F1F5F9}html:not([data-maxel-theme=light]) table th{color:#94A3B8;border-color:rgba(148,163,184,.22)}html:not([data-maxel-theme=light]) table td{color:#F1F5F9;border-color:rgba(148,163,184,.14)}}"
+    } else {
+        ""
+    };
+    let mobile_polish_css = ":focus-visible{outline:2px solid var(--sc-accent,#2563EB);outline-offset:2px}@media(max-width:720px){section{padding-inline:clamp(16px,5vw,28px)!important}header.sc-hdr-float{max-width:94vw!important;padding:6px 10px!important;gap:8px!important;flex-wrap:nowrap!important;justify-content:flex-start!important}header.sc-hdr-float nav{gap:4px!important;flex-wrap:nowrap!important}[data-sc-pin=\"1\"]{min-height:auto!important}[data-sc-pin=\"1\"]>div{position:relative!important;height:auto!important;overflow:visible!important}[data-sc-horiz=\"1\"]{flex-wrap:wrap!important;width:100%!important;transform:none!important}table th,table td{padding:11px 12px!important;font-size:14px!important}}@media(max-width:520px){header.sc-hdr-float .sc-chapter{display:none!important}}";
+    let theme_surface = cg.theme_get("surface", if cg.is_light() { "#F8FAFC" } else { "rgba(14,20,34,.82)" });
+    let theme_border = cg.theme_get("border", if cg.is_light() { "#E2E8F0" } else { "rgba(255,255,255,.12)" });
     let css = format!(
-        "*,*::before,*::after{{box-sizing:border-box}}:root{{--sc-depth:1;--sc-accent:{theme_accent}}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}{body_bg_css}-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
+        "*,*::before,*::after{{box-sizing:border-box}}:root{{--sc-depth:1;--sc-bg:{bg};--sc-surface:{theme_surface};--sc-border:{theme_border};--sc-fg:{fg};--sc-accent:{theme_accent}}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}{body_bg_css}-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}{auto_theme_css}{mobile_polish_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
         cg.css_rules.join("\n")
     );
     files.push(("app.css".into(), css.clone()));
@@ -4392,13 +4445,13 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       const src = this.getAttribute("src") || "";
       const href = this.getAttribute("href") || "#";
       const wrap = document.createElement("article");
-      wrap.style.cssText = `font-family:Inter,system-ui,sans-serif;border-radius:20px;padding:18px;background:rgba(14,20,34,.92);border:1px solid rgba(255,255,255,.14);color:#f5f8ff;display:flex;flex-direction:column;gap:12px;transition:transform .28s cubic-bezier(.2,1.25,.32,1),box-shadow .28s ease;max-width:340px`;
+      wrap.style.cssText = `font-family:Inter,system-ui,sans-serif;border-radius:20px;padding:18px;background:var(--sc-surface,#FFFFFF);border:1px solid var(--sc-border,rgba(15,23,42,.12));color:var(--sc-fg,#0F172A);display:flex;flex-direction:column;gap:12px;transition:transform .28s cubic-bezier(.2,1.25,.32,1),box-shadow .28s ease;max-width:340px`;
       wrap.onpointermove = (e) => {{
         const r = wrap.getBoundingClientRect();
         const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
         const ny = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
-        wrap.style.transform = `perspective(900px) rotateX(${{-ny*10}}deg) rotateY(${{nx*10}}deg) translateZ(20px) scale(1.03)`;
-        wrap.style.boxShadow = `0 24px 54px rgba(0,0,0,.58), 0 0 28px ${{accent}}44`;
+        wrap.style.transform = `perspective(900px) rotateX(${{-ny*8}}deg) rotateY(${{nx*8}}deg) translateZ(16px) scale(1.02)`;
+        wrap.style.boxShadow = `0 20px 44px rgba(15,23,42,.16), 0 0 24px color-mix(in srgb, ${{accent}} 26%, transparent)`;
       }};
       wrap.onpointerleave = () => {{ wrap.style.transform = ""; wrap.style.boxShadow = ""; }};
       const safeUrl = (u) => safeEmbedUrl(u);
@@ -4417,7 +4470,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       pr.style.cssText = `color:${{accent}};font-size:17px`; pr.textContent = `${{price}} ${{currency}}`.trim();
       const cta = document.createElement("a");
       cta.href = safeUrl(href);
-      cta.style.cssText = `background:${{accent}};color:#051012;text-decoration:none;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px`;
+      cta.style.cssText = `background:${{accent}};color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px`;
       cta.textContent = this.getAttribute("cta") || "Buy";
       row.append(pr, cta); wrap.append(ttl, row);
       this.appendChild(wrap);
@@ -5670,7 +5723,7 @@ __STAGES__
     const canvas = host.querySelector("canvas");
     const gl = canvas.getContext("webgl2", { antialias: true, powerPreference: "high-performance", alpha: true, premultipliedAlpha: false });
     if (!gl) {
-      if (!cfg.alpha) host.style.background = "radial-gradient(circle at 50% 42%, rgba(94,234,212,0.22), rgba(7,9,15,0.96) 70%)";
+      if (!cfg.alpha) host.style.background = "radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--sc-accent,#38BDF8) 22%, transparent), rgba(7,9,15,0.96) 70%)";
       canvas.remove();
       const fb = document.createElement("div");
       fb.style.cssText = "position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#cbd5e1;font-size:14px;pointer-events:none";

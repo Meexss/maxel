@@ -1,0 +1,64 @@
+meta {
+  title: "Maxel v2.0 — Clean Universal Web Showcase"
+  lang: "en"
+  description: "Zero-dependency, zero-3D flagship landing demonstrating Maxel v2.0 preset:auto, adaptive floating glass header, swatch tabs, SVG wave divider, minimal tables, and mobile polish."
+  fonts: "Inter:400,500,600,700,800,900"
+}
+
+theme {
+  preset: "auto"
+}
+
+page "/" {
+  state plan_color = "#2563EB"
+  state email = ""
+
+  header (floating: true) {
+    badge "MAXEL v2.0" (bg: theme.accent, color: #FFFFFF, radius: 999)
+    nav (gap: 8) {
+      link "Overview" (href: "#hero", size: 13, pad: (5, 10))
+      link "Palette" (href: "#palette", size: 13, pad: (5, 10))
+      link "Specs" (href: "#specs", size: 13, pad: (5, 10))
+    }
+    chapter
+  }
+
+  section hero (full: true, minHeight: 82vh, pad: (108, 48, 64, 48), gap: 20, theme: "light") {
+    badge "ZERO 3D BUNDLE · 0 BYTES WEBGL" (bg: rgba(37,99,235,0.10), color: #2563EB, radius: 999)
+    heading "Simple web apps that look designed from line one." (level: 1, size: 36..64, weight: 900)
+    text "Maxel v2.0 delivers theme-aware tables, adaptive floating headers, swatch tabs, SVG wave dividers, system dark/light mode, and mobile-first defaults in a single file." (size: 18, color: theme.muted)
+    row (gap: 12, wrap: true) {
+      button "Explore Specs" (bg: theme.accent, color: #FFFFFF, radius: 12, pad: (12, 22))
+      theme_toggle "Theme"
+    }
+  }
+
+  section palette (full: true, divider: wave, compact: true, pad: (56, 48), bg: #F8FAFC, gap: 20, theme: "light") {
+    heading "Built-in Swatch & Underline Tabs" (level: 2, size: 28..40, weight: 800, color: #0F172A)
+    tabs (variant: "swatches") {
+      tab "Cobalt" (active: true, swatch: #2563EB, on select { plan_color = "#2563EB" }) {
+        text "Balanced SaaS default accent — crisp contrast in both light and dark modes." (size: 16, color: #475569)
+      }
+      tab "Emerald" (swatch: #0F766E, on select { plan_color = "#0F766E" }) {
+        text "Editorial calm green suited for docs, publishing, and fintech products." (size: 16, color: #475569)
+      }
+      tab "Amber" (swatch: #B45309, on select { plan_color = "#B45309" }) {
+        text "Warm craft tone for e-commerce, food, and lifestyle storefronts." (size: 16, color: #475569)
+      }
+    }
+  }
+
+  section specs (full: true, compact: true, pad: (56, 48), bg: #FFFFFF, gap: 22, theme: "light") {
+    heading "Benchmarks & Specifications" (level: 2, size: 28..40, weight: 800, color: #0F172A)
+    table (cols: ("Metric", "Maxel v2.0", "Typical JS Stack"), variant: "minimal", sortable: true) {
+      tr ("Runtime dependencies", "0", "300+ npm packages")
+      tr ("3D overhead (when unused)", "0 B", "500 KB+ bundle")
+      tr ("Cold rebuild time", "4 ms", "1,800 ms")
+      tr ("Mobile safe defaults", "Built-in", "Manual media queries")
+    }
+    row (gap: 12, wrap: true, align: end) {
+      input "Work email" (type: email, placeholder: "you@company.com", bind: email)
+      button "Get Started" (bg: #2563EB, color: #FFFFFF, radius: 12, pad: (12, 22))
+    }
+  }
+}

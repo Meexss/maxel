@@ -637,7 +637,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.10.0 — universal AI-native web language (theme-aware minimal/striped/cards tables, ::before dividers, --sc-accent, compact sections, zero #5EEAD4 hardcode + optional 3D)\n\n\
+        "maxel v2.0.0 — universal AI-native web language (zero hardcodes, preset:auto, adaptive floating HUD, tabs swatches/underline, mobile polish, SVG wave dividers, minimal tables + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1933,6 +1933,62 @@ page "/" {
         assert!(!css.contains("#93A0B8"));
         // 2D minimal table has 0 sc-cell-in wrappers; only the 1 cell in spec3d table should have it
         assert_eq!(html.matches("sc-cell-in").count(), 2);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn v20_universal_polish_and_auto_theme() {
+        let src = r##"
+meta { title: "Maxel v2.0 Landing" }
+theme { preset: "auto" }
+page "/" {
+  header (floating: true) {
+    badge "MAXEL v2" (bg: theme.accent, color: #FFFFFF, radius: 999)
+    nav (gap: 12) {
+      link "Overview" (href: "#hero", size: 13)
+      link "Specs" (href: "#specs", size: 13)
+    }
+    chapter
+  }
+  section hero (full: true, minHeight: 75vh, pad: 48, gap: 18, theme: "light") {
+    heading "Clean web by default" (level: 1, size: 36..60, weight: 800)
+    tabs (variant: "swatches") {
+      tab "Ocean" (active: true, swatch: #2563EB) {
+        text "Primary blue palette"
+      }
+      tab "Forest" (swatch: #0F766E) {
+        text "Editorial green palette"
+      }
+    }
+  }
+  section specs (theme: "light", divider: wave, compact: true, bg: #F8FAFC) {
+    table (cols: ("Metric", "Value"), variant: "minimal") {
+      tr ("3D bundle", "0 B")
+      tr ("Build time", "4 ms")
+    }
+  }
+}
+"##;
+        let tokens = lexer::tokenize(src).expect("lex v2.0");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse v2.0");
+        let diags = checker::check_program(&prog);
+        let errs: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errs.is_empty(), "expected 0 errors, got: {errs:#?}");
+        let tmp = env::temp_dir().join("maxel_test_v20");
+        let _ = fs::remove_dir_all(&tmp);
+        codegen::build_to_dir(&prog, &tmp).expect("build v2.0");
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let css = fs::read_to_string(tmp.join("app.css")).unwrap();
+        assert!(html.contains("sc-hdr-float"));
+        assert!(html.contains("data-sc-tab-variant=\"swatches\""));
+        assert!(html.contains("sc-tab-dot"));
+        assert!(css.contains("[data-hdr-theme=light]"));
+        assert!(css.contains("prefers-color-scheme:dark"));
+        assert!(css.contains("@media(max-width:720px)"));
+        assert!(css.contains(":focus-visible"));
+        assert!(css.contains("data:image/svg+xml"));
+        assert!(!css.contains("#5EEAD4"));
+        assert!(!css.contains("rgba(94,234,212"));
         let _ = fs::remove_dir_all(&tmp);
     }
 }

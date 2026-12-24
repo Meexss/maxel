@@ -2,6 +2,22 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v2.0.0 — 2026-12-24
+**Universal Polish release — designed for every website, not just 3D.**
+- **Zero remaining dark/neon hardcodes across ALL core UI nodes**:
+  - Replaced legacy `#5EEAD4` dark preset default with balanced `#38BDF8`, and eliminated hardcoded `#09101d` / `#0a1626` / `rgba(94,234,212,...)` across `card (mode: 3d)`, `input (mode: 3d)`, `textarea (mode: 3d)`, `select (mode: 3d)`, `toggle`, `image (mode: 3d)`, `stage` fallback, and `<maxel-product>`.
+- **Adaptive floating header (`header (floating: true)`)**:
+  - Automatically switches to frosted light glass (`rgba(255,255,255,.84)`, dark `#0F172A` ink) over `section (theme: "light")` and frosted dark glass over dark sections, with single-row horizontal scroll on phones.
+- **Editorial `tabs` (`variant: "pills" | "underline" | "swatches"`)**:
+  - New `swatch: #HEX` prop on `tab` renders crisp colored dot indicators right inside the button, with light/dark section contrast support.
+- **System theme (`theme { preset: "auto" }`) & true SVG `divider: wave`**:
+  - `preset: "auto"` honors `@media (prefers-color-scheme: dark)` automatically (while respecting explicit `theme_toggle`).
+  - `divider: wave` now renders a smooth inline SVG curve mask via `::before` instead of rounded corners.
+- **Built-in mobile responsiveness & accessibility defaults**:
+  - Added global `@media (max-width: 720px)` polish (safe `pin`/`horizontal` fallback, compact header pill, responsive table & section padding) and `:focus-visible` outlines using `--sc-accent`.
+- **New zero-3D flagship example**: `examples/landing_v2.maxel` (`preset: "auto"`, floating HUD, swatch tabs, SVG wave divider, minimal table, `stage: 0 B`).
+- **Updated VS Code snippets** for v2.0 (`mx-app`, `mx-tabs-swatches`, `mx-table-minimal`, `mx-header-float`, `mx-card3d`, `mx-motion`).
+
 ## v1.10.0 — 2026-12-24
 - **Theme-aware `table` overhaul (`variant: "minimal" | "striped" | "cards"`)**:
   - **2D tables default to `minimal`**: transparent background, clean `1px solid` horizontal dividers, `tabular-nums`, automatic right-aligned numeric cells (`sc-num`), soft full-row hover highlight — and **3× fewer DOM nodes** (no `.sc-cell-in` / `.sc-cell-tx` wrappers in 2D mode).
