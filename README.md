@@ -93,6 +93,7 @@ cargo build --release
 
 | File | Description |
 |---|---|
+| `examples/docs_site.maxel` | **Docs with `import` & Markdown `prose` (v1.4):** imports `examples/parts/cards.maxel`, native XSS-safe Markdown `prose """..."""` blocks (`editorial` preset, `0 B` WebGL) |
 | `examples/components.maxel` | **Components & `if`/`else` (v1.3):** reusable `StatCard`/`PlanCard` components, reactive `if`/`else` billing toggle & guest/auth banner (`display: contents`, `0 B` WebGL) |
 | `examples/crm.maxel` | **API, Forms & Analytics Hub (v0.14):** `fetch`/`api`, JSON `form` in a `drawer`, live `search`/`sort`, sortable `table`, and built-in zero-GTM analytics inspector |
 | `examples/app.maxel` | **Workspace App (v0.13):** `tabs`/`tab`, `modal` (`Esc` close), `toast`, `state ... persist` (`localStorage`), and `fetch` JSON + `for u in users` |

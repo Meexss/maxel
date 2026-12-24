@@ -1,4 +1,4 @@
-# Maxel Language Specification (v1.3)
+# Maxel Language Specification (v1.4)
 
 Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
 
@@ -6,7 +6,8 @@ It compiles with **zero external Rust dependencies** to a static `dist/` folder:
 
 ## Top-Level Blocks
 
-0. `use "<library-or-url>"` (optional, repeatable) — built-ins: `"bootstrap"`, `"bootstrap-icons"`, `"tailwind"`, `"lucide"`, `"chart.js"`, `"htmx"`, `"alpine"`, `"leaflet"`, or any `.css`/`.js` CDN/local URL (supports `(integrity: "sha384-...")`).
+0. `import "parts/cards.maxel"` (optional, repeatable) — recursive compile-time file inclusion with circular-import protection (depth cap 16) and live-reload tracking in `maxel dev`.
+1. `use "<library-or-url>"` (optional, repeatable) — built-ins: `"bootstrap"`, `"bootstrap-icons"`, `"tailwind"`, `"lucide"`, `"chart.js"`, `"htmx"`, `"alpine"`, `"leaflet"`, or any `.css`/`.js` CDN/local URL (supports `(integrity: "sha384-...")`).
 1. `meta { title: "...", lang: "en" | "ru", description: "...", url: "https://...", image: "...", favicon: "...", fonts: "Inter:400,600,800" }` — emits OpenGraph, Twitter Card, canonical URL, favicon, Google Fonts `<link>`, and `sitemap.xml` when `url` is present.
 2. `theme { preset: "light" | "minimal" | "corporate" | "editorial" | "bootstrap" | "dark", key: value }` — typed tokens referenced as `theme.<key>`. Any key overrides the preset.
 3. `analytics { storage: true, endpoint: "/api/collect", vitals: true, scroll: true, errors: true, forms: true, api: true, outbound: true, respectDnt: true, overlay: true }` — optional built-in first-party analytics (0 cookies, 0 GTM, `Ctrl+Shift+A` / `?maxel-stats` live inspector, JSON/CSV export).
@@ -55,6 +56,8 @@ API & Data:
 | `swatch (...)` | Color picker bound to state | `state`, `colors: ("#...", ...)` |
 | `file "..." (...)` | `.glb` model picker | `accept: ".glb"` |
 | `modal "Title" (...) { ... }` | ARIA dialog modal (`Esc` / backdrop / `×` close) | `show`, `on close { ... }` |
+| `prose """..."""` / `markdown` | Native XSS-safe Markdown → styled HTML block | Headings, `**bold**`, `*italic*`, `` `code` ``, fenced blocks, lists, quotes, safe links |
+| `if <cond> { ... } else { ... }` | Reactive conditional block (`display: contents`) | Static initial `hidden` eval (zero FOUC) |
 | `drawer "Title" (...) { ... }` | Slide-over ARIA panel (`Esc` / backdrop / `×` close) | `side: left \| right`, `width`, `show`, `on close { ... }` |
 | `tabs (...) { tab "..." { ... } }` | ARIA `tablist` / `tabpanel` switcher | `gap`; `tab`: `active: true` |
 | `toast "Message" (...)` | Fixed bottom-right status notification | `variant: info \| success \| warning \| danger`, `show` |

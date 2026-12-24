@@ -1,0 +1,63 @@
+import "parts/cards.maxel"
+use "lucide"
+
+meta {
+  title: "Maxel Docs — import & Markdown prose"
+  lang: "en"
+  description: "Documentation site built from imported components and native XSS-safe Markdown prose blocks (0 B WebGL)."
+  fonts: "Inter:400,500,600,700,800"
+}
+
+theme {
+  preset: "editorial"
+}
+
+page "/" (title: "Maxel v1.4 Docs — import & prose") {
+  header (sticky: top, blur: 12, bg: rgba(250, 249, 246, 0.92), border: #E7E5E4, pad: (14, 24), justify: between) {
+    row (gap: 10, align: center) {
+      icon "book-open" (size: 20, color: theme.accent)
+      text "Maxel Docs" (weight: 800, size: 17, color: theme.fg)
+      badge "v1.4 · EDITORIAL" (bg: #CCFBF1, color: #0F766E, radius: 999)
+    }
+    row (gap: 10, align: center) {
+      link "GitHub" (href: "https://github.com/Meexss/maxel", target: blank)
+      link "Studio" (href: "https://meexss.github.io/maxel/play/", target: blank, variant: button, bg: theme.accent, color: #FFFFFF, pad: (8, 14), radius: 10)
+    }
+  }
+
+  section content (pad: 40..56, gap: 28, maxWidth: 960) {
+    prose """
+# Build Docs & Apps in One Readable Stack
+
+Maxel v1.4 introduces **multi-file `import`**, native **XSS-safe Markdown `prose` blocks**, and a **multi-threaded `maxel dev` server** with automatic reload across imported files and `assets/`.
+
+> No MDX bundler. No Vite plugin chain. Pure Rust compiling clean static HTML in **~2 milliseconds**.
+
+## Quick Start
+
+```bash
+cargo install maxel
+maxel init my-docs --template blog
+maxel dev my-docs/app.maxel -o dist -p 4173
+```
+
+## What's New in v1.4
+
+- **`import "parts/cards.maxel"`** — split large apps into reusable component libraries with circular-import protection.
+- **`prose` / `markdown` blocks** — write headings, **bold**, *italic*, `inline code`, fenced code blocks, blockquotes, lists, and safe [links](https://meexss.github.io/maxel/).
+- **Multi-threaded `maxel dev`** — serves parallel browser requests cleanly with live SSE reload for entry files, imports, and `assets/*`.
+"""
+
+    divider (color: #E7E5E4)
+
+    grid (cols: 3, gap: 16) {
+      FeatureCard (tag: "MODULAR", title: "Compile-time import", desc: "Split components across files with automatic live-reload tracking.", accent: #0F766E)
+      FeatureCard (tag: "SAFE", title: "XSS-safe Markdown", desc: "Escapes every raw tag and rejects javascript: links by default.", accent: #2563EB)
+      FeatureCard (tag: "FAST", title: "Multi-threaded dev", desc: "Handles parallel HTML/CSS/JS/asset loads with zero dropped sockets.", accent: #7C3AED)
+    }
+  }
+
+  footer (pad: 24, border: #E7E5E4) {
+    text "Maxel v1.4 © 2026 Maksim Pavlov — Editorial Docs with import & Markdown prose (0 B WebGL)" (size: 13, color: theme.muted)
+  }
+}

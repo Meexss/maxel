@@ -1,0 +1,7 @@
+component FeatureCard(tag, title, desc, accent) {
+  card (pad: 20, gap: 8, radius: 14, bg: #FFFFFF, border: #E7E5E4) {
+    badge "{tag}" (bg: #F5F5F4, color: accent, radius: 999)
+    heading "{title}" (level: 3, size: 18, weight: 800, color: theme.fg)
+    text "{desc}" (size: 14, color: theme.muted)
+  }
+}

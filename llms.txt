@@ -1,4 +1,4 @@
-# Maxel (v1.3)
+# Maxel (v1.4)
 
 > Universal AI-native declarative web language compiled by a zero-dependency pure-Rust binary (or browser WASM) into clean static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
 
@@ -12,6 +12,7 @@
 ## Syntax Summary (copy into LLM context)
 
 ```maxel
+import "parts/cards.maxel"
 use "bootstrap" | "bootstrap-icons" | "tailwind" | "lucide" | "chart.js" | "htmx" | "alpine" | "leaflet" | "https://..."
 meta { title: "...", lang: "en"|"ru", description: "...", url: "https://...", fonts: "Inter:400,600,800" }
 theme { preset: "light"|"minimal"|"corporate"|"editorial"|"bootstrap"|"dark", accent: #2563EB }
@@ -44,6 +45,7 @@ page "/" (title: "...") {
     tabs (gap: 6) { tab "First" (active: true) { ... } tab "Second" { ... } }
     StatCard (label: "MRR", value: "$148k", tone: #2563EB)
     if count >= 1 { badge "Has items" } else { badge "Empty" }
+    prose """# Heading\n\nWrite **bold**, *italic*, `code`, lists, quotes, and safe [links](https://example.com)."""
     input "Search" (type: search, bind: query, class: "form-control")
     select "Sort" (bind: sort_by, options: ("name", "-name"))
     for u in users (cols: 2, search: query, sort: sort_by) {

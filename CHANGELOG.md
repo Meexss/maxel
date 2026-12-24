@@ -2,6 +2,13 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.4.0 — 2026-12-24
+- **Multi-threaded `maxel dev` server**: Spawns a lightweight thread per connection (eliminates `ERR_SOCKET_NOT_CONNECTED` on parallel browser loads), reads HTTP headers until `\r\n\r\n`, shares SSE clients via `Arc<Mutex<_>>` with automatic dead-socket pruning, watches entry files + imported `.maxel` files + `assets/*`, and parses `--backend`.
+- **Compile-time `import "relative/path.maxel"`**: Recursive file inclusion with cycle/duplicate prevention (canonical path set, depth cap 16) working across `check`, `stats`, `build`, `snap`, and `dev`.
+- **Native XSS-safe Markdown `prose` / `markdown` blocks** + triple-quoted raw strings `"""..."""`: Pure-Rust zero-dependency Markdown renderer (headings, bold, italic, inline code, fenced code blocks, lists, blockquotes, horizontal rules, and `is_safe_url()` links) with `.sc-prose` light/dark typography.
+- **New demo**: `examples/docs_site.maxel` + `examples/parts/cards.maxel` (editorial light theme, `0 B` WebGL).
+- **VS Code extension synced to v1.4.0** (`import`, `prose`, `markdown`).
+
 ## v1.3.0 — 2026-12-24
 - **Reusable compile-time `component` blocks**: `component StatCard(label, value, tone) { ... }` expands cleanly anywhere inside `page` or nested components (depth cap 8) with **zero runtime overhead**. Substitutes both `{param}` string interpolations and bare expression identifiers.
 - **Native `if <cond> { ... } else { ... }` template blocks**: Compiles to `display: contents` wrappers (never breaks CSS Grid/Flexbox layouts) with reactive `show:` toggling.

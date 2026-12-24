@@ -13,7 +13,25 @@ use std::time::{Instant, SystemTime};
 
 use ast::{Diagnostic, Program, json_escape};
 
-fn compile_source(file: &Path) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnostic>> {
+fn preprocess_imports(
+    file: &Path,
+    visited: &mut std::collections::HashSet<PathBuf>,
+    depth: usize,
+) -> Result<String, Vec<Diagnostic>> {
+    if depth > 16 {
+        return Err(vec![Diagnostic {
+            severity: "error",
+            rule: "import-depth".into(),
+            message: format!("Import nesting exceeded maximum depth (16) at `{}`.", file.display()),
+            line: 1,
+            col: 1,
+            fix_hint: "Break circular or deeply nested `import` chains.".into(),
+        }]);
+    }
+    let canon = fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    if !visited.insert(canon) {
+        return Ok(String::new());
+    }
     let src = fs::read_to_string(file).map_err(|e| {
         vec![Diagnostic {
             severity: "error",
@@ -24,6 +42,43 @@ fn compile_source(file: &Path) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnos
             fix_hint: "Check that the file path exists and is readable UTF-8.".into(),
         }]
     })?;
+    let base_dir = file.parent().unwrap_or_else(|| Path::new("."));
+    let mut out = String::with_capacity(src.len());
+    for (line_idx, line) in src.lines().enumerate() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("import ") {
+            let rest = rest.trim();
+            if let Some(after_q) = rest.strip_prefix('"') {
+                if let Some(end_q) = after_q.find('"') {
+                    let rel = &after_q[..end_q];
+                    if rel.split('/').any(|s| s == "..") && rel.contains(':') {
+                        return Err(vec![Diagnostic {
+                            severity: "error",
+                            rule: "unsafe-import".into(),
+                            message: format!("Unsafe import path `{rel}`."),
+                            line: line_idx + 1,
+                            col: 1,
+                            fix_hint: "Use a relative path like `import \"parts/cards.maxel\"`.".into(),
+                        }]);
+                    }
+                    let inc_path = base_dir.join(rel);
+                    let included = preprocess_imports(&inc_path, visited, depth + 1)?;
+                    out.push_str(&included);
+                    out.push('\n');
+                    continue;
+                }
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+fn compile_source_with_deps(file: &Path) -> Result<(Program, Vec<Diagnostic>, Vec<PathBuf>), Vec<Diagnostic>> {
+    let mut visited = std::collections::HashSet::new();
+    let src = preprocess_imports(file, &mut visited, 0)?;
+    let deps: Vec<PathBuf> = visited.into_iter().collect();
 
     let tokens = lexer::tokenize(&src).map_err(|e| {
         vec![Diagnostic {
@@ -49,7 +104,11 @@ fn compile_source(file: &Path) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnos
     })?;
 
     let diags = checker::check_program(&program);
-    Ok((program, diags))
+    Ok((program, diags, deps))
+}
+
+fn compile_source(file: &Path) -> Result<(Program, Vec<Diagnostic>), Vec<Diagnostic>> {
+    compile_source_with_deps(file).map(|(p, d, _)| (p, d))
 }
 
 fn print_diags(diags: &[Diagnostic], file: &Path, json: bool) {
@@ -89,15 +148,55 @@ fn print_diags(diags: &[Diagnostic], file: &Path, json: bool) {
     }
 }
 
-fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
-    let do_build = || -> bool {
+fn collect_dir_mtime_sig(dir: &Path, acc: &mut u128) {
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                collect_dir_mtime_sig(&p, acc);
+            } else if let Ok(m) = fs::metadata(&p).and_then(|m| m.modified()) {
+                if let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
+                    *acc = acc.wrapping_add(d.as_nanos()).wrapping_mul(31);
+                }
+            }
+        }
+    }
+}
+
+fn watch_signature(input: &Path, deps: &[PathBuf]) -> u128 {
+    let mut sig: u128 = 17;
+    if let Ok(m) = fs::metadata(input).and_then(|m| m.modified()) {
+        if let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
+            sig = sig.wrapping_add(d.as_nanos());
+        }
+    }
+    for dep in deps {
+        if let Ok(m) = fs::metadata(dep).and_then(|m| m.modified()) {
+            if let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
+                sig = sig.wrapping_add(d.as_nanos()).wrapping_mul(31);
+            }
+        }
+    }
+    if let Some(parent) = input.parent() {
+        let assets = parent.join("assets");
+        if assets.is_dir() {
+            collect_dir_mtime_sig(&assets, &mut sig);
+        }
+    }
+    sig
+}
+
+fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(), String> {
+    let mut watched_deps: Vec<PathBuf> = Vec::new();
+    let do_build = |deps_out: &mut Vec<PathBuf>| -> bool {
         let t0 = Instant::now();
-        match compile_source(input) {
-            Ok((prog, diags)) => {
+        match compile_source_with_deps(input) {
+            Ok((prog, diags, deps)) => {
+                *deps_out = deps;
                 let has_err = diags.iter().any(|d| d.severity == "error");
                 print_diags(&diags, input, false);
                 if !has_err {
-                    match codegen::build_to_dir(&prog, out_dir) {
+                    match codegen::build_to_dir_with_backend(&prog, out_dir, backend) {
                         Ok(st) => {
                             copy_assets_if_present(input, out_dir);
                             println!(
@@ -120,34 +219,52 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
         false
     };
 
-    do_build();
+    do_build(&mut watched_deps);
     let listener = TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| format!("Cannot bind 127.0.0.1:{port}: {e}"))?;
     listener
         .set_nonblocking(true)
         .map_err(|e| format!("set_nonblocking failed: {e}"))?;
-    println!("🌐 Maxel dev server: http://127.0.0.1:{port}/  (Ctrl+C to stop)");
+    println!("🌐 Maxel dev server (multi-threaded): http://127.0.0.1:{port}/  (Ctrl+C to stop)");
 
-    let mut last_mod = fs::metadata(input)
-        .and_then(|m| m.modified())
-        .unwrap_or(SystemTime::UNIX_EPOCH);
-    let mut sse_clients: Vec<std::net::TcpStream> = Vec::new();
+    let mut last_sig = watch_signature(input, &watched_deps);
+    let sse_clients: std::sync::Arc<std::sync::Mutex<Vec<std::net::TcpStream>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let live_reload_script = "<script>(()=>{try{const es=new EventSource('/__maxel/events');es.onmessage=(e)=>{if(e.data==='reload')location.reload();};}catch(_){}})();</script></body>";
 
     loop {
-        if let Ok(m) = fs::metadata(input).and_then(|m| m.modified()) {
-            if m != last_mod {
-                last_mod = m;
-                if do_build() {
-                    sse_clients.retain_mut(|s| s.write_all(b"data: reload\n\n").is_ok());
+        let cur_sig = watch_signature(input, &watched_deps);
+        if cur_sig != last_sig {
+            last_sig = cur_sig;
+            if do_build(&mut watched_deps) {
+                last_sig = watch_signature(input, &watched_deps);
+                if let Ok(mut guard) = sse_clients.lock() {
+                    guard.retain_mut(|s| s.write_all(b"data: reload\n\n").is_ok());
                 }
             }
         }
         match listener.accept() {
             Ok((mut stream, _)) => {
-                let mut buf = [0u8; 4096];
-                if let Ok(n) = stream.read(&mut buf) {
-                    let req = String::from_utf8_lossy(&buf[..n]);
+                let root = out_dir.to_path_buf();
+                let sse_ref = sse_clients.clone();
+                std::thread::spawn(move || {
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+                    let mut req_buf = Vec::with_capacity(2048);
+                    let mut chunk = [0u8; 1024];
+                    loop {
+                        match stream.read(&mut chunk) {
+                            Ok(0) => return,
+                            Ok(n) => {
+                                req_buf.extend_from_slice(&chunk[..n]);
+                                if req_buf.windows(4).any(|w| w == b"\r\n\r\n") || req_buf.len() >= 16384 {
+                                    break;
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    if req_buf.is_empty() { return; }
+                    let req = String::from_utf8_lossy(&req_buf);
                     let path = req
                         .lines()
                         .next()
@@ -158,9 +275,11 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                         let sse_hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n: connected\n\n";
                         if stream.write_all(sse_hdr.as_bytes()).is_ok() {
                             let _ = stream.set_nonblocking(true);
-                            sse_clients.push(stream);
+                            if let Ok(mut guard) = sse_ref.lock() {
+                                guard.push(stream);
+                            }
                         }
-                        continue;
+                        return;
                     }
                     let has_traversal = clean.split('/').any(|seg| seg == "..") || clean.contains('\\');
                     let rel = if has_traversal {
@@ -169,7 +288,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                         "index.html".to_string()
                     } else {
                         let trimmed = clean.trim_start_matches('/').trim_end_matches('/');
-                        let direct = out_dir.join(trimmed);
+                        let direct = root.join(trimmed);
                         if direct.is_file() {
                             trimmed.to_string()
                         } else if direct.join("index.html").is_file() {
@@ -178,8 +297,8 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                             trimmed.to_string()
                         }
                     };
-                    let canon_root = fs::canonicalize(out_dir).unwrap_or_else(|_| out_dir.to_path_buf());
-                    let target = if rel.is_empty() { PathBuf::new() } else { out_dir.join(&rel) };
+                    let canon_root = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+                    let target = if rel.is_empty() { PathBuf::new() } else { root.join(&rel) };
                     let canon_target = if !rel.is_empty() { fs::canonicalize(&target).ok() } else { None };
                     let safe_file = canon_target.filter(|t| t.is_file() && t.starts_with(&canon_root));
                     let (status, mime, mut body) = if let Some(target) = safe_file {
@@ -200,8 +319,8 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                             _ => "application/octet-stream",
                         };
                         ("200 OK", mime, bytes)
-                    } else if out_dir.join("404.html").is_file() {
-                        ("404 Not Found", "text/html; charset=utf-8", fs::read(out_dir.join("404.html")).unwrap_or_default())
+                    } else if root.join("404.html").is_file() {
+                        ("404 Not Found", "text/html; charset=utf-8", fs::read(root.join("404.html")).unwrap_or_default())
                     } else {
                         ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
                     };
@@ -217,13 +336,13 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                     );
                     let _ = stream.write_all(header.as_bytes());
                     let _ = stream.write_all(&body);
-                }
+                });
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(std::time::Duration::from_millis(80));
+                std::thread::sleep(std::time::Duration::from_millis(25));
             }
             Err(_) => {
-                std::thread::sleep(std::time::Duration::from_millis(80));
+                std::thread::sleep(std::time::Duration::from_millis(25));
             }
         }
     }
@@ -462,7 +581,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.3.0 — universal AI-native web language (components, if/else, MCP Apps, WASM studio, snap HTTP, API/forms, opt-in analytics + optional 3D)\n\n\
+        "maxel v1.4.0 — universal AI-native web language (import, prose Markdown, multi-threaded dev, components, if/else, MCP Apps, WASM + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -818,6 +937,7 @@ fn main() {
             };
             let mut out = PathBuf::from("dist");
             let mut port: u16 = 4173;
+            let mut backend = String::from("auto");
             let mut i = 2;
             while i < args.len() {
                 if (args[i] == "-o" || args[i] == "--out") && i + 1 < args.len() {
@@ -826,11 +946,14 @@ fn main() {
                 } else if (args[i] == "-p" || args[i] == "--port") && i + 1 < args.len() {
                     port = args[i + 1].parse().unwrap_or(4173);
                     i += 2;
+                } else if args[i] == "--backend" && i + 1 < args.len() {
+                    backend = args[i + 1].clone();
+                    i += 2;
                 } else {
                     i += 1;
                 }
             }
-            if let Err(e) = serve_dev(&file, &out, port) {
+            if let Err(e) = serve_dev(&file, &out, port, &backend) {
                 eprintln!("✗ {e}");
                 std::process::exit(1);
             }
@@ -1450,5 +1573,51 @@ mod tests {
         assert!(!html.contains("hidden><span class=\"sc-") || !html.split("Monthly Billing").next().unwrap_or("").ends_with("hidden><span class=\"sc-"));
         assert!(html.contains("hidden>Non-empty</div>"));
         assert!(!html.contains("hidden>Zero</div>"));
+    }
+
+    #[test]
+    fn v14_import_prose_and_xss_safe_markdown() {
+        let dir = env::temp_dir().join("maxel_test_v14_import");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("parts")).unwrap();
+        fs::write(
+            dir.join("parts/badge_box.maxel"),
+            "component NoteBox(title, body) { card (pad: 14) { heading \"{title}\" (level: 3) text \"{body}\" } }\n",
+        ).unwrap();
+        let entry = dir.join("app.maxel");
+        fs::write(
+            &entry,
+            r#####"import "parts/badge_box.maxel"
+meta { title: "Docs" }
+theme { preset: "editorial" }
+page "/" {
+  section main {
+    NoteBox (title: "Imported!", body: "From parts/badge_box.maxel")
+    prose """
+# Guide
+
+Hello **Maxel**, *fast* and `zero-dep`! [Docs](https://meexss.github.io/maxel/) and [Bad](javascript:alert(1)).
+
+- First item
+- Second item
+
+> Quote with <script>alert(1)</script>
+"""
+  }
+}
+"#####,
+        ).unwrap();
+        let (prog, diags, deps) = compile_source_with_deps(&entry).unwrap();
+        assert!(diags.is_empty(), "expected 0 errors/warnings, got: {diags:#?}");
+        assert!(deps.len() == 2, "expected 2 watched files, got: {}", deps.len());
+        let html = codegen::compile_inline_html(&prog).unwrap();
+        assert!(html.contains("Imported!"));
+        assert!(html.contains("<strong>Maxel</strong>"));
+        assert!(html.contains("<em>fast</em>"));
+        assert!(html.contains("<code>zero-dep</code>"));
+        assert!(html.contains("<li>First item</li>"));
+        assert!(html.contains("<blockquote>Quote with &lt;script&gt;alert(1)&lt;/script&gt;</blockquote>"));
+        assert!(!html.contains("javascript:alert"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

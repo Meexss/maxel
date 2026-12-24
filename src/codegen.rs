@@ -742,6 +742,24 @@ impl<'a> Codegen<'a> {
                 ));
                 format!("<div class=\"{cls} sc-tabs\" data-sc-tabs=\"1\"{data_id_attr}{mot}><div class=\"sc-tab-bar\" role=\"tablist\">{btns}</div><div class=\"sc-tab-panels\">{panels}</div></div>")
             }
+            "prose" | "markdown" => {
+                let md = node.label.as_deref().unwrap_or("");
+                let html = render_markdown_safe(md);
+                let (fg, muted, bd, code_bg, accent) = if self.is_light() {
+                    (self.theme_get("fg", "#0F172A"), self.theme_get("muted", "#475569"), "#E2E8F0", "#F1F5F9", self.theme_get("accent", "#2563EB"))
+                } else {
+                    (self.theme_get("fg", "#F5F8FF"), self.theme_get("muted", "#94A3B8"), "rgba(255,255,255,.14)", "rgba(255,255,255,.08)", self.theme_get("accent", "#5EEAD4"))
+                };
+                self.css_rules.push(format!(
+                    ".{cls}{{line-height:1.7;color:{fg};max-width:72ch;width:100%}}.{cls} h1,.{cls} h2,.{cls} h3,.{cls} h4{{margin:1.2em 0 .45em;line-height:1.2;letter-spacing:-0.02em;font-weight:800}}.{cls} h1:first-child,.{cls} h2:first-child,.{cls} h3:first-child{{margin-top:0}}.{cls} p{{margin:0 0 1em;overflow-wrap:anywhere}}.{cls} ul{{margin:0 0 1em;padding-left:1.35em}}.{cls} li{{margin:.32em 0}}.{cls} code{{background:{code_bg};padding:2px 6px;border-radius:6px;font:600 .9em/1.3 ui-monospace,SFMono-Regular,Consolas,monospace}}.{cls} pre{{background:#0F172A;color:#E2E8F0;padding:16px 18px;border-radius:12px;overflow-x:auto;margin:0 0 1.2em;font:500 13.5px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}}.{cls} pre code{{background:transparent;padding:0;color:inherit;font-weight:500}}.{cls} blockquote{{margin:0 0 1em;padding:10px 16px;border-left:3px solid {accent};color:{muted};background:{code_bg};border-radius:0 8px 8px 0}}.{cls} a{{color:{accent};font-weight:600;text-decoration:underline;text-underline-offset:3px}}.{cls} hr{{border:0;border-top:1px solid {bd};margin:1.4em 0}}"
+                ));
+                let mut pdecls = decls;
+                if !pdecls.is_empty() {
+                    self.css_rules.push(format!(".{cls}{{{}}}", pdecls.join(";")));
+                }
+                pdecls.clear();
+                format!("<article class=\"{cls} sc-prose\"{data_id_attr}>{html}</article>")
+            }
             "if" => {
                 let body = self.render_children(node);
                 format!("<div class=\"sc-if\"{data_id_attr}>{body}</div>")
@@ -2106,6 +2124,155 @@ fn meta_str<'a>(program: &'a Program, key: &str) -> Option<&'a str> {
         Expr::Str(s) => Some(s.as_str()),
         _ => None,
     })
+}
+
+fn render_md_inline(raw: &str) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        // Inline code `...`
+        if chars[i] == '`' {
+            if let Some(rel) = chars[i + 1..].iter().position(|&c| c == '`') {
+                let inner: String = chars[i + 1..i + 1 + rel].iter().collect();
+                out.push_str(&format!("<code>{}</code>", html_escape(&inner)));
+                i += rel + 2;
+                continue;
+            }
+        }
+        // Link [text](url)
+        if chars[i] == '[' {
+            if let Some(close_br) = chars[i + 1..].iter().position(|&c| c == ']') {
+                let after = i + 1 + close_br + 1;
+                if after < chars.len() && chars[after] == '(' {
+                    if let Some(close_p) = chars[after + 1..].iter().position(|&c| c == ')') {
+                        let txt: String = chars[i + 1..i + 1 + close_br].iter().collect();
+                        let url: String = chars[after + 1..after + 1 + close_p].iter().collect();
+                        let safe = if is_safe_url(&url) { url } else { "#".to_string() };
+                        let rel = if safe.starts_with("http://") || safe.starts_with("https://") {
+                            " target=\"_blank\" rel=\"noopener noreferrer\""
+                        } else {
+                            ""
+                        };
+                        out.push_str(&format!("<a href=\"{}\"{rel}>{}</a>", html_escape(&safe), html_escape(&txt)));
+                        i = after + 1 + close_p + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        // Bold **...** (allows nested `inline code`, *italic*, and links)
+        if i + 1 < chars.len() && chars[i] == '*' && chars[i + 1] == '*' {
+            if let Some(rel) = chars[i + 2..].windows(2).position(|w| w == ['*', '*']) {
+                let inner: String = chars[i + 2..i + 2 + rel].iter().collect();
+                out.push_str(&format!("<strong>{}</strong>", render_md_inline(&inner)));
+                i += rel + 4;
+                continue;
+            }
+        }
+        // Italic *...*
+        if chars[i] == '*' {
+            if let Some(rel) = chars[i + 1..].iter().position(|&c| c == '*') {
+                let inner: String = chars[i + 1..i + 1 + rel].iter().collect();
+                out.push_str(&format!("<em>{}</em>", render_md_inline(&inner)));
+                i += rel + 2;
+                continue;
+            }
+        }
+        let ch = chars[i];
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    out
+}
+
+fn render_markdown_safe(src: &str) -> String {
+    let mut out = String::new();
+    let mut in_code = false;
+    let mut code_buf = String::new();
+    let mut in_list = false;
+    let mut para = String::new();
+    let flush_para = |p: &mut String, o: &mut String| {
+        let t = p.trim();
+        if !t.is_empty() {
+            o.push_str(&format!("<p>{}</p>", render_md_inline(t)));
+        }
+        p.clear();
+    };
+    let close_list = |l: &mut bool, o: &mut String| {
+        if *l {
+            o.push_str("</ul>");
+            *l = false;
+        }
+    };
+    for line in src.replace("\r\n", "\n").lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") {
+            flush_para(&mut para, &mut out);
+            close_list(&mut in_list, &mut out);
+            if in_code {
+                out.push_str(&format!("<pre><code>{}</code></pre>", html_escape(&code_buf)));
+                code_buf.clear();
+                in_code = false;
+            } else {
+                in_code = true;
+            }
+            continue;
+        }
+        if in_code {
+            if !code_buf.is_empty() { code_buf.push('\n'); }
+            code_buf.push_str(line);
+            continue;
+        }
+        if trimmed.is_empty() {
+            flush_para(&mut para, &mut out);
+            close_list(&mut in_list, &mut out);
+            continue;
+        }
+        if trimmed == "---" || trimmed == "***" {
+            flush_para(&mut para, &mut out);
+            close_list(&mut in_list, &mut out);
+            out.push_str("<hr>");
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("#### ") {
+            flush_para(&mut para, &mut out); close_list(&mut in_list, &mut out);
+            out.push_str(&format!("<h4>{}</h4>", render_md_inline(rest)));
+        } else if let Some(rest) = trimmed.strip_prefix("### ") {
+            flush_para(&mut para, &mut out); close_list(&mut in_list, &mut out);
+            out.push_str(&format!("<h3>{}</h3>", render_md_inline(rest)));
+        } else if let Some(rest) = trimmed.strip_prefix("## ") {
+            flush_para(&mut para, &mut out); close_list(&mut in_list, &mut out);
+            out.push_str(&format!("<h2>{}</h2>", render_md_inline(rest)));
+        } else if let Some(rest) = trimmed.strip_prefix("# ") {
+            flush_para(&mut para, &mut out); close_list(&mut in_list, &mut out);
+            out.push_str(&format!("<h1>{}</h1>", render_md_inline(rest)));
+        } else if let Some(rest) = trimmed.strip_prefix("> ") {
+            flush_para(&mut para, &mut out); close_list(&mut in_list, &mut out);
+            out.push_str(&format!("<blockquote>{}</blockquote>", render_md_inline(rest)));
+        } else if let Some(rest) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
+            flush_para(&mut para, &mut out);
+            if !in_list { out.push_str("<ul>"); in_list = true; }
+            out.push_str(&format!("<li>{}</li>", render_md_inline(rest)));
+        } else {
+            close_list(&mut in_list, &mut out);
+            if !para.is_empty() { para.push(' '); }
+            para.push_str(trimmed);
+        }
+    }
+    if in_code {
+        out.push_str(&format!("<pre><code>{}</code></pre>", html_escape(&code_buf)));
+    }
+    flush_para(&mut para, &mut out);
+    close_list(&mut in_list, &mut out);
+    out
 }
 
 fn is_safe_url(raw: &str) -> bool {

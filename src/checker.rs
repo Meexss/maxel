@@ -25,7 +25,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         "section", "header", "nav", "footer", "divider", "link",
         "row", "stack", "grid", "card", "heading", "text", "badge", "button",
         "list", "item", "accordion", "video", "form", "icon", "chart", "alert",
-        "modal", "drawer", "tabs", "tab", "toast", "for", "each", "if",
+        "modal", "drawer", "tabs", "tab", "toast", "for", "each", "if", "prose", "markdown",
         "stage", "mini3d", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
         "motion", "at",
@@ -183,6 +183,10 @@ fn check_node(
     }
 
     if let Some(label) = &node.label {
+        // Skip `{state}` check inside raw Markdown `prose` / `markdown` blocks (code blocks may contain `{}`)
+        if node.kind == "prose" || node.kind == "markdown" {
+            // do not validate code braces inside markdown
+        } else {
         // Check {state} interpolations in text/heading/badge/button
         let mut chars = label.chars().peekable();
         while let Some(c) = chars.next() {
@@ -209,6 +213,7 @@ fn check_node(
                     });
                 }
             }
+        }
         }
     }
 

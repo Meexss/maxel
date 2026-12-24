@@ -177,35 +177,62 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>, LexError> {
                 }
             }
             '"' => {
-                advance(&mut i, &mut line, &mut col);
-                let mut s = String::new();
-                let mut closed = false;
-                while i < chars.len() {
-                    let c = advance(&mut i, &mut line, &mut col);
-                    if c == '\\' && i < chars.len() {
-                        let esc = advance(&mut i, &mut line, &mut col);
-                        match esc {
-                            'n' => s.push('\n'),
-                            't' => s.push('\t'),
-                            '"' => s.push('"'),
-                            '\\' => s.push('\\'),
-                            other => s.push(other),
+                // Support triple-quoted raw multiline strings `"""..."""` (great for `prose` Markdown blocks!)
+                if i + 2 < chars.len() && chars[i + 1] == '"' && chars[i + 2] == '"' {
+                    advance(&mut i, &mut line, &mut col);
+                    advance(&mut i, &mut line, &mut col);
+                    advance(&mut i, &mut line, &mut col);
+                    let mut s = String::new();
+                    let mut closed = false;
+                    while i < chars.len() {
+                        if i + 2 < chars.len() && chars[i] == '"' && chars[i + 1] == '"' && chars[i + 2] == '"' {
+                            advance(&mut i, &mut line, &mut col);
+                            advance(&mut i, &mut line, &mut col);
+                            advance(&mut i, &mut line, &mut col);
+                            closed = true;
+                            break;
                         }
-                    } else if c == '"' {
-                        closed = true;
-                        break;
-                    } else {
-                        s.push(c);
+                        s.push(advance(&mut i, &mut line, &mut col));
                     }
+                    if !closed {
+                        return Err(LexError {
+                            message: "Unterminated triple-quoted string literal".into(),
+                            span,
+                            fix_hint: "Close the block with `\"\"\"`.".into(),
+                        });
+                    }
+                    tokens.push(Token { kind: TokenKind::Str(s), span });
+                } else {
+                    advance(&mut i, &mut line, &mut col);
+                    let mut s = String::new();
+                    let mut closed = false;
+                    while i < chars.len() {
+                        let c = advance(&mut i, &mut line, &mut col);
+                        if c == '\\' && i < chars.len() {
+                            let esc = advance(&mut i, &mut line, &mut col);
+                            match esc {
+                                'n' => s.push('\n'),
+                                't' => s.push('\t'),
+                                '"' => s.push('"'),
+                                '\\' => s.push('\\'),
+                                other => s.push(other),
+                            }
+                        } else if c == '"' {
+                            closed = true;
+                            break;
+                        } else {
+                            s.push(c);
+                        }
+                    }
+                    if !closed {
+                        return Err(LexError {
+                            message: "Unterminated string literal".into(),
+                            span,
+                            fix_hint: "Add a closing `\"` quote.".into(),
+                        });
+                    }
+                    tokens.push(Token { kind: TokenKind::Str(s), span });
                 }
-                if !closed {
-                    return Err(LexError {
-                        message: "Unterminated string literal".into(),
-                        span,
-                        fix_hint: "Add a closing `\"` quote.".into(),
-                    });
-                }
-                tokens.push(Token { kind: TokenKind::Str(s), span });
             }
             '#' => {
                 let mut hex = String::from("#");
