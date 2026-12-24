@@ -1,4 +1,4 @@
-# Maxel Language Specification (v1.2)
+# Maxel Language Specification (v1.3)
 
 Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
 
@@ -10,7 +10,8 @@ It compiles with **zero external Rust dependencies** to a static `dist/` folder:
 1. `meta { title: "...", lang: "en" | "ru", description: "...", url: "https://...", image: "...", favicon: "...", fonts: "Inter:400,600,800" }` — emits OpenGraph, Twitter Card, canonical URL, favicon, Google Fonts `<link>`, and `sitemap.xml` when `url` is present.
 2. `theme { preset: "light" | "minimal" | "corporate" | "editorial" | "bootstrap" | "dark", key: value }` — typed tokens referenced as `theme.<key>`. Any key overrides the preset.
 3. `analytics { storage: true, endpoint: "/api/collect", vitals: true, scroll: true, errors: true, forms: true, api: true, outbound: true, respectDnt: true, overlay: true }` — optional built-in first-party analytics (0 cookies, 0 GTM, `Ctrl+Shift+A` / `?maxel-stats` live inspector, JSON/CSV export).
-4. `page "/route" (title: "...", description: "...") { ... }` — multiple `page` blocks compile to static directories (`/` → `index.html`, `/privacy` → `privacy/index.html`, `/404` → `404.html`) with per-page SEO metadata and relative links.
+4. `component Name(p1, p2) { ... }` — reusable compile-time component expanded with zero runtime overhead (supports `{p1}` in strings/labels and bare identifier substitution in props).
+5. `page "/route" (title: "...", description: "...") { ... }` — multiple `page` blocks compile to static directories (`/` → `index.html`, `/privacy` → `privacy/index.html`, `/404` → `404.html`) with per-page SEO metadata and relative links.
 
 ## State & Events
 

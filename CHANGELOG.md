@@ -2,6 +2,19 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.3.0 — 2026-12-24
+- **Reusable compile-time `component` blocks**: `component StatCard(label, value, tone) { ... }` expands cleanly anywhere inside `page` or nested components (depth cap 8) with **zero runtime overhead**. Substitutes both `{param}` string interpolations and bare expression identifiers.
+- **Native `if <cond> { ... } else { ... }` template blocks**: Compiles to `display: contents` wrappers (never breaks CSS Grid/Flexbox layouts) with reactive `show:` toggling.
+- **Static initial `show:` evaluation (zero FOUC)**: `is_initially_false()` now evaluates `!state`, `==`, `!=`, `<`, `>`, `<=`, `>=` against initial state values (e.g. `show: count >= 1`, `show: !yearly`, `if yearly { ... } else { ... }`).
+- **WASM Studio English default + `EN | RU` toggle**: Clean English default UI for international visitors with a 1-click `RU` switcher.
+- **New example**: `examples/components.maxel` (pure 2D light theme, `0 B` WebGL).
+- **VS Code extension synced to v1.3.0** (`component`, `if`, `else`).
+
+## v1.2.1 — 2026-12-24
+- Fixed `2D ↔ 3D` Studio slider (`maxel-depth` `postMessage` listener) and safe `toB64u` loop in `play/index.html`.
+- Hardened `is_safe_url()` (strips control chars/whitespace; applied to `form action`, `meta` URLs, and `<maxel-app src>`), case-insensitive `</script>`/`</style>` escaping, and dual `cssIntegrity`/`jsIntegrity` for `bootstrap`/`leaflet`.
+- Gated `form_success`/`form_error` on `AN_CFG.forms`, added `unsafe-route` warning, `.sc-th-sort` on 3D tables, and `.glb`/`.gltf`/`.jpg`/`.woff2` MIME types.
+
 ## v1.2.0 — 2026-12-24
 - **`--target mcp-app` single-file widget output**: `maxel build app.maxel --target mcp-app -o widget.html` compiles any `.maxel` app into a self-contained HTML widget with `window.__MAXEL__.mcp.{send, notify}` JSON-RPC bridge for MCP hosts (Claude, Cursor, Antigravity, VS Code).
 - **Strict opt-in analytics + provider adapters**: `track()` is now a complete no-op when no `analytics { ... }` block is declared (zero background writes or calls). Added 1-line opt-in adapters: `plausible`, `umami` (`umamiHost`), `fathom`, and `posthog` (`posthogHost`).

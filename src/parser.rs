@@ -70,10 +70,11 @@ impl Parser {
         let mut meta = Vec::new();
         let mut theme = Vec::new();
         let mut analytics = Vec::new();
+        let mut components = Vec::new();
         let mut pages = Vec::new();
 
         while !matches!(self.peek().kind, TokenKind::Eof) {
-            let (kw, span) = self.expect_ident("Expected top-level block: `use`, `meta`, `theme`, `analytics`, or `page`.")?;
+            let (kw, span) = self.expect_ident("Expected top-level block: `use`, `meta`, `theme`, `analytics`, `component`, or `page`.")?;
             match kw.as_str() {
                 "use" => {
                     let source = match self.bump().kind {
@@ -112,6 +113,26 @@ impl Parser {
                     analytics.extend(self.parse_prop_block(TokenKind::RBrace)?);
                     self.expect(&TokenKind::RBrace, "Close `analytics` block with `}`.")?;
                 }
+                "component" => {
+                    let (cname, _) = self.expect_ident("Provide a component name, e.g. `component StatCard(label, value) { ... }`.")?;
+                    let mut params = Vec::new();
+                    if matches!(self.peek().kind, TokenKind::LParen) {
+                        self.bump();
+                        while !matches!(self.peek().kind, TokenKind::RParen | TokenKind::Eof) {
+                            let (pn, _) = self.expect_ident("Expected parameter name inside component signature.")?;
+                            params.push(pn);
+                            self.eat_comma();
+                        }
+                        self.expect(&TokenKind::RParen, "Close component parameters with `)`.")?;
+                    }
+                    self.expect(&TokenKind::LBrace, "Open component body with `{`.")?;
+                    let mut body = Vec::new();
+                    while !matches!(self.peek().kind, TokenKind::RBrace | TokenKind::Eof) {
+                        self.parse_node_or_if_into(&mut body)?;
+                    }
+                    self.expect(&TokenKind::RBrace, "Close component body with `}`.")?;
+                    components.push(ComponentDef { name: cname, params, body, _span: span });
+                }
                 "page" => {
                     let route = match self.bump().kind {
                         TokenKind::Str(s) => s,
@@ -140,13 +161,15 @@ impl Parser {
                     return Err(ParseError {
                         message: format!("Unknown top-level block `{other}`"),
                         span,
-                        fix_hint: "Top-level blocks must be `use`, `meta`, `theme`, `analytics`, or `page`.".into(),
+                        fix_hint: "Top-level blocks must be `use`, `meta`, `theme`, `analytics`, `component`, or `page`.".into(),
                     });
                 }
             }
         }
 
-        Ok(Program { uses, meta, theme, analytics, pages })
+        let mut prog = Program { uses, meta, theme, analytics, components, pages };
+        expand_components(&mut prog);
+        Ok(prog)
     }
 
     fn parse_prop_block(&mut self, closing: TokenKind) -> Result<Vec<Prop>, ParseError> {
@@ -292,10 +315,59 @@ impl Parser {
                 }
                 apis.push(ApiDecl { name, url, method, headers, timeout_ms, retries, _span: a_tok.span });
             } else {
-                nodes.push(self.parse_node()?);
+                self.parse_node_or_if_into(&mut nodes)?;
             }
         }
         Ok((states, fetches, apis, nodes))
+    }
+
+    fn parse_node_or_if_into(&mut self, out: &mut Vec<Node>) -> Result<(), ParseError> {
+        if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "if") {
+            let if_tok = self.bump();
+            let cond = self.parse_expr()?;
+            self.expect(&TokenKind::LBrace, "Open `if` block with `{`.")?;
+            let mut then_nodes = Vec::new();
+            while !matches!(self.peek().kind, TokenKind::RBrace | TokenKind::Eof) {
+                self.parse_node_or_if_into(&mut then_nodes)?;
+            }
+            self.expect(&TokenKind::RBrace, "Close `if` block with `}`.")?;
+            out.push(Node {
+                kind: "if".into(),
+                label: None,
+                props: vec![Prop { name: "show".into(), value: cond.clone(), span: if_tok.span }],
+                on_click: Vec::new(),
+                on_submit: Vec::new(),
+                on_success: Vec::new(),
+                on_error: Vec::new(),
+                on_close: Vec::new(),
+                children: then_nodes,
+                span: if_tok.span,
+            });
+            if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "else") {
+                let else_tok = self.bump();
+                self.expect(&TokenKind::LBrace, "Open `else` block with `{`.")?;
+                let mut else_nodes = Vec::new();
+                while !matches!(self.peek().kind, TokenKind::RBrace | TokenKind::Eof) {
+                    self.parse_node_or_if_into(&mut else_nodes)?;
+                }
+                self.expect(&TokenKind::RBrace, "Close `else` block with `}`.")?;
+                out.push(Node {
+                    kind: "if".into(),
+                    label: None,
+                    props: vec![Prop { name: "show".into(), value: Expr::UnaryNot(Box::new(cond)), span: else_tok.span }],
+                    on_click: Vec::new(),
+                    on_submit: Vec::new(),
+                    on_success: Vec::new(),
+                    on_error: Vec::new(),
+                    on_close: Vec::new(),
+                    children: else_nodes,
+                    span: else_tok.span,
+                });
+            }
+            return Ok(());
+        }
+        out.push(self.parse_node()?);
+        Ok(())
     }
 
     fn parse_node(&mut self) -> Result<Node, ParseError> {
@@ -397,7 +469,7 @@ impl Parser {
                 props.extend(self.parse_prop_block(TokenKind::RBrace)?);
             } else {
                 while !matches!(self.peek().kind, TokenKind::RBrace | TokenKind::Eof) {
-                    children.push(self.parse_node()?);
+                    self.parse_node_or_if_into(&mut children)?;
                 }
             }
             self.expect(&TokenKind::RBrace, "Close node block with `}`.")?;
@@ -622,5 +694,100 @@ impl Parser {
                 fix_hint: "Provide a number, string, color, state name, or call.".into(),
             }),
         }
+    }
+}
+
+fn expr_to_plain_text(e: &Expr) -> Option<String> {
+    match e {
+        Expr::Str(s) => Some(s.clone()),
+        Expr::Color(c) => Some(c.clone()),
+        Expr::Number(n, u) => Some(if n.fract() == 0.0 { format!("{}{u}", *n as i64) } else { format!("{n}{u}") }),
+        Expr::Bool(b) => Some(b.to_string()),
+        Expr::Ident(s) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn subst_label(label: &str, env: &[(String, Expr)]) -> String {
+    let mut out = label.to_string();
+    for (k, v) in env {
+        if let Some(txt) = expr_to_plain_text(v) {
+            out = out.replace(&format!("{{{k}}}"), &txt);
+        }
+    }
+    out
+}
+
+fn subst_expr(expr: &Expr, env: &[(String, Expr)]) -> Expr {
+    match expr {
+        Expr::Ident(id) => env.iter().find(|(k, _)| k == id).map(|(_, v)| v.clone()).unwrap_or_else(|| expr.clone()),
+        Expr::Str(s) => Expr::Str(subst_label(s, env)),
+        Expr::Tuple(items) => Expr::Tuple(items.iter().map(|e| subst_expr(e, env)).collect()),
+        Expr::List(items) => Expr::List(items.iter().map(|e| subst_expr(e, env)).collect()),
+        Expr::Call(name, args) => Expr::Call(name.clone(), args.iter().map(|p| Prop { name: p.name.clone(), value: subst_expr(&p.value, env), span: p.span }).collect()),
+        Expr::Object(props) => Expr::Object(props.iter().map(|p| Prop { name: p.name.clone(), value: subst_expr(&p.value, env), span: p.span }).collect()),
+        Expr::UnaryNeg(e) => Expr::UnaryNeg(Box::new(subst_expr(e, env))),
+        Expr::UnaryNot(e) => Expr::UnaryNot(Box::new(subst_expr(e, env))),
+        Expr::Binary(op, a, b) => Expr::Binary(*op, Box::new(subst_expr(a, env)), Box::new(subst_expr(b, env))),
+        Expr::Ternary { cond, then_expr, else_expr } => Expr::Ternary {
+            cond: Box::new(subst_expr(cond, env)),
+            then_expr: Box::new(subst_expr(then_expr, env)),
+            else_expr: Box::new(subst_expr(else_expr, env)),
+        },
+        other => other.clone(),
+    }
+}
+
+fn subst_node(node: &Node, env: &[(String, Expr)]) -> Node {
+    Node {
+        kind: node.kind.clone(),
+        label: node.label.as_ref().map(|l| subst_label(l, env)),
+        props: node.props.iter().map(|p| Prop { name: p.name.clone(), value: subst_expr(&p.value, env), span: p.span }).collect(),
+        on_click: node.on_click.iter().map(|s| Stmt { target: s.target.clone(), op: s.op, value: subst_expr(&s.value, env), span: s.span }).collect(),
+        on_submit: node.on_submit.iter().map(|s| Stmt { target: s.target.clone(), op: s.op, value: subst_expr(&s.value, env), span: s.span }).collect(),
+        on_success: node.on_success.iter().map(|s| Stmt { target: s.target.clone(), op: s.op, value: subst_expr(&s.value, env), span: s.span }).collect(),
+        on_error: node.on_error.iter().map(|s| Stmt { target: s.target.clone(), op: s.op, value: subst_expr(&s.value, env), span: s.span }).collect(),
+        on_close: node.on_close.iter().map(|s| Stmt { target: s.target.clone(), op: s.op, value: subst_expr(&s.value, env), span: s.span }).collect(),
+        children: node.children.iter().map(|c| subst_node(c, env)).collect(),
+        span: node.span,
+    }
+}
+
+fn expand_nodes(nodes: Vec<Node>, defs: &[ComponentDef], depth: usize) -> Vec<Node> {
+    if defs.is_empty() || depth > 8 {
+        return nodes;
+    }
+    let mut out = Vec::new();
+    for mut node in nodes {
+        if let Some(def) = defs.iter().find(|d| d.name == node.kind) {
+            let mut env: Vec<(String, Expr)> = Vec::new();
+            for p in &node.props {
+                env.push((p.name.clone(), p.value.clone()));
+            }
+            if let Some(lbl) = &node.label {
+                if let Some(first_param) = def.params.first() {
+                    if !env.iter().any(|(k, _)| k == first_param) {
+                        env.push((first_param.clone(), Expr::Str(lbl.clone())));
+                    }
+                }
+            }
+            let instantiated: Vec<Node> = def.body.iter().map(|n| subst_node(n, &env)).collect();
+            out.extend(expand_nodes(instantiated, defs, depth + 1));
+        } else {
+            node.children = expand_nodes(node.children, defs, depth + 1);
+            out.push(node);
+        }
+    }
+    out
+}
+
+fn expand_components(prog: &mut Program) {
+    if prog.components.is_empty() {
+        return;
+    }
+    let defs = prog.components.clone();
+    for page in &mut prog.pages {
+        let old = std::mem::take(&mut page.nodes);
+        page.nodes = expand_nodes(old, &defs, 0);
     }
 }

@@ -462,7 +462,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.2.1 — universal AI-native web language (MCP Apps target, WASM compiler, snap HTTP, API/forms, opt-in analytics + optional 3D)\n\n\
+        "maxel v1.3.0 — universal AI-native web language (components, if/else, MCP Apps, WASM studio, snap HTTP, API/forms, opt-in analytics + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1406,5 +1406,49 @@ mod tests {
         assert!(html.contains("__MAXEL_POSTHOG__"));
         assert!(html.contains("mcpBridge"));
         assert!(html.contains("if (!AN_CFG.enabled) return;"));
+    }
+
+    #[test]
+    fn v13_components_if_else_and_static_show_eval() {
+        let src = r#"
+            meta { title: "Components" }
+            theme { preset: "light" }
+            component StatCard(label, value, tone) {
+              card (pad: 16) {
+                text "{label}" (color: theme.muted)
+                heading "{value}" (level: 3, color: tone)
+              }
+            }
+            page "/" {
+              state yearly = false
+              state count = 0
+              section main {
+                StatCard (label: "MRR", value: "$148k", tone: #2563EB)
+                if yearly {
+                  badge "Annual Billing"
+                } else {
+                  badge "Monthly Billing"
+                }
+                alert "Non-empty" (show: count >= 1)
+                alert "Zero" (show: count == 0)
+              }
+            }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let diags = checker::check_program(&prog);
+        assert!(diags.is_empty(), "expected 0 errors/warnings, got: {diags:#?}");
+        let html = maxel_core::compile_source_html(src).unwrap();
+        assert!(html.contains("MRR"));
+        assert!(html.contains("$148k"));
+        assert!(html.contains("#2563EB"));
+        assert!(html.contains("display:contents"));
+        assert!(html.contains("Annual Billing"));
+        assert!(html.contains("Monthly Billing"));
+        // Initial `hidden` emitted on `if yearly` (false) and `count >= 1` (false), NOT on `else` (true) or `count == 0` (true)
+        assert!(html.contains("hidden><span class=\"sc-") && html.contains(">Annual Billing</span>"));
+        assert!(!html.contains("hidden><span class=\"sc-") || !html.split("Monthly Billing").next().unwrap_or("").ends_with("hidden><span class=\"sc-"));
+        assert!(html.contains("hidden>Non-empty</div>"));
+        assert!(!html.contains("hidden>Zero</div>"));
     }
 }

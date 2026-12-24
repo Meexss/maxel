@@ -18,11 +18,20 @@ pub struct UseDecl {
 }
 
 #[derive(Debug, Clone)]
+pub struct ComponentDef {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: Vec<Node>,
+    pub _span: Span,
+}
+
+#[derive(Debug, Clone)]
 pub struct Program {
     pub uses: Vec<UseDecl>,
     pub meta: Vec<Prop>,
     pub theme: Vec<Prop>,
     pub analytics: Vec<Prop>,
+    pub components: Vec<ComponentDef>,
     pub pages: Vec<Page>,
 }
 

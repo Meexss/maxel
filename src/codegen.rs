@@ -742,6 +742,10 @@ impl<'a> Codegen<'a> {
                 ));
                 format!("<div class=\"{cls} sc-tabs\" data-sc-tabs=\"1\"{data_id_attr}{mot}><div class=\"sc-tab-bar\" role=\"tablist\">{btns}</div><div class=\"sc-tab-panels\">{panels}</div></div>")
             }
+            "if" => {
+                let body = self.render_children(node);
+                format!("<div class=\"sc-if\"{data_id_attr}>{body}</div>")
+            }
             "tab" => {
                 self.render_children(node)
             }
@@ -1878,12 +1882,60 @@ impl<'a> Codegen<'a> {
         }
     }
 
-    fn is_initially_false(&self, expr: &Expr) -> bool {
+    fn eval_static_bool(&self, expr: &Expr) -> Option<bool> {
         match expr {
-            Expr::Bool(false) => true,
-            Expr::Ident(name) => self.states.iter().any(|(k, v)| k == name && v == "false"),
-            _ => false,
+            Expr::Bool(b) => Some(*b),
+            Expr::Ident(name) => self.states.iter().find(|(k, _)| k == name).and_then(|(_, v)| match v.as_str() {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            }),
+            Expr::UnaryNot(inner) => self.eval_static_bool(inner).map(|b| !b),
+            Expr::Binary(op, a, b) => {
+                if let (Some(na), Some(nb)) = (self.eval_static_num(a), self.eval_static_num(b)) {
+                    return match op {
+                        BinOp::Eq => Some((na - nb).abs() < 1e-9),
+                        BinOp::Neq => Some((na - nb).abs() >= 1e-9),
+                        BinOp::Lt => Some(na < nb),
+                        BinOp::Gt => Some(na > nb),
+                        BinOp::LtEq => Some(na <= nb),
+                        BinOp::GtEq => Some(na >= nb),
+                        _ => None,
+                    };
+                }
+                if let (Some(sa), Some(sb)) = (self.eval_static_str(a), self.eval_static_str(b)) {
+                    return match op {
+                        BinOp::Eq => Some(sa == sb),
+                        BinOp::Neq => Some(sa != sb),
+                        _ => None,
+                    };
+                }
+                None
+            }
+            _ => None,
         }
+    }
+
+    fn eval_static_num(&self, expr: &Expr) -> Option<f64> {
+        match expr {
+            Expr::Number(n, _) => Some(*n),
+            Expr::Ident(name) => self.states.iter().find(|(k, _)| k == name).and_then(|(_, v)| v.parse::<f64>().ok()),
+            _ => None,
+        }
+    }
+
+    fn eval_static_str(&self, expr: &Expr) -> Option<String> {
+        match expr {
+            Expr::Str(s) => Some(s.clone()),
+            Expr::Ident(name) => self.states.iter().find(|(k, _)| k == name).and_then(|(_, v)| {
+                v.strip_prefix('"').and_then(|x| x.strip_suffix('"')).map(|x| x.to_string())
+            }),
+            _ => None,
+        }
+    }
+
+    fn is_initially_false(&self, expr: &Expr) -> bool {
+        matches!(self.eval_static_bool(expr), Some(false))
     }
 
     fn resolve_href(&self, raw: &str) -> String {
@@ -3400,7 +3452,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         format!("background:radial-gradient(ellipse 80% 55% at 50% -10%,rgba(94,234,212,.14),transparent 65%),{bg};")
     };
     let ui3d_css = format!(
-        "[hidden]{{display:none!important}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+        "[hidden]{{display:none!important}}.sc-if{{display:contents}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
 [data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
 [data-sc-enter].sc-entered{{opacity:1}}\
 [data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\

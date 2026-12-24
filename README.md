@@ -93,6 +93,7 @@ cargo build --release
 
 | File | Description |
 |---|---|
+| `examples/components.maxel` | **Components & `if`/`else` (v1.3):** reusable `StatCard`/`PlanCard` components, reactive `if`/`else` billing toggle & guest/auth banner (`display: contents`, `0 B` WebGL) |
 | `examples/crm.maxel` | **API, Forms & Analytics Hub (v0.14):** `fetch`/`api`, JSON `form` in a `drawer`, live `search`/`sort`, sortable `table`, and built-in zero-GTM analytics inspector |
 | `examples/app.maxel` | **Workspace App (v0.13):** `tabs`/`tab`, `modal` (`Esc` close), `toast`, `state ... persist` (`localStorage`), and `fetch` JSON + `for u in users` |
 | `examples/dashboard.maxel` | Light 2D analytics dashboard with `use "lucide"`, `use "chart.js"`, KPI cards, charts & table |

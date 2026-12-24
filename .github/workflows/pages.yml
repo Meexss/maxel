@@ -42,6 +42,7 @@ jobs:
           ./target/release/maxel build examples/dashboard.maxel -o dist/dashboard
           ./target/release/maxel build examples/app.maxel -o dist/app
           ./target/release/maxel build examples/crm.maxel -o dist/crm
+          ./target/release/maxel build examples/components.maxel -o dist/components
           cp -r play dist/play
           cp llms.txt dist/llms.txt
 

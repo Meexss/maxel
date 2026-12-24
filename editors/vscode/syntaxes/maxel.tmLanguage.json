@@ -36,7 +36,7 @@
     },
     "keywords": {
       "name": "keyword.control.maxel",
-      "match": "\\b(use|meta|theme|analytics|page|state|persist|fetch|from|api|for|each|in|on|click|submit|success|error|close|at|true|false|and|or)\\b"
+      "match": "\\b(use|meta|theme|analytics|component|page|state|persist|fetch|from|api|for|each|in|if|else|on|click|submit|success|error|close|at|true|false|and|or)\\b"
     },
     "nodes": {
       "name": "entity.name.tag.maxel",

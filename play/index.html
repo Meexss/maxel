@@ -39,18 +39,19 @@
       <button class="btn primary" data-preset="web2d">2D App</button>
       <button class="btn" data-preset="ecom">E-Com 3D</button>
       <button class="btn" data-preset="ui3d">3D UI</button>
-      <button class="btn" data-preset="table">Ячейки 3D</button>
-      <button class="btn" id="copyPrompt">Промпт ИИ</button>
-      <button class="btn" id="shareBtn">Ссылка</button>
+      <button class="btn" data-preset="table" data-i18n="table">3D Cells</button>
+      <button class="btn" id="copyPrompt" data-i18n="prompt">AI Prompt</button>
+      <button class="btn" id="shareBtn" data-i18n="share">Share</button>
       <button class="btn" id="downloadMaxel">.maxel</button>
-      <button class="btn" id="download">Скачать HTML</button>
+      <button class="btn" id="download" data-i18n="dlHtml">Download HTML</button>
+      <button class="btn" id="langBtn" title="Switch UI language">RU</button>
     </div>
   </header>
   <main class="split">
     <section class="pane-l">
       <div class="pane-hd"><span>app.maxel</span><span id="metrics">0 ms · 0 KB</span></div>
       <textarea id="code" spellcheck="false"></textarea>
-      <div class="status" id="status">Готово — правь код слева, превью обновляется мгновенно.</div>
+      <div class="status" id="status">Ready — edit code on the left, live preview updates instantly.</div>
     </section>
     <section class="pane-r">
       <div class="pane-hd"><span>Live Spatial Preview (2D ↔ 3D)</span><span>Per-Card Parallax &amp; Per-Cell 3D</span></div>
@@ -467,10 +468,21 @@ upd();
     document.getElementById("depthCtrl")?.addEventListener("input", (e) => {
       preview.contentWindow?.postMessage({ type: "maxel-depth", v: Number(e.target.value) }, "*");
     });
+    const UI_STR = {
+      en: { table: "3D Cells", prompt: "AI Prompt", share: "Share", dlHtml: "Download HTML", toggle: "RU", copiedPrompt: "✓ AI prompt copied to clipboard!", copiedLink: "✓ Shareable link copied", linkErr: "✗ Could not create share link: " },
+      ru: { table: "Ячейки 3D", prompt: "Промпт ИИ", share: "Ссылка", dlHtml: "Скачать HTML", toggle: "EN", copiedPrompt: "✓ Промпт для ИИ скопирован в буфер обмена!", copiedLink: "✓ Ссылка на проект скопирована", linkErr: "✗ Не удалось создать ссылку: " },
+    };
+    let uiLang = "en";
+    const applyLang = () => {
+      const t = UI_STR[uiLang];
+      document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t[el.getAttribute("data-i18n")]; });
+      const lb = document.getElementById("langBtn"); if (lb) lb.textContent = t.toggle;
+    };
+    document.getElementById("langBtn")?.addEventListener("click", () => { uiLang = uiLang === "en" ? "ru" : "en"; applyLang(); });
     document.getElementById("copyPrompt").onclick = async () => {
-      const prompt = "Write the site strictly in Maxel v1.2 (.maxel): use \"bootstrap|lucide|chart.js|tailwind\", theme { preset: \"light|editorial|corporate|bootstrap|dark\" }, analytics { storage, vitals, api, overlay, plausible|umami|fathom|posthog }, page \"/\", state (persist), fetch/api, tabs/tab, modal, drawer, toast, for (search, sort), table (sortable, search), form (action, method, format: json, on success/error). Optional 3D: mode: 3d, mini3d, stage/assembly/shape.";
+      const prompt = "Write the site strictly in Maxel v1.3 (.maxel): use \"bootstrap|lucide|chart.js|tailwind\", theme { preset: \"light|editorial|corporate|bootstrap|dark\" }, analytics { storage, vitals, api, overlay, plausible|umami|fathom|posthog }, component Name(p1, p2) { ... }, if cond { ... } else { ... }, page \"/\", state (persist), fetch/api, tabs/tab, modal, drawer, toast, for (search, sort), table (sortable, search), form (action, method, format: json, on success/error). Optional 3D: mode: 3d, mini3d, stage/assembly/shape.";
       await navigator.clipboard.writeText(prompt).catch(() => {});
-      status.textContent = "✓ Промпт для ИИ скопирован в буфер обмена!";
+      status.textContent = UI_STR[uiLang].copiedPrompt;
     };
     const toB64u = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
     const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -500,10 +512,10 @@ upd();
         const url = location.origin + location.pathname + "#code=" + encoded;
         history.replaceState(null, "", "#code=" + encoded);
         await navigator.clipboard.writeText(url).catch(() => {});
-        status.textContent = `✓ Ссылка на проект скопирована (${(url.length / 1024).toFixed(1)} KB)`;
+        status.textContent = `${UI_STR[uiLang].copiedLink} (${(url.length / 1024).toFixed(1)} KB)`;
         status.className = "status";
       } catch (e) {
-        status.textContent = "✗ Не удалось создать ссылку: " + e.message;
+        status.textContent = UI_STR[uiLang].linkErr + e.message;
         status.className = "status err";
       }
     });

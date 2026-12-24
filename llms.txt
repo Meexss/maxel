@@ -1,4 +1,4 @@
-# Maxel (v1.2)
+# Maxel (v1.3)
 
 > Universal AI-native declarative web language compiled by a zero-dependency pure-Rust binary (or browser WASM) into clean static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
 
@@ -20,6 +20,13 @@ analytics {
   plausible: "example.com", umami: "website-id", fathom: "SITEID", posthog: "phc_..."
 }
 
+component StatCard(label, value, tone) {
+  card (pad: 20) {
+    text "{label}" (color: theme.muted)
+    heading "{value}" (level: 3, color: tone)
+  }
+}
+
 page "/" (title: "...") {
   state query = ""
   state count = 0 persist                // site-wide localStorage key `maxel:site:<name>`
@@ -35,6 +42,8 @@ page "/" (title: "...") {
     icon "activity" (size: 20, color: theme.accent)
     chart (type: bar|line|doughnut|pie, label: "MRR", labels: ("Q1","Q2"), data: (10,20), color: #2563EB, height: 240)
     tabs (gap: 6) { tab "First" (active: true) { ... } tab "Second" { ... } }
+    StatCard (label: "MRR", value: "$148k", tone: #2563EB)
+    if count >= 1 { badge "Has items" } else { badge "Empty" }
     input "Search" (type: search, bind: query, class: "form-control")
     select "Sort" (bind: sort_by, options: ("name", "-name"))
     for u in users (cols: 2, search: query, sort: sort_by) {
