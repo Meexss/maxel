@@ -25,6 +25,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         "section", "header", "nav", "footer", "divider", "link",
         "row", "stack", "grid", "card", "heading", "text", "badge", "button",
         "list", "item", "accordion", "video", "form", "icon", "chart", "alert",
+        "modal", "tabs", "tab", "toast", "for", "each",
         "stage", "mini3d", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
         "motion", "at",
@@ -38,6 +39,12 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
 
     for page in &program.pages {
         let mut states = HashSet::new();
+        let mut owned_fetch_names: Vec<String> = Vec::new();
+        for f in &page.fetches {
+            owned_fetch_names.push(f.name.clone());
+            owned_fetch_names.push(format!("{}_loading", f.name));
+            owned_fetch_names.push(format!("{}_error", f.name));
+        }
         for st in &page.states {
             if !states.insert(st.name.as_str()) {
                 diags.push(Diagnostic {
@@ -50,6 +57,9 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
                 });
             }
             check_expr(&st.init, &theme_keys, &states, st.span.line, st.span.col, &mut diags);
+        }
+        for n in &owned_fetch_names {
+            states.insert(n.as_str());
         }
 
         for node in &page.nodes {
@@ -134,7 +144,8 @@ fn check_node(
                     chars.next();
                 }
                 let trimmed = name.trim();
-                if !trimmed.is_empty() && !states.contains(trimmed) {
+                let root = trimmed.split('.').next().unwrap_or(trimmed);
+                if !trimmed.is_empty() && !states.contains(trimmed) && !states.contains(root) {
                     diags.push(Diagnostic {
                         severity: "error",
                         rule: "unknown-state".into(),
@@ -166,7 +177,7 @@ fn check_node(
         check_expr(&p.value, theme_keys, states, p.span.line, p.span.col, diags);
     }
 
-    for stmt in node.on_click.iter().chain(node.on_submit.iter()) {
+    for stmt in node.on_click.iter().chain(node.on_submit.iter()).chain(node.on_close.iter()) {
         if !states.contains(stmt.target.as_str()) {
             diags.push(Diagnostic {
                 severity: "error",
@@ -182,8 +193,18 @@ fn check_node(
 
     let child_in_stage = in_stage || node.kind == "stage";
     let child_in_model = in_model || matches!(node.kind.as_str(), "model" | "assembly" | "mesh");
+    let mut child_states_owned;
+    let child_states = if (node.kind == "for" || node.kind == "each") && node.label.is_some() {
+        child_states_owned = states.clone();
+        if let Some(alias) = &node.label {
+            child_states_owned.insert(alias.as_str());
+        }
+        &child_states_owned
+    } else {
+        states
+    };
     for child in &node.children {
-        check_node(child, theme_keys, states, known_nodes, known_meshes, child_in_stage, child_in_model, diags);
+        check_node(child, theme_keys, child_states, known_nodes, known_meshes, child_in_stage, child_in_model, diags);
     }
 }
 

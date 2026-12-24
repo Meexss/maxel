@@ -4,7 +4,7 @@
 
 > Один файл `.maxel` → один компилятор на Rust (0 зависимостей) → чистая статика `dist/` для любого браузера и хостинга. Без `node_modules`. **0 байт 3D**, пока ты сам его не подключишь.
 
-**[Блог (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Дашборд](https://meexss.github.io/maxel/dashboard/)** · **[SaaS-лендинг](https://meexss.github.io/maxel/saas/)** · **[Библиотеки (`use`)](docs/libraries.md)** · **[Гайд](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)** · **[Опциональный 3D E-Com](https://meexss.github.io/maxel/shop3d/)**
+**[Workspace (v0.13)](https://meexss.github.io/maxel/app/)** · **[Блог (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Дашборд](https://meexss.github.io/maxel/dashboard/)** · **[SaaS-лендинг](https://meexss.github.io/maxel/saas/)** · **[Библиотеки (`use`)](docs/libraries.md)** · **[Гайд](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)** · **[Опциональный 3D E-Com](https://meexss.github.io/maxel/shop3d/)**
 
 ---
 
@@ -15,6 +15,7 @@
 **Maxel** упрощает разработку веба в одном читаемом языке:
 - **Обычные 2D-сайты из коробки** — светлые и деловые пресеты тем (`theme { preset: "light" | "editorial" | "corporate" | "bootstrap" }`), семантические теги, формы, таблицы, SEO и мультистраничность.
 - **Любые привычные библиотеки одной строкой** — `use "bootstrap"`, `use "tailwind"`, `use "lucide"`, `use "chart.js"`, `use "htmx"`, `use "alpine"`, `use "leaflet"` или любой CDN/локальный файл + прямой проброс классов (`class: "btn btn-primary"`).
+- **Полноценные веб-приложения без фреймворков** — `tabs`/`tab`, `modal`, `toast`, `state ... persist` (`localStorage`), `fetch ... from "..."` и XSS-безопасные циклы `for`/`each`.
 - **Идеально для ИИ и вайбкодеров** — вся спецификация помещается в ~2 страницы (`SPEC.md`), сборка ~3–6 мс, строгие ошибки в JSON (`maxel check --json`) и SEO-отчёт (`maxel stats`).
 - **Опциональный 3D-модуль** — если нужны 3D-карточки, `mini3d` или Blender `.glb`, всё уже встроено. Если не нужны — в `dist/` уходит **0 байт** 3D-кода.
 

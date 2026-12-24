@@ -1,4 +1,4 @@
-# Maxel Language Specification (v0.12)
+# Maxel Language Specification (v0.13)
 
 Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
 
@@ -48,6 +48,10 @@ Forms: `form (action: "https://formspree.io/...", on submit { sent = true }) { i
 | `post { ... }` | Multi-pass post-processing | `tone: agx`, `bloom`, `grade`, `vignette`, `grain` |
 | `swatch (...)` | Color picker bound to state | `state`, `colors: ("#...", ...)` |
 | `file "..." (...)` | `.glb` model picker | `accept: ".glb"` |
+| `modal "Title" (...) { ... }` | ARIA dialog modal (`Esc` / backdrop / `×` close) | `show`, `on close { ... }` |
+| `tabs (...) { tab "..." { ... } }` | ARIA `tablist` / `tabpanel` switcher | `gap`; `tab`: `active: true` |
+| `toast "Message" (...)` | Fixed bottom-right status notification | `variant: info \| success \| warning \| danger`, `show` |
+| `for u in users (...) { ... }` | XSS-safe repeating list bound to `fetch` JSON | `cols`, `gap`; interpolate `{u.field}` |
 | `icon "<name>" (...)` | Lucide icon (`use "lucide"`) or Bootstrap Icon (`use "bootstrap-icons"`) | `size`, `color`, `class` |
 | `chart (...)` | Responsive Chart.js graph (`use "chart.js"`) | `type: bar \| line \| doughnut \| pie`, `labels: (...)`, `data: (...)`, `label`, `color`, `height` |
 | `alert "Message" (...)` | Accessible `<div role="alert">` banner | `variant: info \| success \| warning \| danger`, `show`, `class` |

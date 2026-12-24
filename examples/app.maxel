@@ -1,0 +1,94 @@
+use "lucide"
+
+meta {
+  title: "Maxel Workspace — Real 2D Web App (Tabs, Modal, Toast, Fetch, Persist)"
+  lang: "en"
+  description: "Everyday web application in pure Maxel v0.13 with zero React: tabs, modal dialogs, toast notifications, localStorage persistence, and REST/JSON fetch loops."
+  url: "https://meexss.github.io/maxel/app"
+  fonts: "Inter:400,500,600,700,800"
+}
+
+theme {
+  preset: "light"
+}
+
+page "/" {
+  state note = "Launch v0.13 today" persist
+  state tasks = 3 persist
+  state showModal = false
+  state showToast = false
+  state taskTitle = ""
+
+  fetch users from "assets/users.json" (limit: 4)
+
+  header (sticky: top, bg: #FFFFFF, border: #E2E8F0, pad: (14, 28)) {
+    row (gap: 10, align: center) {
+      icon "layers" (size: 20, color: theme.accent)
+      link "Maxel Workspace" (href: "/", weight: 800, size: 17, color: theme.fg)
+    }
+    nav (gap: 14) {
+      badge "Tasks: {tasks}" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+      button "+ New Task" (bg: theme.accent, color: #FFFFFF, radius: 10, pad: (9, 16), on click { showModal = true  showToast = false })
+    }
+  }
+
+  section main (pad: 32..56, gap: 22, maxWidth: 1120) {
+    stack (gap: 6) {
+      heading "Team Workspace" (level: 1, size: 28..40, weight: 800, color: theme.fg)
+      text "Zero React, zero node_modules, zero 3D overhead. Tabs, modals, toasts, fetch loops, and localStorage persistence built right into Maxel." (color: theme.muted, size: 15.5)
+    }
+
+    tabs (gap: 6) {
+      tab "Team Directory" (active: true) {
+        alert "Loading team members from assets/users.json..." (variant: info, show: users_loading)
+        alert "Failed to load team: {users_error}" (variant: danger, show: users_error != "")
+        for u in users (cols: 2, gap: 16) {
+          card (bg: #FFFFFF, border: #E2E8F0, radius: 14, pad: 20, gap: 6) {
+            badge "{u.role}" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+            heading "{u.name}" (level: 3, size: 19, weight: 700, color: theme.fg)
+            text "{u.email}" (color: theme.muted, size: 14)
+            text "{u.city}" (color: #0F766E, size: 13.5, weight: 600)
+          }
+        }
+      }
+
+      tab "Persistent Notes" {
+        card (bg: #FFFFFF, border: #E2E8F0, radius: 14, pad: 24, gap: 14, maxWidth: 680) {
+          heading "Saved automatically in localStorage" (level: 3, size: 19, weight: 700, color: theme.fg)
+          text "Edit the note below or increment tasks, then refresh the page — your state stays persisted." (color: theme.muted, size: 14.5)
+          textarea "Quick note" (bind: note, rows: 3, placeholder: "Write anything...")
+          row (gap: 12, wrap: true) {
+            button "Add Task (+1)" (bg: theme.accent, color: #FFFFFF, radius: 10, pad: (10, 18), on click { tasks += 1  showToast = true })
+            button "Reset Tasks" (bg: #F1F5F9, color: theme.fg, border: #E2E8F0, radius: 10, pad: (10, 18), on click { tasks = 0 })
+          }
+        }
+      }
+
+      tab "API Status" {
+        alert "All static routes and local JSON endpoints respond in < 5 ms." (variant: success)
+        table (cols: ("Feature", "Syntax", "Storage / Runtime")) {
+          tr ("Persistence", "state count = 0 persist", "localStorage")
+          tr ("Data Fetch", "fetch users from \"assets/users.json\"", "Native fetch() + XSS-safe template")
+          tr ("Dialogs", "modal \"Title\" (show: open) { ... }", "ARIA role=dialog + Esc close")
+          tr ("Tabs", "tabs { tab \"Name\" { ... } }", "ARIA tablist / tabpanel")
+        }
+      }
+    }
+  }
+
+  modal "Create New Task" (show: showModal, on close { showModal = false }) {
+    form (gap: 14, on submit { tasks += 1  showModal = false  showToast = true }) {
+      input "Task title" (required: true, bind: taskTitle, placeholder: "e.g. Ship v0.13 docs")
+      row (gap: 10, justify: end) {
+        button "Cancel" (bg: #F1F5F9, color: theme.fg, border: #E2E8F0, radius: 10, pad: (10, 16), on click { showModal = false })
+        button "Create Task" (type: submit, bg: theme.accent, color: #FFFFFF, radius: 10, pad: (10, 18))
+      }
+    }
+  }
+
+  toast "Saved! Total tasks: {tasks}" (variant: success, show: showToast)
+
+  footer (pad: (24, 28), maxWidth: 1120) {
+    text "Maxel © 2026 Maksim Pavlov — Everyday Web App Example (0 B WebGL)" (color: theme.muted, size: 13.5)
+  }
+}

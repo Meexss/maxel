@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler → clean static `dist/` ready for any browser and any host. No `node_modules`. **0 bytes of 3D** unless you ask for it.
 
-**[Blog (2D Light)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Dashboard](https://meexss.github.io/maxel/dashboard/)** · **[SaaS Landing](https://meexss.github.io/maxel/saas/)** · **[Libraries (`use`)](docs/libraries.md)** · **[Guide](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Optional 3D Store](https://meexss.github.io/maxel/shop3d/)**
+**[Workspace App (v0.13)](https://meexss.github.io/maxel/app/)** · **[Blog (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Dashboard](https://meexss.github.io/maxel/dashboard/)** · **[Libraries (`use`)](docs/libraries.md)** · **[Guide](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Optional 3D Store](https://meexss.github.io/maxel/shop3d/)**
 
 ---
 
@@ -52,6 +52,7 @@ cargo build --release
 
 | File | Description |
 |---|---|
+| `examples/app.maxel` | Pure 2D Workspace web app: `tabs`/`tab`, `modal` (`Esc` close), `toast`, `state ... persist` (`localStorage`), and `fetch` JSON + `for u in users` |
 | `examples/blog.maxel` | Clean light editorial blog & docs (`theme { preset: "editorial" }`, FAQ, subscribe form, alert) |
 | `examples/bootstrap.maxel` | Corporate site with `use "bootstrap"`, `use "bootstrap-icons"`, and native `class: "btn btn-primary"` |
 | `examples/dashboard.maxel` | Light 2D analytics dashboard with `use "lucide"`, `use "chart.js"`, KPI cards, charts & table |
@@ -75,7 +76,7 @@ cargo build --release
 - [x] Universal library integration (`use "bootstrap" | "tailwind" | "lucide" | "chart.js" | "htmx" | "alpine" | "leaflet" | CDN`), `class:` pass-through, light/editorial/corporate theme presets, `icon`, `chart`, `alert`
 - [x] `maxel init --template web|bootstrap|blog|3d` & VS Code / Cursor extension (`editors/vscode/`)
 - [x] Optional 3D module: WebGL2 PBR, `.glb` loader, procedural `assembly`, `mini3d` multi-viewport cards, `2D ↔ 3D` depth engine
-- [ ] `modal`, `tabs`, `toast`, `for item in items` loops, `fetch` API data, `localStorage` persistence
+- [x] Real web app logic (v0.13): `modal` (ARIA + `Esc`), `tabs`/`tab`, `toast`, `state ... persist` (`localStorage`), `fetch ... from "..."` + XSS-safe `for`/`each` loops
 - [ ] True WASM compiler in [play/index.html](play/index.html) & `crates.io` publication
 
 ## License & Community

@@ -1,0 +1,6 @@
+[
+  { "name": "Elena Smirnova", "role": "Product Lead", "email": "elena@northwind.dev", "city": "Berlin" },
+  { "name": "Alexei Morozov", "role": "Systems Engineer", "email": "alexei@northwind.dev", "city": "Warsaw" },
+  { "name": "Sofia Lindqvist", "role": "Design Director", "email": "sofia@northwind.dev", "city": "Stockholm" },
+  { "name": "Marcus Chen", "role": "AI Architect", "email": "marcus@northwind.dev", "city": "Toronto" }
+]

@@ -183,6 +183,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                             "css" => "text/css; charset=utf-8",
                             "js" => "text/javascript; charset=utf-8",
                             "xml" => "application/xml; charset=utf-8",
+                            "json" => "application/json; charset=utf-8",
                             "svg" => "image/svg+xml",
                             "webp" => "image/webp",
                             "png" => "image/png",
@@ -418,7 +419,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v0.12.0 — universal AI-native web language (Bootstrap/Tailwind/Chart.js + optional 3D)\n\n\
+        "maxel v0.13.0 — universal AI-native web language (Bootstrap/Chart.js/Lucide, tabs/modal/toast, fetch/for/persist + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -736,6 +737,33 @@ mod tests {
         let diags = checker::check_program(&prog);
         assert!(diags.iter().any(|d| d.rule == "unknown-state"));
         assert!(diags.iter().any(|d| d.rule == "unknown-theme-token"));
+    }
+
+    #[test]
+    fn supports_app_v13_tabs_modal_toast_fetch_for_persist() {
+        let src = include_str!("../examples/app.maxel");
+        let tokens = lexer::tokenize(src).expect("lex ok");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_v13_app");
+        let _ = fs::remove_dir_all(&tmp);
+        let st = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert_eq!(st.stage_bytes, 0);
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        assert!(html.contains("role=\"tablist\""));
+        assert!(html.contains("role=\"dialog\""));
+        assert!(html.contains("role=\"status\""));
+        assert!(html.contains("data-sc-for=\"users\""));
+        assert!(html.contains("data-sc-item-field=\"name\""));
+        assert!(js.contains("localStorage"));
+        assert!(js.contains("loadFetch(\"users\""));
+        assert!(js.contains("onModalClose("));
+        assert!(!js.contains("${S....}"));
+        assert!(!js.contains("setText(\"el-25\", ``)"));
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]

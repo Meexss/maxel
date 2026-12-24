@@ -106,6 +106,8 @@ struct Codegen<'a> {
     css_rules: Vec<String>,
     handlers: Vec<(String, String)>,
     submit_handlers: Vec<(String, String, String)>,
+    close_handlers: Vec<(String, String)>,
+    for_alias: Option<String>,
     bindings: Vec<Binding>,
     stages: Vec<StageSpec>,
     motions: Vec<MotionSpec>,
@@ -181,6 +183,8 @@ impl<'a> Codegen<'a> {
             css_rules: Vec::new(),
             handlers: Vec::new(),
             submit_handlers: Vec::new(),
+            close_handlers: Vec::new(),
+            for_alias: None,
             bindings: Vec::new(),
             stages: Vec::new(),
             motions: Vec::new(),
@@ -590,6 +594,107 @@ impl<'a> Codegen<'a> {
                     format!("<i data-lucide=\"{name}\"{data_id_attr} style=\"width:{size}px;height:{size}px;color:{color};display:inline-flex\" aria-hidden=\"true\"></i>")
                 }
             }
+            "modal" => {
+                let mot = self.motion_attrs(node);
+                let title = html_escape(node.label.as_deref().unwrap_or("Dialog"));
+                let mid = self.ensure_id(&mut data_id_attr);
+                let close_js = if !node.on_close.is_empty() {
+                    self.stmts_to_js(&node.on_close)
+                } else {
+                    match self.prop(node, "show") {
+                        Some(Expr::Ident(st)) => format!("S.{st} = false;"),
+                        _ => String::new(),
+                    }
+                };
+                if !close_js.is_empty() {
+                    self.close_handlers.push((mid.clone(), close_js));
+                }
+                let body = self.render_children(node);
+                let (mbg, mbd, mfg) = if self.is_light() {
+                    ("#FFFFFF", "#E2E8F0", "#0F172A")
+                } else {
+                    ("#0F1626", "rgba(255,255,255,0.14)", "#F5F8FF")
+                };
+                self.css_rules.push(format!(
+                    ".{cls}{{position:fixed;inset:0;z-index:940;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.56);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}}.{cls} .sc-modal-box{{width:min(540px,94vw);max-height:88vh;overflow:auto;border-radius:18px;background:{mbg};color:{mfg};border:1px solid {mbd};padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 24px 64px rgba(0,0,0,.35)}}.{cls} .sc-modal-hd{{display:flex;align-items:center;justify-content:space-between;gap:12px}}.{cls} .sc-modal-hd h3{{margin:0;font-size:20px;font-weight:800}}.{cls} .sc-modal-x{{border:1px solid {mbd};background:transparent;color:{mfg};width:32px;height:32px;border-radius:9px;font-size:20px;line-height:1;display:grid;place-items:center;cursor:pointer}}"
+                ));
+                format!("<div class=\"{cls} sc-modal-ov\" role=\"dialog\" aria-modal=\"true\"{data_id_attr}{mot}><div class=\"sc-modal-box\"><div class=\"sc-modal-hd\"><h3>{title}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</div></div>")
+            }
+            "tabs" => {
+                let mot = self.motion_attrs(node);
+                let mut btns = String::new();
+                let mut panels = String::new();
+                let gap = self.prop(node, "gap").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "6px".into());
+                let mut active_idx = 0usize;
+                for (i, ch) in node.children.iter().enumerate() {
+                    if ch.kind == "tab" && matches!(self.prop(ch, "active"), Some(Expr::Bool(true))) {
+                        active_idx = i;
+                        break;
+                    }
+                }
+                for (i, ch) in node.children.iter().enumerate() {
+                    if ch.kind != "tab" { continue; }
+                    let label = html_escape(ch.label.as_deref().unwrap_or("Tab"));
+                    let is_act = i == active_idx;
+                    let sel = if is_act { "true" } else { "false" };
+                    let hid = if is_act { "" } else { " hidden" };
+                    let pbody = self.render_children(ch);
+                    btns.push_str(&format!("<button type=\"button\" role=\"tab\" class=\"sc-tab-btn\" data-sc-tab-idx=\"{i}\" aria-selected=\"{sel}\">{label}</button>"));
+                    panels.push_str(&format!("<div role=\"tabpanel\" class=\"sc-tab-panel\" data-sc-panel-idx=\"{i}\"{hid}>{pbody}</div>"));
+                }
+                let (tbd, tbg, tfg, tact, tabg) = if self.is_light() {
+                    ("#E2E8F0", "#F1F5F9", "#475569", self.theme_get("accent", "#2563EB"), "#FFFFFF")
+                } else {
+                    ("rgba(255,255,255,.12)", "rgba(255,255,255,.06)", "#9AA6BF", self.theme_get("accent", "#5EEAD4"), "rgba(255,255,255,.12)")
+                };
+                self.css_rules.push(format!(
+                    ".{cls}{{width:100%;display:flex;flex-direction:column;gap:16px}}.{cls} .sc-tab-bar{{display:flex;flex-wrap:wrap;gap:{gap};padding:5px;border-radius:12px;background:{tbg};border:1px solid {tbd};width:fit-content}}.{cls} .sc-tab-btn{{border:0;background:transparent;color:{tfg};font:600 14px/1.2 inherit;padding:9px 16px;border-radius:9px;cursor:pointer;transition:background .16s,color .16s}}.{cls} .sc-tab-btn[aria-selected=true]{{background:{tabg};color:{tact};box-shadow:0 1px 4px rgba(0,0,0,.12)}}.{cls} .sc-tab-panel{{display:flex;flex-direction:column;gap:14px}}"
+                ));
+                format!("<div class=\"{cls} sc-tabs\" data-sc-tabs=\"1\"{data_id_attr}{mot}><div class=\"sc-tab-bar\" role=\"tablist\">{btns}</div><div class=\"sc-tab-panels\">{panels}</div></div>")
+            }
+            "tab" => {
+                self.render_children(node)
+            }
+            "toast" => {
+                let variant = match self.prop(node, "variant") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.as_str(),
+                    _ => "success",
+                };
+                let (tbg, tbd, tfg) = match variant {
+                    "danger" => ("#991B1B", "#DC2626", "#FFFFFF"),
+                    "warning" => ("#92400E", "#D97706", "#FFFFFF"),
+                    "info" => ("#1E40AF", "#2563EB", "#FFFFFF"),
+                    _ => ("#065F46", "#10B981", "#FFFFFF"),
+                };
+                let (html_text, maybe_bind) = self.render_text(node.label.as_deref().unwrap_or("Saved"));
+                if let Some((_bid, expr)) = maybe_bind {
+                    let id = self.ensure_id(&mut data_id_attr);
+                    self.bindings.push(Binding { id, attr: "text", expr });
+                }
+                self.css_rules.push(format!(
+                    ".{cls}{{position:fixed;bottom:24px;right:24px;z-index:960;padding:13px 18px;border-radius:12px;background:{tbg};border:1px solid {tbd};color:{tfg};font:600 14.5px/1.35 inherit;box-shadow:0 16px 40px rgba(0,0,0,.28);max-width:min(380px,calc(100vw - 48px))}}"
+                ));
+                format!("<div role=\"status\" class=\"{cls} sc-toast\"{data_id_attr}>{html_text}</div>")
+            }
+            "for" | "each" => {
+                let alias = node.label.clone().unwrap_or_else(|| "item".into());
+                let list_name = match self.prop(node, "in") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.clone(),
+                    _ => "items".into(),
+                };
+                let cols = self.prop(node, "cols").map(|e| self.css_val(e, "")).unwrap_or_else(|| "3".into());
+                let gap = self.prop(node, "gap").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "16px".into());
+                let prev_alias = self.for_alias.replace(alias.clone());
+                let tpl_html = self.render_children(node);
+                self.for_alias = prev_alias;
+                self.css_rules.push(format!(
+                    ".{cls}{{display:grid;width:100%;gap:{gap};grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}}@media(min-width:960px){{.{cls}{{grid-template-columns:repeat({cols},minmax(0,1fr))}}}}"
+                ));
+                format!(
+                    "<div class=\"{cls}\" data-sc-for=\"{}\" data-sc-as=\"{}\"{data_id_attr}><template>{tpl_html}</template></div>",
+                    html_escape(&list_name), html_escape(&alias)
+                )
+            }
             "alert" => {
                 let variant = match self.prop(node, "variant") {
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.as_str(),
@@ -947,16 +1052,17 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Ident(st)) => format!(" data-sc-bind=\"{st}\""),
                     _ => String::new(),
                 };
-                let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| "rgba(15,22,36,0.92)".into());
+                let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| if self.is_light() { "#FFFFFF".into() } else { "rgba(15,22,36,0.92)".into() });
                 let fg = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("fg", "#F4F7FC"));
                 let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
-                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "14px".into());
+                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "12px".into());
+                let tbd = if self.is_light() { "#CBD5E1" } else { "rgba(255,255,255,.16)" };
                 let mot = self.motion_attrs(node);
                 let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(depth, "#0a1626", &accent)) } else { String::new() };
                 let attr3d = if is3d { format!(" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"") } else { String::new() };
                 let xf = if is3d { "transform-style:preserve-3d;transform:perspective(950px) rotateX(var(--rx,4deg)) rotateY(var(--ry,-4deg));transition:transform .28s cubic-bezier(.2,1.3,.3,1);will-change:transform" } else { "" };
                 self.css_rules.push(format!(
-                    ".{cls}{{display:flex;flex-direction:column;gap:8px;width:100%;{xf}}}.{cls}:focus-within{{transform:perspective(950px) rotateX(0deg) rotateY(0deg) translateZ(16px)}}.{cls} .sc-ta{{width:100%;padding:14px 16px;border-radius:{radius};border:1px solid rgba(255,255,255,.16);background:{bg};color:{fg};font:500 14.5px/1.45 inherit;outline:none;resize:vertical;{wall}}}.{cls} .sc-ta:focus{{border-color:{accent}}}"
+                    ".{cls}{{display:flex;flex-direction:column;gap:8px;width:100%;{xf}}}.{cls}:focus-within{{transform:perspective(950px) rotateX(0deg) rotateY(0deg) translateZ(16px)}}.{cls} .sc-ta{{width:100%;padding:12px 14px;border-radius:{radius};border:1px solid {tbd};background:{bg};color:{fg};font:500 14.5px/1.45 inherit;outline:none;resize:vertical;{wall}}}.{cls} .sc-ta:focus{{border-color:{accent}}}"
                 ));
                 format!("<label class=\"{cls}\"{attr3d}{mot}>{label_html}<textarea class=\"sc-ta\" rows=\"{rows}\" placeholder=\"{placeholder}\"{bind_attr}></textarea></label>")
             }
@@ -1487,16 +1593,47 @@ impl<'a> Codegen<'a> {
         }
         let mut init_html = String::new();
         let mut js_tpl = String::from("`");
+        let mut has_state_interp = false;
         let mut chars = raw.chars().peekable();
         while let Some(c) = chars.next() {
             if c == '{' {
                 let mut name = String::new();
+                let mut closed = false;
                 while let Some(&nc) = chars.peek() {
-                    if nc == '}' { chars.next(); break; }
+                    if nc == '}' { chars.next(); closed = true; break; }
                     name.push(nc);
                     chars.next();
                 }
                 let trimmed = name.trim();
+                let is_ident_or_member = closed
+                    && !trimmed.is_empty()
+                    && trimmed.split('.').all(|seg| {
+                        !seg.is_empty()
+                            && seg.chars().enumerate().all(|(i, ch)| {
+                                ch.is_ascii_alphanumeric() || ch == '_' || (i > 0 && ch == '-')
+                            })
+                            && !seg.starts_with(|ch: char| ch.is_ascii_digit())
+                    });
+                if !is_ident_or_member {
+                    let lit = if closed { format!("{{{name}}}") } else { format!("{{{name}") };
+                    init_html.push_str(&html_escape(&lit));
+                    for ch in lit.chars() {
+                        if ch == '`' || ch == '\\' || ch == '$' { js_tpl.push('\\'); }
+                        js_tpl.push(ch);
+                    }
+                    continue;
+                }
+                if let Some(alias) = &self.for_alias {
+                    if let Some(field) = trimmed.strip_prefix(&format!("{alias}.")) {
+                        init_html.push_str(&format!("<span data-sc-item-field=\"{}\"></span>", html_escape(field)));
+                        continue;
+                    }
+                    if trimmed == alias {
+                        init_html.push_str("<span data-sc-item-field=\".\"></span>");
+                        continue;
+                    }
+                }
+                has_state_interp = true;
                 js_tpl.push_str(&format!("${{S.{trimmed}}}"));
                 let init_val = self
                     .states
@@ -1512,6 +1649,9 @@ impl<'a> Codegen<'a> {
             }
         }
         js_tpl.push('`');
+        if !has_state_interp {
+            return (init_html, None);
+        }
         let id = self.fresh_id("tx");
         (init_html, Some((id, js_tpl)))
     }
@@ -1874,19 +2014,53 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
         cg.state_names.clear();
         cg.handlers.clear();
         cg.submit_handlers.clear();
+        cg.close_handlers.clear();
+        cg.for_alias = None;
         cg.bindings.clear();
         cg.motions.clear();
         cg.heading_count = 0;
         let (html_rel, js_rel, rel_prefix) = route_to_paths(&page.route);
         cg.rel_prefix = rel_prefix.clone();
 
+        let mut persist_keys: Vec<String> = Vec::new();
         for st in &page.states {
             cg.state_names.insert(st.name.clone());
+            if st.persist { persist_keys.push(st.name.clone()); }
+        }
+        for f in &page.fetches {
+            cg.state_names.insert(f.name.clone());
+            cg.state_names.insert(format!("{}_loading", f.name));
+            cg.state_names.insert(format!("{}_error", f.name));
         }
         for st in &page.states {
             let init = cg.expr_to_js(&st.init, false);
             cg.states.push((st.name.clone(), init));
         }
+        for f in &page.fetches {
+            cg.states.push((f.name.clone(), "[]".into()));
+            cg.states.push((format!("{}_loading", f.name), "true".into()));
+            cg.states.push((format!("{}_error", f.name), "\"\"".into()));
+        }
+
+        let persist_js = persist_keys
+            .iter()
+            .map(|k| format!("\"{}\"", json_escape(k)))
+            .collect::<Vec<_>>()
+            .join(",");
+        let fetch_js = page
+            .fetches
+            .iter()
+            .map(|f| {
+                let lim = f.limit.map(|n| n.to_string()).unwrap_or_else(|| "0".into());
+                let resolved = cg.resolve_asset(&f.url);
+                format!(
+                    "  loadFetch(\"{}\", \"{}\", {lim});",
+                    json_escape(&f.name),
+                    json_escape(&resolved)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
 
         let body_html: String = page.nodes.iter().map(|n| cg.render_node(n)).collect::<Vec<_>>().join("\n");
         let state_init = cg.states.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join(",");
@@ -1923,6 +2097,12 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
             })
             .collect::<Vec<_>>()
             .join(",");
+        let close_js = cg
+            .close_handlers
+            .iter()
+            .map(|(id, body)| format!("  onModalClose(\"{id}\", () => {{ {body} update(); }});"))
+            .collect::<Vec<_>>()
+            .join("\n");
         let handlers_js = cg.handlers.iter().map(|(id, body)| format!("  on(\"{id}\", () => {{ {body} update(); }});")).collect::<Vec<_>>().join("\n");
         let submit_js = cg
             .submit_handlers
@@ -2099,9 +2279,75 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
   if (S.depth !== undefined && typeof S.depth === "number") {{
     document.documentElement.style.setProperty("--sc-depth", String(S.depth));
   }}
+  const PERSIST = [{persist_js}];
+  const persistKey = (k) => "maxel:" + location.pathname + ":" + k;
+  if (PERSIST.length) {{
+    try {{
+      for (const k of PERSIST) {{
+        const raw = localStorage.getItem(persistKey(k));
+        if (raw !== null) S[k] = JSON.parse(raw);
+      }}
+    }} catch (_) {{}}
+  }}
+  const savePersist = () => {{
+    if (!PERSIST.length) return;
+    try {{
+      for (const k of PERSIST) localStorage.setItem(persistKey(k), JSON.stringify(S[k]));
+    }} catch (_) {{}}
+  }};
+  const renderFor = (name) => {{
+    const items = Array.isArray(S[name]) ? S[name] : [];
+    document.querySelectorAll(`[data-sc-for="${{name}}"]`).forEach((host) => {{
+      const tpl = host.querySelector("template");
+      if (!tpl) return;
+      Array.from(host.children).forEach((ch) => {{ if (ch.tagName !== "TEMPLATE") ch.remove(); }});
+      for (const item of items) {{
+        const frag = tpl.content.cloneNode(true);
+        frag.querySelectorAll("[data-sc-item-field]").forEach((el) => {{
+          const field = el.getAttribute("data-sc-item-field");
+          const val = field === "." ? item : field.split(".").reduce((o, p) => (o && o[p] !== undefined ? o[p] : ""), item);
+          el.textContent = val === null || val === undefined ? "" : String(val);
+        }});
+        host.appendChild(frag);
+      }}
+    }});
+  }};
+  const loadFetch = async (name, url, limit) => {{
+    S[name + "_loading"] = true; S[name + "_error"] = "";
+    try {{
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      let data = await res.json();
+      if (Array.isArray(data) && limit > 0) data = data.slice(0, limit);
+      S[name] = Array.isArray(data) ? data : [data];
+    }} catch (err) {{
+      S[name + "_error"] = String(err.message || err);
+    }} finally {{
+      S[name + "_loading"] = false;
+      renderFor(name);
+      update();
+    }}
+  }};
+  const onModalClose = (id, fn) => {{
+    const ov = q(id);
+    if (!ov) return;
+    ov.querySelectorAll(`[data-sc-modal-close="${{id}}"]`).forEach((b) => b.addEventListener("click", fn));
+    ov.addEventListener("click", (e) => {{ if (e.target === ov) fn(); }});
+    window.addEventListener("keydown", (e) => {{ if (e.key === "Escape" && !ov.hidden) fn(); }});
+  }};
+  document.querySelectorAll("[data-sc-tabs]").forEach((wrap) => {{
+    const btns = Array.from(wrap.querySelectorAll("[data-sc-tab-idx]"));
+    const panels = Array.from(wrap.querySelectorAll("[data-sc-panel-idx]"));
+    btns.forEach((b) => b.addEventListener("click", () => {{
+      const idx = b.getAttribute("data-sc-tab-idx");
+      btns.forEach((x) => x.setAttribute("aria-selected", x === b ? "true" : "false"));
+      panels.forEach((p) => p.hidden = p.getAttribute("data-sc-panel-idx") !== idx);
+    }}));
+  }});
   function update() {{
 {bindings_js}
     updateSwatches();
+    savePersist();
     for (const fn of subs) fn(S, SIG);
   }}
   const onScroll = () => {{
@@ -2117,6 +2363,8 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
   bindInputs();
 {handlers_js}
 {submit_js}
+{close_js}
+{fetch_js}
   const MOTIONS = [{motions_js}];
   const motionTargets = {{}};
   const hasExplode = MOTIONS.some((m) => (m.frames || []).some((f) => f.p && f.p.explode > 0));

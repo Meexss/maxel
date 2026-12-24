@@ -26,10 +26,19 @@ pub struct Program {
 }
 
 #[derive(Debug, Clone)]
+pub struct FetchDecl {
+    pub name: String,
+    pub url: String,
+    pub limit: Option<usize>,
+    pub _span: Span,
+}
+
+#[derive(Debug, Clone)]
 pub struct Page {
     pub route: String,
     pub props: Vec<Prop>,
     pub states: Vec<StateDecl>,
+    pub fetches: Vec<FetchDecl>,
     pub nodes: Vec<Node>,
     pub _span: Span,
 }
@@ -38,6 +47,7 @@ pub struct Page {
 pub struct StateDecl {
     pub name: String,
     pub init: Expr,
+    pub persist: bool,
     pub span: Span,
 }
 
@@ -48,6 +58,7 @@ pub struct Node {
     pub props: Vec<Prop>,
     pub on_click: Vec<Stmt>,
     pub on_submit: Vec<Stmt>,
+    pub on_close: Vec<Stmt>,
     pub children: Vec<Node>,
     pub span: Span,
 }
