@@ -58,6 +58,15 @@ Building even a simple modern website forces humans and AI agents to juggle HTML
 Requires Rust stable (zero external Cargo dependencies).
 
 ```bash
+# Install globally from crates.io
+cargo install maxel
+maxel init my-site
+maxel dev my-site/app.maxel -o dist -p 4173
+```
+
+Or build from source:
+
+```bash
 git clone https://github.com/Meexss/maxel.git
 cd maxel
 
@@ -112,7 +121,7 @@ cargo build --release
 - [x] `maxel init --template web|bootstrap|blog|3d` & VS Code / Cursor extension (`editors/vscode/`)
 - [x] Optional 3D module: WebGL2 PBR, `.glb` loader, procedural `assembly`, `mini3d`, `2D ↔ 3D` depth engine
 - [x] Full zero-dependency Rust WASM compiler in [play/index.html](play/index.html) (`maxel_check_json` + `maxel_compile_html`) & `maxel snap` headless verification (v1.0)
-- [ ] `crates.io` publication (`cargo install maxel` — packaging verified, ready for `cargo login && cargo publish`)
+- [x] Published on **`crates.io`** — install globally with `cargo install maxel` (v1.0.0)
 
 ## License & Community
 

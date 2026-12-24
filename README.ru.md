@@ -56,6 +56,15 @@ page "/" {
 ## Быстрый старт
 
 ```bash
+# Установка одной командой из crates.io
+cargo install maxel
+maxel init my-site
+maxel dev my-site/app.maxel -o dist -p 4173
+```
+
+Или сборка из исходников:
+
+```bash
 git clone https://github.com/Meexss/maxel.git
 cd maxel
 
