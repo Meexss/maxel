@@ -637,7 +637,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.6.5 — universal AI-native web language (hero scroll=0 fix, rotZ, camera target, lathe cap UV, tab on select, dynamic instances, Windows dev socket fix)\n\n\
+        "maxel v1.7.0 — universal AI-native web language (3D op:tube/sphere, cream SSS PBR, direct ACES filmic, lid rings, revealAt pin timelines + zero-dep 2D web)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1824,6 +1824,12 @@ page "/" {
         assert!(stage.contains("isFlatCap"));
         assert!(js.contains("s.top < vh * 0.95"));
         assert!(mini.contains("canvas.style.visibility = \"hidden\""));
+        assert!(stage.contains("pushTubeSpiral"));
+        assert!(stage.contains("pushSphere"));
+        assert!(stage.contains("isCream"));
+        assert!(stage.contains("lidRings"));
+        assert!(stage.contains("uUseFbo"));
+        assert!(js.contains("data-sc-reveal-at"));
         assert!(mini.contains("__MAXEL_TICK__"));
         assert!(shader.contains("__MAXEL_TICK__"));
         assert!(js.contains("domTargetCache"));

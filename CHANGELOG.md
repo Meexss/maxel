@@ -2,6 +2,17 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.7.0 — 2026-12-24
+- **Procedural 3D ribbons & droplets inside `stage`**:
+  - New `shape` operations: `op: tube` / `op: swirl` (3D helical ribbon with `orbit`, `radius`, `coils`, `size`) and `op: sphere` / `op: drop` (smooth spheres/droplets with `radial: N`) living inside the **same single 3D WebGL2 scene** as your product.
+- **Subsurface `cream` PBR material, direct-pass ACES Filmic & concentric lid rings**:
+  - New `material: cream` shader mode with wrap-lighting subsurface scattering and wet dual-lobe clearcoat gloss.
+  - Direct-pass (non-FBO / `alpha: true`) **ACES Filmic tone-mapping + sRGB encode** right inside `SCENE_FS` so transparent scenes look crisp and cinematic without post-processing overhead.
+  - Procedural **concentric stamped rings** on flat metallic (`chrome`) lids for realistic tin-can macro highlights.
+- **Declarative `revealAt` pin-section choreography**:
+  - Any node inside a `section (pin: true)` can declare `revealAt: 0.25` (`0.0..1.0`) to smoothly fade and slide in at that exact scroll progress (`--sc-pin-p >= 0.25`) — zero JS required.
+- **New flagship showcase**: `examples/product_3d_v17.maxel` combining UV lathe can, `layer: behind` giant poster title, 3D `op: tube` cream ribbon, 6 `op: drop` droplets, 3 chained `motion` chapters (`rotZ`, `explode`, `instances: 1 → 3`), `revealAt` callouts, and 1-click `tab (on select { ... })` flavor switcher.
+
 ## v1.6.5 — 2026-12-24
 - **Hero scroll progress fix (`scrollY = 0` → `0.0`)**: Above-the-fold sections (`s.top < vh * 0.95`, such as `hero`) now compute exit progress `(sy - s.top) / height`, so objects start cleanly front-facing at `0.0` instead of `0.54` (`+80°`).
 - **Windows `maxel dev` / `maxel snap` socket stability fix**: Explicitly calls `stream.set_nonblocking(false)` on every accepted `TcpStream` before reading requests (accepted sockets on Windows can inherit non-blocking mode from the listener, causing `WouldBlock` → empty response / `ERR_SOCKET_NOT_CONNECTED`).

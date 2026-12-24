@@ -47,6 +47,9 @@ struct ShapeSpec {
     rough_map_url: Option<String>,
     bump_map_url: Option<String>,
     bump_scale: f64,
+    radius: f64,
+    coils: f64,
+    orbit: f64,
 }
 
 struct ShaderSpec {
@@ -1956,7 +1959,10 @@ impl<'a> Codegen<'a> {
                                         _ => None,
                                     });
                                     let bump_scale = self.prop(sub, "bumpScale").or_else(|| self.prop(sub, "normalScale")).and_then(expr_num).unwrap_or(0.65);
-                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, radial, material, opacity, color_expr, follow, map_url, rough_map_url, bump_map_url, bump_scale });
+                                    let radius = self.prop(sub, "radius").and_then(expr_num).unwrap_or(0.11);
+                                    let coils = self.prop(sub, "coils").and_then(expr_num).unwrap_or(2.0);
+                                    let orbit = self.prop(sub, "orbit").and_then(expr_num).unwrap_or(0.92);
+                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, radial, material, opacity, color_expr, follow, map_url, rough_map_url, bump_map_url, bump_scale, radius, coils, orbit });
                                 }
                             }
                         }
@@ -2028,6 +2034,10 @@ impl<'a> Codegen<'a> {
                 _ => "x",
             };
             out.push_str(&format!(" data-sc-anim=\"{anim}\" data-sc-axis=\"{axis}\""));
+        }
+        if let Some(p) = self.prop(node, "revealAt").and_then(expr_num) {
+            let p_clamp = p.clamp(0.0, 1.0);
+            out.push_str(&format!(" data-sc-reveal-at=\"{p_clamp:.3}\""));
         }
         out
     }
@@ -3553,7 +3563,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       const r = el.getBoundingClientRect();
       const track = el.querySelector("[data-sc-horiz]");
       const maxShift = track ? Math.max(0, track.scrollWidth - el.clientWidth + 48) : 0;
-      return {{ el, id: el.id, top: r.top + docY, height: r.height, track, maxShift, lastP: -1 }};
+      const revEls = Array.from(el.querySelectorAll("[data-sc-reveal-at]")).map((ch) => ({{ el: ch, at: parseFloat(ch.getAttribute("data-sc-reveal-at") || "0") }}));
+      return {{ el, id: el.id, top: r.top + docY, height: r.height, track, maxShift, revEls, lastP: -1 }};
     }});
     secCache = Array.from(document.querySelectorAll("section[id]")).map((el) => {{
       const r = el.getBoundingClientRect();
@@ -3574,6 +3585,12 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         c.lastP = p;
         c.el.style.setProperty("--sc-pin-p", p.toFixed(4));
         if (c.track) c.track.style.transform = `translate3d(${{(-p * c.maxShift).toFixed(1)}}px,0,0)`;
+        if (c.revEls && c.revEls.length) {{
+          for (const rv of c.revEls) {{
+            if (p >= rv.at) rv.el.classList.add("sc-pin-on");
+            else rv.el.classList.remove("sc-pin-on");
+          }}
+        }}
       }}
       if (c.id) SIG.sections[c.id] = p;
     }}
@@ -4077,7 +4094,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     };
     let theme_switch_css = "html[data-maxel-theme=dark],html[data-maxel-theme=dark] body{background:#0B1120!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header,html[data-maxel-theme=dark] footer{background:rgba(15,23,42,.92)!important;border-color:rgba(148,163,184,.22)!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header p,html[data-maxel-theme=dark] header a:not(.sc-link-btn),html[data-maxel-theme=dark] footer p,html[data-maxel-theme=dark] footer a:not(.sc-link-btn){color:#F1F5F9!important}html[data-maxel-theme=dark] article,html[data-maxel-theme=dark] .sc-prose,html[data-maxel-theme=dark] .sc-prose p,html[data-maxel-theme=dark] .sc-prose li,html[data-maxel-theme=dark] .sc-prose h1,html[data-maxel-theme=dark] .sc-prose h2,html[data-maxel-theme=dark] .sc-prose h3,html[data-maxel-theme=dark] .sc-prose h4{color:#E2E8F0!important}html[data-maxel-theme=dark] article:not(.sc-prose){background:#111A2E!important;border-color:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] article:not(.sc-prose) h1,html[data-maxel-theme=dark] article:not(.sc-prose) h2,html[data-maxel-theme=dark] article:not(.sc-prose) h3,html[data-maxel-theme=dark] article:not(.sc-prose) h4,html[data-maxel-theme=dark] article:not(.sc-prose) h5,html[data-maxel-theme=dark] article:not(.sc-prose) h6{color:#F1F5F9!important}html[data-maxel-theme=dark] article:not(.sc-prose) p{color:#CBD5E1!important}html[data-maxel-theme=dark] hr{border-color:rgba(148,163,184,.22)!important;background:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] .sc-prose code{background:rgba(148,163,184,.18)!important;color:#E2E8F0!important}html[data-maxel-theme=dark] .sc-prose blockquote{background:rgba(30,41,59,.7)!important;color:#CBD5E1!important}html[data-maxel-theme=dark] .sc-theme-toggle{background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.22)!important;color:#F8FAFC!important}html[data-maxel-theme=light],html[data-maxel-theme=light] body{background:#FFFFFF!important;color:#0F172A!important}html[data-maxel-theme=light] header,html[data-maxel-theme=light] footer{background:rgba(255,255,255,.94)!important;border-color:#E2E8F0!important;color:#0F172A!important}.sc-for-empty{grid-column:1/-1;padding:28px 20px;text-align:center;border:1px dashed rgba(100,116,139,.4);border-radius:14px;color:#64748B;font-size:14.5px}.sc-for-skel{height:110px;border-radius:14px;background:linear-gradient(90deg,rgba(148,163,184,.14),rgba(148,163,184,.28),rgba(148,163,184,.14));background-size:200% 100%;animation:scSkel 1.2s ease-in-out infinite}@keyframes scSkel{from{background-position:200% 0}to{background-position:-200% 0}}";
     let ui3d_css = format!(
-        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}html.sc-js [data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}html.sc-js [data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}html.sc-js [data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}[data-sc-reveal-at]{{opacity:0;transform:translateY(22px) scale(.97);transition:opacity .48s ease,transform .56s cubic-bezier(.22,1,.36,1)}}[data-sc-reveal-at].sc-pin-on{{opacity:1;transform:none}}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}html.sc-js [data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}html.sc-js [data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}html.sc-js [data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
 [data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
 [data-sc-enter].sc-entered{{opacity:1}}\
 [data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\
@@ -4251,9 +4268,9 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
                         let rmu = sh.rough_map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
                         let bmu = sh.bump_map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
                         format!(
-                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},radial:{},material:\"{}\",opacity:{},color:{col},follow:{fw},mapUrl:{mu},roughMapUrl:{rmu},bumpMapUrl:{bmu},bumpScale:{}}}",
+                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},radial:{},material:\"{}\",opacity:{},color:{col},follow:{fw},mapUrl:{mu},roughMapUrl:{rmu},bumpMapUrl:{bmu},bumpScale:{},radius:{},coils:{},orbit:{}}}",
                             json_escape(&sh.name), json_escape(&sh.op), sh.segments, sh.subdiv, sh.bevel,
-                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, sh.radial, json_escape(&sh.material), sh.opacity, sh.bump_scale
+                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, sh.radial, json_escape(&sh.material), sh.opacity, sh.bump_scale, sh.radius, sh.coils, sh.orbit
                         )
                     })
                     .collect::<Vec<_>>()
@@ -4439,6 +4456,7 @@ __STAGES__
     emissive: [0.12, 0.08, 2.8],
     gold:     [0.96, 0.14, 0.0],
     copper:   [0.92, 0.22, 0.0],
+    cream:    [0.06, 0.18, -1.0], // subsurface creamy gloss marker!
   };
   // Chaikin corner-cutting subdivision for smooth curved silhouettes & lathe profiles
   function subdivideProfile(pts, iters = 2, closed = true) {
@@ -4639,15 +4657,73 @@ __STAGES__
     }
     return uv;
   }
+  // Procedural 3D helical tube / ribbon (coils around a product inside the main WebGL2 stage!)
+  function pushTubeSpiral(pos,nrm,col,mat,ox,oy,oz,orbitR,tubeR,coils,height,segsU,segsV,color,m,uv) {
+    const sU = Math.max(24, segsU || 72), sV = Math.max(8, segsV || 14);
+    const centerAt = (u) => {
+      const a = u * Math.PI * 2 * coils;
+      const r = orbitR + Math.sin(u * Math.PI * 4) * (tubeR * 1.45);
+      const y = oy + (u - 0.5) * height + Math.cos(a * 1.5) * 0.12;
+      return [ox + Math.cos(a) * r, y, oz + Math.sin(a) * r];
+    };
+    const frameAt = (u) => {
+      const uA = Math.min(0.990, Math.max(0.0, u));
+      const c = centerAt(u), cA = centerAt(uA), cB = centerAt(uA + 0.009);
+      const t = norm([cB[0]-cA[0], cB[1]-cA[1], cB[2]-cA[2]]);
+      const up = Math.abs(t[1]) > 0.85 ? [1,0,0] : [0,1,0];
+      const b1 = norm(cross(t, up)), b2 = norm(cross(t, b1));
+      return { c, b1, b2 };
+    };
+    for (let i = 0; i < sU; i++) {
+      const u0 = i / sU, u1 = (i + 1) / sU;
+      const f0 = frameAt(u0), f1 = frameAt(u1);
+      const taper0 = Math.sin(u0 * Math.PI) * 0.72 + 0.28;
+      const taper1 = Math.sin(u1 * Math.PI) * 0.72 + 0.28;
+      const r0 = tubeR * taper0, r1 = tubeR * taper1;
+      for (let j = 0; j < sV; j++) {
+        const v0 = j / sV, v1 = (j + 1) / sV;
+        const a0 = v0 * Math.PI * 2, a1 = v1 * Math.PI * 2;
+        const pt = (f, r, a) => {
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const n = norm([f.b1[0]*ca + f.b2[0]*sa, f.b1[1]*ca + f.b2[1]*sa, f.b1[2]*ca + f.b2[2]*sa]);
+          return [[f.c[0] + n[0]*r, f.c[1] + n[1]*r, f.c[2] + n[2]*r], n];
+        };
+        const [p00, n00] = pt(f0, r0, a0), [p10, n10] = pt(f1, r1, a0);
+        const [p11, n11] = pt(f1, r1, a1), [p01, n01] = pt(f0, r0, a1);
+        pushTriSmooth(pos,nrm,col,mat,p00,p10,p11,n00,n10,n11,color,m,uv,[u0,v0],[u1,v0],[u1,v1]);
+        pushTriSmooth(pos,nrm,col,mat,p00,p11,p01,n00,n11,n01,color,m,uv,[u0,v0],[u1,v1],[u0,v1]);
+      }
+    }
+  }
+  function pushSphere(pos,nrm,col,mat,ox,oy,oz,radius,segs,color,m,uv) {
+    const sg = Math.max(10, Math.min(36, segs || 18));
+    for (let i = 0; i < sg; i++) {
+      const t0 = (i / sg) * Math.PI, t1 = ((i + 1) / sg) * Math.PI;
+      for (let j = 0; j < sg; j++) {
+        const p0 = (j / sg) * Math.PI * 2, p1 = ((j + 1) / sg) * Math.PI * 2;
+        const pt = (t, p) => {
+          const nx = Math.sin(t) * Math.cos(p), ny = Math.cos(t), nz = Math.sin(t) * Math.sin(p);
+          return [[ox + nx*radius, oy + ny*radius, oz + nz*radius], [nx, ny, nz]];
+        };
+        const [a, na] = pt(t0, p0), [b, nb] = pt(t0, p1), [c, nc] = pt(t1, p1), [d, nd] = pt(t1, p0);
+        pushTriSmooth(pos,nrm,col,mat,a,c,b,na,nc,nb,color,m,uv,[j/sg,i/sg],[(j+1)/sg,(i+1)/sg],[(j+1)/sg,i/sg]);
+        pushTriSmooth(pos,nrm,col,mat,a,d,c,na,nd,nc,color,m,uv,[j/sg,i/sg],[j/sg,(i+1)/sg],[(j+1)/sg,(i+1)/sg]);
+      }
+    }
+  }
   function buildAssemblyParts(shapes, paintRgb, S, SIG) {
     const out = [];
     for (const sh of shapes) {
       const pos=[], nrm=[], col=[], mat=[], uv=[];
       const m = MAT_PRESETS[sh.material] || MAT_PRESETS.carpaint;
       const hasMap = !!sh.mapUrl;
-      const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (hasMap ? [1.0, 1.0, 1.0] : (sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : sh.material === "glass" ? [0.62, 0.88, 1.0] : paintRgb));
+      const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (hasMap ? [1.0, 1.0, 1.0] : (sh.material === "cream" ? [0.98, 0.94, 0.84] : sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : sh.material === "glass" ? [0.62, 0.88, 1.0] : paintRgb));
       if (sh.op === "lathe") {
         pushLathe(pos, nrm, col, mat, sh.profile, sh.segments, sh.subdiv, sh.pos[0], sh.pos[1], sh.pos[2], sc, m, uv);
+      } else if (sh.op === "tube" || sh.op === "swirl") {
+        pushTubeSpiral(pos, nrm, col, mat, sh.pos[0], sh.pos[1], sh.pos[2], sh.orbit ?? 0.92, sh.radius ?? 0.11, sh.coils ?? 2.0, sh.size[1] > 0.1 ? sh.size[1] : 1.15, sh.segments, 14, sc, m, uv);
+      } else if (sh.op === "sphere" || sh.op === "drop") {
+        pushSphere(pos, nrm, col, mat, sh.pos[0], sh.pos[1], sh.pos[2], sh.radius ?? 0.09, Math.min(24, sh.segments), sc, m, uv);
       } else if (sh.op === "extrude") {
         pushExtrudeProfile(pos, nrm, col, mat, sh.profile, sh.size[0] * 0.5, sc, m, sc, m, 0.08, 0.55, sh.bevel, sh.subdiv);
       } else {
@@ -5070,7 +5146,7 @@ __STAGES__
     in vec3 vWPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat; in vec2 vUv;
     uniform vec3 uCamPos; uniform float uInt; uniform vec3 uAccent;
     uniform float uIsFloor; uniform float uIsCar; uniform float uFloorMode; uniform float uLightsOn; uniform float uGrade; uniform float uEnvMode;
-    uniform float uOpacity; uniform float uHoverGlow;
+    uniform float uOpacity; uniform float uHoverGlow; uniform float uUseFbo;
     uniform sampler2D uBaseTex; uniform float uHasBaseTex;
     uniform sampler2D uMRTex; uniform float uHasMRTex;
     uniform sampler2D uNrmTex; uniform float uHasNrmTex; uniform float uNrmScale;
@@ -5137,7 +5213,8 @@ __STAGES__
         metal *= mr.x; rough *= mr.y;
       }
       rough = clamp(rough, 0.04, 1.0);
-      vec3 emissive = baseCol * vMat.z;
+      vec3 emissive = vMat.z > 0.0 ? baseCol * vMat.z : vec3(0.0);
+      float isCream = vMat.z < -0.5 ? 1.0 : 0.0;
       if (uUsePartMat > 0.5 && uPartMat.z >= 0.0) emissive = baseCol * uPartMat.z;
       if (uHasEmTex > 0.5) emissive += pow(texture(uEmTex, vUv).rgb, vec3(2.2)) * (uEmFactor + vec3(0.65));
       else if (max(uEmFactor.r, max(uEmFactor.g, uEmFactor.b)) > 0.001) emissive += uEmFactor * 2.2;
@@ -5175,11 +5252,21 @@ __STAGES__
       vec3 F = F0 + (1.0 - F0) * fres;
       vec3 diff = baseCol * (1.0 - metal * 0.75) * (0.16 + d1 * 0.92 + d2);
       vec3 spec = env * F * mix(1.25, 0.25, rough);
-      // Dual-lobe clearcoat + subtle radial brushed-metal micro-anisotropy on metallic rims
-      float brush = metal > 0.65 ? (sin(vWPos.x * 160.0 + vWPos.z * 160.0) * 0.025 + sin(vWPos.y * 210.0) * 0.015) : 0.0;
+      // Dual-lobe clearcoat + subtle concentric stamped rings on flat chrome lids + cream subsurface glow!
+      float rCap = length(vWPos.xz);
+      float lidRings = (metal > 0.65 && abs(N.y) > 0.82) ? (sin(rCap * 96.0) * 0.065) : 0.0;
+      float brush = metal > 0.65 ? (sin(vWPos.x * 160.0 + vWPos.z * 160.0) * 0.025 + sin(vWPos.y * 210.0) * 0.015 + lidRings) : 0.0;
       vec3 H1 = normalize(L1 + V);
-      float clearcoat = fres * 0.42 * (1.0 - rough * 0.65) + pow(max(dot(N, H1), 0.0), 160.0) * (1.0 - rough * 0.5) * 1.15 + pow(max(dot(N, H1), 0.0), 28.0) * 0.14 * (1.0 - rough * 0.4);
-      vec3 col = (diff + spec * (0.78 + brush) + vec3(clearcoat)) * uInt + emissive + uAccent * (uHoverGlow * (0.28 + fres * 0.9));
+      float wrap = max(0.0, (dot(N, L1) + 0.55) / 1.55);
+      vec3 sss = isCream > 0.5 ? (baseCol * vec3(1.06, 0.96, 0.84) * (wrap * 0.48 + fres * 0.28)) : vec3(0.0);
+      float clearcoat = fres * (isCream > 0.5 ? 0.52 : 0.42) * (1.0 - rough * 0.65) + pow(max(dot(N, H1), 0.0), isCream > 0.5 ? 90.0 : 160.0) * (1.0 - rough * 0.5) * 1.15 + pow(max(dot(N, H1), 0.0), 28.0) * 0.14 * (1.0 - rough * 0.4);
+      vec3 col = (diff + spec * (0.78 + brush) + vec3(clearcoat) + sss) * uInt + emissive + uAccent * (uHoverGlow * (0.28 + fres * 0.9));
+      // Direct-pass ACES Filmic tone-mapping + sRGB encode when post-FBO is skipped (alpha: true / zero-grain!)
+      if (uUseFbo < 0.5) {
+        vec3 x = max(col * 1.05, vec3(0.0));
+        col = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+        col = pow(col, vec3(1.0 / 2.2));
+      }
       float outA = uOpacity < 0.99 ? clamp(uOpacity + fres * 0.52, 0.08, 0.95) : 1.0;
       frag = vec4(col, outA);
     }`;
@@ -5508,7 +5595,8 @@ __STAGES__
       if (hudTxt) hudTxt.textContent = `${activeBackend} · ${GRADES[gradeIdx]} · ${customName ? "GLB: " + customName : (partTag ? partTag.toUpperCase() : cfg.mesh.toUpperCase())}`;
 
       if (!customParts) {
-        const key = `${cfg.mesh}:${paintHex}:${lightsOn}`;
+        const shColKey = (cfg.shapes && cfg.shapes.length) ? cfg.shapes.map((sh) => (sh.color ? sh.color(S, SIG) : "")).join(",") : "";
+        const key = `${cfg.mesh}:${paintHex}:${lightsOn}:${shColKey}`;
         if (key !== builtKey) {
           builtKey = key;
           texDirty = true;
@@ -5577,7 +5665,7 @@ __STAGES__
       const instOffsets = effInst > 1
         ? Array.from({ length: effInst }, (_, k) => {
             const c = (k - (effInst - 1) * 0.5);
-            return makeStageModel(c * 1.48, -Math.abs(c) * 0.08, -Math.abs(c) * 0.72, Math.max(0.68, 1.0 - Math.abs(c) * 0.14), 0);
+            return makeStageModel(c * 1.92, -Math.abs(c) * 0.10, -Math.abs(c) * 0.78, Math.max(0.68, 1.0 - Math.abs(c) * 0.16), 0);
           })
         : [makeStageModel(0, 0, 0, 1, 0)];
       const camX = Math.sin(effYaw) * Math.cos(effPitch) * dist;
@@ -5604,6 +5692,7 @@ __STAGES__
       gl.uniform1f(uLoc(pScene, "uLightsOn"), lightsOn);
       gl.uniform1f(uLoc(pScene, "uFloorMode"), cfg.floorMode ?? 0);
       gl.uniform1f(uLoc(pScene, "uEnvMode"), cfg.envMode ? 1.0 : 0.0);
+      gl.uniform1f(uLoc(pScene, "uUseFbo"), useFbo ? 1.0 : 0.0);
       gl.uniform1f(uLoc(pScene, "uOpacity"), 1.0);
       gl.uniform1f(uLoc(pScene, "uHoverGlow"), 0.0);
       gl.uniform1f(uLoc(pScene, "uIsCar"), (!customParts && !(cfg.shapes && cfg.shapes.length > 0)) ? 1.0 : 0.0);

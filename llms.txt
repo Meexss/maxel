@@ -1,4 +1,4 @@
-# Maxel (v1.6)
+# Maxel (v1.7)
 
 > Universal AI-native declarative web language compiled by a zero-dependency pure-Rust binary (or browser WASM) into clean static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
 
@@ -73,7 +73,7 @@ page "/" (title: "...") {
 - Never use hyphens `-` in `state` / `fetch` / `api` names (use `snake_case`).
 - Inside `on click { ... }` / `on success { ... }` separate statements with spaces/newlines (no commas).
 - 3D (`mode: 3d`, `mini3d`, `stage`, `shader`, `assembly`, `shape`) is strictly optional (`0 B` when unused).
-- v1.6 3D & motion: `stage "backdrop" (alpha: true, env: light, hint: false)`, `shape (op: lathe, map: "assets/label.png", roughnessMap: "...", bumpMap: "...")`, `shader ribbon (height: 240, alpha: true, color: state.col, frag: """...""")`, `mini3d (mesh: can|lid|bottle|box|swirl|ribbon|orb|prism|ring|core|capsule, frame: false)`, `section (full: true, pin: true, horizontal: true, reveal: clip-up|clip-circle|fade)`, `meta { smooth: true }`, `motion (trigger: scroll("secId"))`, `card (mode: 3d, expandable: false)`, `heading (mode: 3d, style: clean, glow: none)`.
+- v1.7 3D & choreography: `shape (op: tube|swirl, orbit: 0.92, radius: 0.11, coils: 2.0, material: cream)`, `shape (op: sphere|drop, radius: 0.08, radial: 6, material: cream)`, `stage "backdrop" (alpha: true, env: light, floor: shadow-catcher, idle: float, tilt: true, hint: false)`, `camera (fov: 34, target: (0, 0.08, 0))`, `motion` with `rotZ`, `x/y/z/scale`, `explode`, `instances: 1..5`, `section (pin: true, layer: behind|front, theme: "light"|"dark")`, `revealAt: 0.25`, `tab "Label" (on select { col = "#D99152" })`.
 - Analytics is strictly opt-in (`0` background writes/calls without an `analytics { ... }` block).
 
 ## CLI

@@ -1,0 +1,131 @@
+meta {
+  title: "Maxel v1.7 — 3D Product Stage Beyond Three.js Boilerplate"
+  lang: "en"
+  description: "Single-file .maxel product promo with UV lathe can, concentric lid rings, 3D cream tube ribbon, orbiting droplets, ACES filmic direct pass, revealAt pin callouts, tab on select, and dynamic instances: 1 -> 3."
+  fonts: "Inter:400,600,700,800,900"
+}
+
+theme {
+  preset: "light"
+  bg: #0095E8
+  fg: #FFFFFF
+  muted: #E0F2FE
+  accent: #FDE68A
+}
+
+page "/" {
+  state ribbonCol = "#FFF4DC"
+  state explode = 0.0
+
+  stage "backdrop" (env: light, floor: shadow-catcher, hint: false, idle: float, tilt: true, instances: 1) {
+    camera (fov: 34, pos: (0, 0.25, 4.4), target: (0, 0.0, 0))
+    assembly "hero-can" (explode: explode) {
+      shape label_body (
+        op: lathe, segments: 56, subdiv: 0, material: matte,
+        profile: ((0.58, -0.68), (0.58, 0.68)),
+        map: "assets/can_label.png"
+      )
+      shape cream_core (
+        op: lathe, segments: 32, subdiv: 1, material: cream,
+        profile: ((0.0, -0.58), (0.50, -0.58), (0.50, 0.56), (0.28, 0.62), (0.0, 0.64)),
+        color: ribbonCol
+      )
+      shape top_rim (
+        op: lathe, segments: 56, subdiv: 1, material: chrome,
+        profile: ((0.0, 0.66), (0.56, 0.66), (0.62, 0.70), (0.62, 0.75), (0.54, 0.76), (0.52, 0.71), (0.0, 0.71))
+      )
+      shape bot_rim (
+        op: lathe, segments: 56, subdiv: 1, material: chrome,
+        profile: ((0.0, -0.71), (0.54, -0.71), (0.62, -0.75), (0.62, -0.70), (0.56, -0.66), (0.0, -0.66))
+      )
+      shape cream_ribbon (
+        op: tube, segments: 72, orbit: 0.90, radius: 0.095, coils: 1.85,
+        size: (1.0, 1.18, 1.0), material: cream, color: ribbonCol, follow: scroll
+      )
+      shape droplets (
+        op: drop, segments: 18, radius: 0.075, pos: (1.08, 0.22, 0.28),
+        radial: 6, material: cream, color: ribbonCol, follow: timer
+      )
+    }
+  }
+
+  motion ch_hero (target: "hero-can", trigger: scroll("hero")) {
+    at 0% (rotY: 0, rotX: 12, rotZ: -7, scale: 1.0, explode: 0.0, instances: 1)
+    at 100% (rotY: 65, rotX: 18, rotZ: 4, scale: 0.94, explode: 0.0, instances: 1)
+  }
+  motion ch_anatomy (target: "hero-can", trigger: scroll("anatomy")) {
+    at 0% (rotY: 20, rotX: 14, rotZ: 0, x: 0.0, scale: 0.92, explode: 0.0, instances: 1)
+    at 55% (rotY: 145, rotX: 18, rotZ: -4, x: 0.0, scale: 0.88, explode: 0.92, instances: 1)
+    at 100% (rotY: 210, rotX: 12, rotZ: 0, x: 0.0, scale: 0.92, explode: 0.0, instances: 1)
+  }
+  motion ch_finale (target: "hero-can", trigger: scroll("finale")) {
+    at 0% (rotY: 0, rotX: 10, rotZ: 0, scale: 0.86, explode: 0.0, instances: 1)
+    at 30% (rotY: 8, rotX: 12, rotZ: 0, scale: 0.66, explode: 0.0, instances: 3)
+    at 100% (rotY: 16, rotX: 12, rotZ: 0, scale: 0.66, explode: 0.0, instances: 3)
+  }
+
+  section hero (full: true, minHeight: 96vh, pad: (28, 48), justify: between, layer: behind) {
+    row (justify: between, align: center) {
+      badge "MAXEL v1.7.0 · SINGLE WEBGL2 STAGE" (bg: #DA262C, color: #FFFFFF, radius: 999)
+      badge "3D TUBE + SSS CREAM + ACES" (bg: rgba(11,62,154,0.45), color: #FFFFFF, radius: 999)
+    }
+    heading "MAXEL 3D" (level: 1, size: 120, weight: 900, color: #FFFFFF)
+    row (justify: between, align: center, gap: 16) {
+      row (gap: 12) {
+        button "Explode 4 Layers" (bg: #FFF6E0, color: #0B3E9A, radius: 999, pad: (12, 22), on click { explode = 0.92 })
+        button "Assemble" (bg: rgba(11,62,154,0.45), color: #FFFFFF, radius: 999, pad: (12, 22), on click { explode = 0.0 })
+      }
+      text "1 file · 0 node_modules · 3D ribbon + droplets + trio in finale" (size: 14, color: #E0F2FE)
+    }
+  }
+
+  section anatomy (pin: true, pinHeight: 200vh, pad: (48, 36), full: true) {
+    row (justify: between, align: center, gap: 24) {
+      stack (gap: 20, width: 320) {
+        card (revealAt: 0.12, bg: rgba(8,37,82,0.82), border: rgba(255,255,255,0.22), radius: 20, pad: 20) {
+          badge "01 / STAMPED LID" (bg: #FFFFFF, color: #0B3E9A, radius: 999)
+          heading "Concentric chrome rings" (level: 3, size: 20, color: #FFFFFF)
+          text "Planar cap UVs + radial micro-anisotropy + 6-panel studio reflections." (size: 13, color: #DBEAFE)
+        }
+        card (revealAt: 0.48, bg: rgba(8,37,82,0.82), border: rgba(255,255,255,0.22), radius: 20, pad: 20) {
+          badge "03 / 3D TUBE RIBBON" (bg: #DA262C, color: #FFFFFF, radius: 999)
+          heading "Helical op: tube + droplets" (level: 3, size: 20, color: #FFFFFF)
+          text "Lives inside the SAME WebGL2 stage as the can — no flat 2D box!" (size: 13, color: #DBEAFE)
+        }
+      }
+      stack (gap: 20, width: 320) {
+        card (revealAt: 0.28, bg: rgba(8,37,82,0.82), border: rgba(255,255,255,0.22), radius: 20, pad: 20) {
+          badge "02 / CREAM CORE" (bg: #FFF4DC, color: #78350F, radius: 999)
+          heading "Subsurface cream glow" (level: 3, size: 20, color: #FFFFFF)
+          text "Built-in material: cream wrap-lighting with wet dual-lobe clearcoat." (size: 13, color: #DBEAFE)
+        }
+        card (revealAt: 0.68, bg: rgba(8,37,82,0.82), border: rgba(255,255,255,0.22), radius: 20, pad: 20) {
+          badge "04 / DIRECT ACES" (bg: #FDE68A, color: #0B3E9A, radius: 999)
+          heading "Zero-FBO ACES Filmic" (level: 3, size: 20, color: #FFFFFF)
+          text "Crisp tone-mapping & contact shadow-catcher even with alpha: true." (size: 13, color: #DBEAFE)
+        }
+      }
+    }
+  }
+
+  section flavor (full: true, minHeight: 72vh, pad: (56, 48), gap: 20) {
+    heading "One-click 3D Flavor Switch" (level: 2, size: 42, weight: 800, color: #FFFFFF)
+    tabs (gap: 8) {
+      tab "Classic Cream" (active: true, on select { ribbonCol = "#FFF4DC" }) {
+        text "Classic ivory condensed milk ribbon & orbiting droplets." (size: 17, color: #E0F2FE)
+      }
+      tab "Espresso Swirl" (on select { ribbonCol = "#B8733A" }) {
+        text "Warm roasted coffee caramel tint applied live to core, ribbon, and droplets." (size: 17, color: #E0F2FE)
+      }
+      tab "Boiled Dulce" (on select { ribbonCol = "#8C4A1C" }) {
+        text "Deep cooked dulce de leche hue — 1 click updates tab AND 3D scene!" (size: 17, color: #E0F2FE)
+      }
+    }
+  }
+
+  section finale (full: true, minHeight: 88vh, pad: (64, 48), gap: 18, justify: end) {
+    badge "FINALE · INSTANCES: 1 → 3" (bg: #FFFFFF, color: #0B3E9A, radius: 999)
+    heading "Three cans. One WebGL context." (level: 2, size: 50, weight: 900, color: #FFFFFF)
+    text "Built in 10 ms with Maxel v1.7.0 (zero dependencies, zero Three.js/GSAP bundle)." (size: 16, color: #E0F2FE)
+  }
+}
