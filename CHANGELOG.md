@@ -2,6 +2,12 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.6.4 — 2026-12-24
+- **Symmetric 4-part `explode`**: Replaced `Math.max(0, ...)` vertical offset with centroid-relative displacement (`dy = c[1] - midY`), so top lids lift UP, bottom lids drop DOWN, and body/core parts separate evenly around the center.
+- **Alpha-blended contact shadow (`floor: shadow-catcher`)**: Enabled `BLEND` + `depthMask(false)` during the shadow-catcher floor pass, positioned right beneath the floating stage assembly (`y = -0.80`), so transparent/brand-colored scenes get grounded contact shadows without black boxes.
+- **Unified `requestAnimationFrame` ticker (`window.__MAXEL_TICK__`)**: Consolidated `tickMotions`, `stage.js`, `mini3d.js`, and `shader.js` into a single shared rAF loop (with clean early-returns on `document.hidden` and idle skip, zero duplicate rAF chains!).
+- **Crisp default `table` contrast**: Explicitly set `color`, `thead` background, and transparent `tr`/`td` backgrounds in both light and dark themes so table rows never become white-on-light-gray or dark-on-dark.
+
 ## v1.6.3 — 2026-12-24
 - **Critical bugfix — multi-motion timeline conflict**:
   - Previously, multiple `motion` blocks targeting the same 3D object (`target: "can"`) unconditionally overwrote `motionTargets[target]`, leaving the object frozen in the last block's `at 0%` pose.

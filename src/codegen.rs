@@ -1590,13 +1590,13 @@ impl<'a> Codegen<'a> {
                     format!("<div class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{sort_attr}{search_attr}{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
                 } else {
                     let mot = self.motion_attrs(node);
-                    let (tbg, tbd, thc, ttd) = if self.is_light() {
-                        ("#FFFFFF", "#E2E8F0", "#64748B", "#F1F5F9")
+                    let (tbg, tbd, thbg, thc, ttd, tfc) = if self.is_light() {
+                        ("#FFFFFF", "#E2E8F0", "#F8FAFC", "#475569", "#F1F5F9", "#0F172A")
                     } else {
-                        ("rgba(13,19,32,.75)", "rgba(255,255,255,.12)", "#93A0B8", "rgba(255,255,255,.06)")
+                        ("rgba(13,19,32,.86)", "rgba(255,255,255,.14)", "rgba(15,23,42,.92)", "#CBD5E1", "rgba(255,255,255,.08)", "#F1F5F9")
                     };
                     self.css_rules.push(format!(
-                        ".{cls}{{width:100%;overflow-x:auto;border-radius:14px;border:1px solid {tbd};background:{tbg}}}.{cls} table{{width:100%;border-collapse:collapse}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid {ttd}}}.{cls} tbody tr:last-child td{{border-bottom:0}}.{cls} th{{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:{thc};font-weight:700}}.{cls} .sc-th-sort{{cursor:pointer;user-select:none;white-space:nowrap}}.{cls} .sc-sort-ind{{opacity:.45;font-size:10px;margin-left:4px}}.{cls} th[aria-sort=ascending] .sc-sort-ind,.{cls} th[aria-sort=descending] .sc-sort-ind{{opacity:1;color:{}}}",
+                        ".{cls}{{width:100%;overflow-x:auto;border-radius:14px;border:1px solid {tbd};background:{tbg};color:{tfc}}}.{cls} table{{width:100%;border-collapse:collapse;background:transparent}}.{cls} thead{{background:{thbg}}}.{cls} tbody tr{{background:transparent}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid {ttd};background:transparent;color:{tfc}}}.{cls} tbody tr:last-child td{{border-bottom:0}}.{cls} th{{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:{thc};font-weight:700}}.{cls} .sc-th-sort{{cursor:pointer;user-select:none;white-space:nowrap}}.{cls} .sc-sort-ind{{opacity:.45;font-size:10px;margin-left:4px}}.{cls} th[aria-sort=ascending] .sc-sort-ind,.{cls} th[aria-sort=descending] .sc-sort-ind{{opacity:1;color:{}}}",
                         self.theme_get("accent", "#2563EB")
                     ));
                     format!("<div class=\"{cls}\"{sort_attr}{search_attr}{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
@@ -3690,6 +3690,21 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     reset: (name) => {{ for (const s of motionState) if (s.m.name === name) {{ s.t = 0; s.dir = 1; s.playing = false; }} }},
     setTrigger: (name, trig) => {{ for (const s of motionState) if (s.m.name === name) {{ s.m.trigger = trig; s.playing = (trig === "timer" || trig === "auto"); s.last = performance.now(); }} }},
   }};
+  // Unified requestAnimationFrame ticker shared across motion, stage.js, mini3d.js, and shader.js
+  const tickSubs = [];
+  let tickRaf = 0;
+  const runTick = (now) => {{
+    tickRaf = 0;
+    for (let i = 0; i < tickSubs.length; i++) {{
+      try {{ tickSubs[i](now); }} catch (_) {{}}
+    }}
+    if (tickSubs.length) tickRaf = requestAnimationFrame(runTick);
+  }};
+  window.__MAXEL_TICK__ = (fn) => {{
+    if (typeof fn !== "function") return;
+    if (!tickSubs.includes(fn)) tickSubs.push(fn);
+    if (!tickRaf) tickRaf = requestAnimationFrame(runTick);
+  }};
   if (motionState.length && !reduced) {{
     const tickMotions = (now) => {{
       // Group motions by target so multiple scroll("section") timelines compose cleanly without overwriting!
@@ -3745,9 +3760,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
           if (vals.opacity !== undefined) el.style.opacity = String(vals.opacity.toFixed(3));
         }}
       }}
-      requestAnimationFrame(tickMotions);
     }};
-    requestAnimationFrame(tickMotions);
+    window.__MAXEL_TICK__(tickMotions);
   }}
   // Sync accordion aria-expanded for screen readers & automated checks
   document.querySelectorAll("details.sc-acc").forEach((det) => {{
@@ -5438,7 +5452,7 @@ __STAGES__
     const makeStageModel = (tx, ty, tz, sc) => new Float32Array([sc,0,0,0, 0,sc,0,0, 0,0,sc,0, tx,ty,tz,1]);
     let last = performance.now();
     const frame = (now) => {
-      if (document.hidden) { last = now; requestAnimationFrame(frame); return; }
+      if (document.hidden) { last = now; return; }
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
       const api = window.__MAXEL__ || { state: {}, signals: { scroll:0, px:0, py:0 } };
       const S = api.state, SIG = api.signals;
@@ -5492,7 +5506,6 @@ __STAGES__
       const sigPyQ = cfg.tiltAmt > 0 ? Math.round(SIG.py * 100) : 0;
       const sigKey = `${yaw.toFixed(3)}:${pitch.toFixed(3)}:${dist.toFixed(3)}:${SIG.scroll.toFixed(4)}:${sigPxQ}:${sigPyQ}:${gradeIdx}:${paintHex}:${lightsOn}:${explodeVal.toFixed(3)}:${partTag}`;
       if (!spinning && !dragging && !hasMovingMt && !texDirty && sigKey === lastSigKey) {
-        requestAnimationFrame(frame);
         return;
       }
       lastSigKey = sigKey;
@@ -5573,10 +5586,21 @@ __STAGES__
       gl.uniform1f(uLoc(pScene, "uUsePartMat"), 0.0);
       gl.uniform3f(uLoc(pScene, "uPartMat"), -1.0, -1.0, -1.0);
 
-      // Draw reflective showroom floor
+      // Draw reflective showroom floor or alpha-blended shadow-catcher contact shadow
       gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4RotY(0));
       gl.uniform1f(uLoc(pScene, "uIsFloor"), 1.0);
-      gl.bindVertexArray(floorMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, floorMesh.count);
+      if (cfg.floorMode === 2) {
+        // Alpha-blended soft contact shadow (works seamlessly on transparent/brand backgrounds!)
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4MulScene(stageXf, new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-0.80,0,1])));
+        gl.bindVertexArray(floorMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, floorMesh.count);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      } else if (cfg.floorMode !== 3) {
+        gl.bindVertexArray(floorMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, floorMesh.count);
+      }
 
       // Draw hero car or multi-part textured Blender .glb
       gl.uniform1f(uLoc(pScene, "uIsFloor"), 0.0);
@@ -5659,11 +5683,16 @@ __STAGES__
         };
         hoveredPart = dragging ? hoveredPart : pickPart();
         canvas.style.cursor = dragging ? "grabbing" : (hoveredPart ? "pointer" : "grab");
-        // Opaque pass first (with smooth spring explode displacement)
+        // Symmetric explode displacement around assembly centroid (top lids fly UP, bottom lids fly DOWN!)
+        const minY = Math.min(...assemblyParts.map((pt) => (pt.center ? pt.center[1] : 0)));
+        const maxY = Math.max(...assemblyParts.map((pt) => (pt.center ? pt.center[1] : 0)));
+        const midY = (minY + maxY) * 0.5;
         const exOffsets = assemblyParts.map((pt, idx) => {
-          const c = pt.center || [0, 0.8, 0];
-          const vy = (idx * 0.48 - (assemblyParts.length - 1) * 0.16);
-          return [c[0] * explodeVal * 0.85, Math.max(0, (c[1] - 0.3) * 0.65 + vy * 0.55) * explodeVal, c[2] * explodeVal * 0.85];
+          const c = pt.center || [0, midY, 0];
+          const dy = c[1] - midY;
+          const rankOff = (idx - (assemblyParts.length - 1) * 0.5) * 0.24;
+          const yPush = (Math.abs(dy) > 0.08 ? dy * 1.15 : rankOff * 0.5) * explodeVal;
+          return [c[0] * explodeVal * 0.82, yPush, c[2] * explodeVal * 0.82];
         });
         const makeShapeModel = (pt, off, idx) => {
           const sh = (cfg.shapes && cfg.shapes[idx]) || null;
@@ -5777,9 +5806,9 @@ __STAGES__
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
 
-      requestAnimationFrame(frame);
     };
-    requestAnimationFrame(frame);
+    if (window.__MAXEL_TICK__) window.__MAXEL_TICK__(frame);
+    else { const loop = (t) => { frame(t); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
   }
   const boot = () => STAGES.forEach(initStage);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
@@ -6043,7 +6072,7 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
 
     const uM = gl.getUniformLocation(prog, "uModel"), uMVP = gl.getUniformLocation(prog, "uMVP"), uCol = gl.getUniformLocation(prog, "uColor"), uMat = gl.getUniformLocation(prog, "uMat"), uAl = gl.getUniformLocation(prog, "uAlpha"), uLi = gl.getUniformLocation(prog, "uLight");
     const draw = (now) => {
-      if (document.hidden) { requestAnimationFrame(draw); return; }
+      if (document.hidden) { return; }
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const vw = Math.max(2, canvas.clientWidth || window.innerWidth);
       const vh = Math.max(2, canvas.clientHeight || window.innerHeight);
@@ -6098,9 +6127,9 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
       if (!anyVisible) { gl.disable(gl.SCISSOR_TEST); }
-      requestAnimationFrame(draw);
     };
-    requestAnimationFrame(draw);
+    if (window.__MAXEL_TICK__) window.__MAXEL_TICK__(draw);
+    else { const loop = (t) => { draw(t); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
@@ -6160,7 +6189,7 @@ __SHADERS__
       new IntersectionObserver((es) => { shVisible.on = es[0].isIntersecting; }, { rootMargin: "120px" }).observe(host);
     }
     const draw = (now) => {
-      if (!shVisible.on || document.hidden) { requestAnimationFrame(draw); return; }
+      if (!shVisible.on || document.hidden) { return; }
       const api = window.__MAXEL__ || { state: {}, signals: { scroll: 0, px: 0, py: 0 } };
       const c = hexRgb(cfg.color(api.state, api.signals));
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -6173,9 +6202,9 @@ __SHADERS__
       gl.uniform3f(uC, c[0], c[1], c[2]);
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
-      requestAnimationFrame(draw);
     };
-    requestAnimationFrame(draw);
+    if (window.__MAXEL_TICK__) window.__MAXEL_TICK__(draw);
+    else { const loop = (t) => { draw(t); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
   };
   const boot = () => SHADERS.forEach(initShader);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

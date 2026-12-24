@@ -636,7 +636,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.6.3 — universal AI-native web language (multi-motion timeline fix, cached DOM targets, iframe-safe scroll, idle float/tilt/instances, 6-panel PBR env)\n\n\
+        "maxel v1.6.4 — universal AI-native web language (symmetric explode, alpha contact shadow, unified rAF ticker, crisp table contrast)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1812,6 +1812,12 @@ page "/" {
         assert!(css.contains("pointer-events:none"));
         assert!(js.contains("SMOOTH_SCROLL = true"));
         assert!(js.contains("activeScroll"));
+        assert!(js.contains("__MAXEL_TICK__"));
+        assert!(stage.contains("__MAXEL_TICK__"));
+        assert!(stage.contains("midY"));
+        assert!(stage.contains("cfg.floorMode === 2"));
+        assert!(mini.contains("__MAXEL_TICK__"));
+        assert!(shader.contains("__MAXEL_TICK__"));
         assert!(js.contains("domTargetCache"));
         assert!(js.contains("inIframe"));
         assert!(stage.contains("instOffsets"));

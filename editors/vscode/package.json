@@ -2,7 +2,7 @@
   "name": "maxel-lang",
   "displayName": "Maxel Language",
   "description": "Syntax highlighting and AI-friendly snippets for Maxel (.maxel) universal web & optional 3D apps.",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "publisher": "maxel-lang",
   "license": "MIT",
   "repository": {
