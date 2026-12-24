@@ -43,6 +43,9 @@ jobs:
           "$BIN" check examples/motion.maxel --json
           "$BIN" check examples/saas.maxel --json
           "$BIN" check examples/shop3d.maxel --json
+          "$BIN" check examples/blog.maxel --json
+          "$BIN" check examples/bootstrap.maxel --json
+          "$BIN" check examples/dashboard.maxel --json
           "$BIN" build examples/showroom.maxel -o dist
           "$BIN" build examples/watch.maxel -o dist_watch
           "$BIN" build examples/ui3d.maxel -o dist_ui3d
@@ -52,3 +55,6 @@ jobs:
           "$BIN" build examples/motion.maxel -o dist_motion
           "$BIN" build examples/saas.maxel -o dist_saas
           "$BIN" build examples/shop3d.maxel -o dist_shop3d
+          "$BIN" build examples/blog.maxel -o dist_blog
+          "$BIN" build examples/bootstrap.maxel -o dist_bootstrap
+          "$BIN" build examples/dashboard.maxel -o dist_dashboard

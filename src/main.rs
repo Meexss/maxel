@@ -243,49 +243,123 @@ fn copy_assets_if_present(input_file: &Path, out_dir: &Path) {
     }
 }
 
-fn init_project(dir: &Path) -> Result<(), String> {
+fn init_project(dir: &Path, template: &str) -> Result<(), String> {
     fs::create_dir_all(dir.join("assets")).map_err(|e| format!("Cannot create dir: {e}"))?;
-    let starter = r#"meta {
-  title: "My Maxel 3D App"
+    let starter = match template {
+        "bootstrap" => r##"use "bootstrap"
+use "bootstrap-icons"
+
+meta {
+  title: "My Maxel + Bootstrap Site"
   lang: "en"
-  description: "Built with Maxel — zero node_modules, real 3D HTML."
+  description: "Clean Bootstrap 5 site compiled with Maxel — zero npm."
+  fonts: "Inter:400,600,700,800"
 }
 
 theme {
-  bg: #070A12
-  surface: #0F1626
-  fg: #F5F8FF
-  muted: #9AA6BF
-  accent: #5EEAD4
-  font: "Inter", system-ui, sans-serif
+  preset: "bootstrap"
+}
+
+page "/" {
+  state clicks = 0
+
+  header (class: "navbar bg-white border-bottom px-4 py-3", sticky: top) {
+    link "Brand" (href: "/", class: "navbar-brand fw-bold m-0 text-primary")
+    nav (class: "gap-3") {
+      link "Features" (href: "#features", class: "nav-link text-secondary p-0")
+      button "Action ({clicks})" (class: "btn btn-primary btn-sm", on click { clicks += 1 })
+    }
+  }
+
+  section hero (class: "container py-5", gap: 18, maxWidth: 1140) {
+    heading "Simple web with Bootstrap 5" (level: 1, class: "display-5 fw-bold text-dark")
+    text "Edit app.maxel and save — Maxel rebuilds in ~3 ms with live reload." (class: "lead text-secondary", maxWidth: 60ch)
+    alert "Bootstrap 5 and Bootstrap Icons loaded cleanly with zero node_modules." (variant: info)
+  }
+}
+"##,
+        "blog" => r##"meta {
+  title: "My Maxel Blog"
+  lang: "en"
+  description: "Clean editorial blog built with Maxel."
+  fonts: "Inter:400,500,600,700,800"
+}
+
+theme {
+  preset: "editorial"
+}
+
+page "/" {
+  section hero (pad: 48..72, gap: 16, maxWidth: 760) {
+    badge "JOURNAL" (bg: #CCFBF1, color: #0F766E, radius: 999)
+    heading "Simple, readable publishing" (level: 1, size: 36..54, weight: 800, color: theme.fg)
+    text "Zero frameworks, zero node_modules, clean semantic HTML." (color: theme.muted, size: 17..19)
+  }
+}
+"##,
+        "3d" => r##"meta {
+  title: "My Maxel 3D App"
+  lang: "en"
+  description: "Optional 3D UI & WebGL2 showcase built with Maxel."
+}
+
+theme {
+  preset: "dark"
 }
 
 page "/" {
   state title = "HELLO 3D"
-  state role = "Builder"
-  state glowOn = true
   state clicks = 0
 
   section hero (pad: 48..80) {
     stack (gap: 24, align: center) {
-      badge "MAXEL v0.5 · 0 NODE_MODULES" (bg: rgba(94, 234, 212, 0.14), color: theme.accent, radius: 999)
-      heading "{title}" (mode: 3d, depth: 18, tilt: 12, size: 44..88, weight: 900, glow: theme.accent, align: center, enter: twist-arc)
+      badge "MAXEL · OPTIONAL 3D MODULE" (bg: rgba(94, 234, 212, 0.14), color: theme.accent, radius: 999)
+      heading "{title}" (mode: 3d, depth: 16, tilt: 12, size: 44..84, weight: 900, glow: theme.accent, align: center)
       row (gap: 16, align: end, collapse: mobile) {
-        input "Live 3D Title" (mode: 3d, depth: 12, bind: title, placeholder: "Type anything...", glow: theme.accent)
-        select "Role" (mode: 3d, depth: 12, bind: role, options: ("Builder", "Designer", "AI Agent", "3D Artist"), glow: #818CF8)
-        toggle "Live Accent" (mode: 3d, bind: glowOn, glow: theme.accent)
-        button "Clicks: {clicks}" (mode: 3d, depth: 10, bg: theme.accent, color: #071012, radius: 14, pad: (15, 24), on click { clicks += 1 })
+        input "Live 3D Title" (mode: 3d, depth: 10, bind: title, glow: theme.accent)
+        button "Clicks: {clicks}" (mode: 3d, depth: 8, bg: theme.accent, color: #071012, radius: 12, pad: (14, 22), on click { clicks += 1 })
       }
     }
   }
 }
-"#;
+"##,
+        _ => r##"meta {
+  title: "My Maxel Site"
+  lang: "en"
+  description: "Fast, readable website compiled by Maxel — zero node_modules."
+  fonts: "Inter:400,500,600,700,800"
+}
+
+theme {
+  preset: "light"
+}
+
+page "/" {
+  state count = 0
+
+  header (sticky: top, bg: #FFFFFF, border: #E2E8F0, pad: (14, 28)) {
+    link "Maxel App" (href: "/", weight: 800, size: 17, color: theme.fg)
+    nav (gap: 18) {
+      link "Features" (href: "#features", color: theme.muted, size: 14.5)
+      link "FAQ" (href: "#faq", color: theme.muted, size: 14.5)
+    }
+  }
+
+  section hero (pad: 48..76, gap: 18, maxWidth: 960) {
+    badge "MAXEL v0.12 · 0 B WEBGL" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+    heading "Clean websites, written once." (level: 1, size: 36..56, weight: 800, color: theme.fg)
+    text "Add use bootstrap, use lucide, or use chart.js when you need them — or add optional 3D later." (color: theme.muted, size: 17..19, maxWidth: 60ch)
+    button "Clicks: {count}" (bg: theme.accent, color: #FFFFFF, radius: 10, pad: (11, 20), on click { count += 1 })
+  }
+}
+"##,
+    };
     let app_path = dir.join("app.maxel");
     if app_path.exists() {
         return Err(format!("`{}` already exists.", app_path.display()));
     }
     fs::write(&app_path, starter).map_err(|e| e.to_string())?;
-    println!("✓ Created {} \n\nNext steps:\n  maxel dev {} -p 4173\n  maxel build {} -o dist", app_path.display(), app_path.display(), app_path.display());
+    println!("✓ Created {} (template: {template})\n\nNext steps:\n  maxel dev {} -p 4173\n  maxel build {} -o dist", app_path.display(), app_path.display(), app_path.display());
     Ok(())
 }
 
@@ -344,9 +418,9 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v0.11.0 — spatial e-commerce, 3D UI, multi-viewport mini3d & Blender/Sculta .glb compiler\n\n\
+        "maxel v0.12.0 — universal AI-native web language (Bootstrap/Tailwind/Chart.js + optional 3D)\n\n\
          USAGE:\n  \
-           maxel init  <dir>\n  \
+           maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
            maxel stats <file.maxel> [--json]\n  \
            maxel build <file.maxel> [-o dist] [--backend auto|webgpu|webgl2]\n  \
@@ -364,7 +438,17 @@ fn main() {
     match cmd {
         "init" => {
             let dir = args.get(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("my-maxel-app"));
-            if let Err(e) = init_project(&dir) {
+            let mut template = "web";
+            let mut i = 2;
+            while i < args.len() {
+                if (args[i] == "--template" || args[i] == "-t") && i + 1 < args.len() {
+                    template = args[i + 1].as_str();
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            if let Err(e) = init_project(&dir, template) {
                 eprintln!("✗ {e}");
                 std::process::exit(1);
             }
@@ -652,6 +736,29 @@ mod tests {
         let diags = checker::check_program(&prog);
         assert!(diags.iter().any(|d| d.rule == "unknown-state"));
         assert!(diags.iter().any(|d| d.rule == "unknown-theme-token"));
+    }
+
+    #[test]
+    fn supports_use_bootstrap_blog_and_dashboard_v12() {
+        for (src, expect_html) in [
+            (include_str!("../examples/blog.maxel"), "role=\"alert\""),
+            (include_str!("../examples/bootstrap.maxel"), "bootstrap@5.3.3"),
+            (include_str!("../examples/dashboard.maxel"), "data-sc-chart="),
+        ] {
+            let tokens = lexer::tokenize(src).expect("lex ok");
+            let prog = parser::Parser::new(tokens).parse_program().expect("parse ok");
+            let diags = checker::check_program(&prog);
+            let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+            assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+            let tmp = env::temp_dir().join("maxel_test_v12_web");
+            let _ = fs::remove_dir_all(&tmp);
+            let st = codegen::build_to_dir(&prog, &tmp).unwrap();
+            assert_eq!(st.stage_bytes, 0, "pure 2D web sites emit zero WebGL bytes");
+            assert_eq!(st.mini3d_count, 0);
+            let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+            assert!(html.contains(expect_html), "missing `{expect_html}`");
+            let _ = fs::remove_dir_all(&tmp);
+        }
     }
 
     #[test]

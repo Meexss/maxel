@@ -1,0 +1,69 @@
+meta {
+  title: "Maxel Journal — Editorial 2D Blog & Docs Example"
+  lang: "en"
+  description: "Clean light-theme blog and documentation layout built in pure Maxel with zero 3D, zero JavaScript frameworks, and zero external dependencies."
+  url: "https://meexss.github.io/maxel/blog"
+  fonts: "Inter:400,500,600,700,800"
+}
+
+theme {
+  preset: "editorial"
+}
+
+page "/" (title: "Maxel Journal — Simple, Readable Web") {
+  state subscribed = false
+  state email = ""
+
+  header (sticky: top, bg: #FAF9F6, border: #E7E5E4, pad: (16, 28)) {
+    link "Maxel Journal" (href: "/", weight: 800, size: 18, color: theme.fg)
+    nav (gap: 20) {
+      link "Articles" (href: "#articles", color: theme.muted, size: 14.5)
+      link "FAQ" (href: "#faq", color: theme.muted, size: 14.5)
+      link "Bootstrap Demo" (href: "https://meexss.github.io/maxel/bootstrap/", target: blank, color: theme.accent, size: 14.5)
+    }
+  }
+
+  section hero (pad: 56..80, gap: 18, maxWidth: 780) {
+    badge "EDITORIAL PRESET · 0 B WEBGL" (bg: #CCFBF1, color: #0F766E, radius: 999)
+    heading "Writing the web shouldn't require 1,200 npm packages." (level: 1, size: 36..56, weight: 800, color: theme.fg)
+    text "Maxel compiles one readable source file into clean, accessible HTML, CSS, and minimal JavaScript. Light themes, crisp typography, forms, multi-page docs, and external libraries like Bootstrap work out of the box — 3D is completely optional." (size: 17..19, color: theme.muted, maxWidth: 64ch)
+    alert "This page uses zero JavaScript frameworks, zero WebGL, and compiles in ~3 ms." (variant: success)
+  }
+
+  divider (maxWidth: 780, color: #E7E5E4)
+
+  section articles (pad: 40..56, gap: 20, maxWidth: 780) {
+    heading "Latest Articles" (level: 2, size: 26..34, weight: 800, color: theme.fg)
+    card (bg: #FFFFFF, border: #E7E5E4, radius: 14, pad: 24, gap: 10) {
+      badge "ARCHITECTURE" (bg: #F1F5F9, color: #334155, radius: 999)
+      heading "Why AI agents write better UI in a single declarative language" (level: 3, size: 22, weight: 700, color: theme.fg)
+      text "Instead of splitting layout, styles, state, and metadata across five files and a fragile toolchain, one canonical grammar lets humans and LLMs ship clean pages on the first try." (color: theme.muted, size: 15.5)
+    }
+    card (bg: #FFFFFF, border: #E7E5E4, radius: 14, pad: 24, gap: 10) {
+      badge "LIBRARIES" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+      heading "Drop in Bootstrap, Lucide, Chart.js, or HTMX with one line" (level: 3, size: 22, weight: 700, color: theme.fg)
+      text "Add use \"bootstrap\" at the top of any .maxel file and pass native classes directly with class: \"btn btn-primary\". No bundler config required." (color: theme.muted, size: 15.5)
+    }
+  }
+
+  section faq (pad: 24..56, gap: 14, maxWidth: 780) {
+    heading "Common Questions" (level: 2, size: 24..30, weight: 800, color: theme.fg)
+    accordion "Is Maxel only for 3D websites?" (open: true, text: "No. Maxel is a general-purpose AI-friendly web language for blogs, landing pages, admin dashboards, and docs. The 3D engine emits 0 bytes unless you add a stage or mini3d block.")
+    accordion "Can I use my existing CSS framework?" (text: "Yes. Use use \"bootstrap\" or use \"tailwind\" (or any CDN/local stylesheet) and apply classes directly via class: \"...\".")
+  }
+
+  section subscribe (pad: 24..72, gap: 14, maxWidth: 780) {
+    card (bg: #FFFFFF, border: #E7E5E4, radius: 14, pad: 26, gap: 14, show: !subscribed) {
+      heading "Subscribe to the digest" (level: 3, size: 22, weight: 700, color: theme.fg)
+      form (gap: 12, on submit { subscribed = true }) {
+        input "Email address" (type: email, required: true, bind: email, placeholder: "reader@example.com")
+        button "Subscribe" (type: submit, bg: #0F766E, color: #FFFFFF, radius: 10, pad: (11, 20))
+      }
+    }
+    alert "Subscribed {email}! Thanks for reading." (variant: success, show: subscribed)
+  }
+
+  footer (pad: (28, 28), maxWidth: 780) {
+    text "Maxel © 2026 Maksim Pavlov — Clean 2D Editorial Example" (color: theme.muted, size: 13.5)
+  }
+}

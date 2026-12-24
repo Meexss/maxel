@@ -1,0 +1,85 @@
+use "bootstrap"
+use "bootstrap-icons"
+
+meta {
+  title: "Northwind Ops — Maxel + Bootstrap 5 Example"
+  lang: "en"
+  description: "Ordinary corporate landing page combining Maxel's clean declarative syntax with native Bootstrap 5 classes and Bootstrap Icons — zero npm."
+  url: "https://meexss.github.io/maxel/bootstrap"
+  fonts: "Inter:400,500,600,700,800"
+}
+
+theme {
+  preset: "bootstrap"
+}
+
+page "/" {
+  state requests = 0
+  state sent = false
+  state email = ""
+
+  header (class: "navbar bg-white border-bottom px-4 py-3", sticky: top) {
+    link "Northwind Ops" (href: "/", class: "navbar-brand fw-bold m-0 text-primary")
+    nav (class: "gap-3") {
+      link "Solutions" (href: "#solutions", class: "nav-link text-secondary p-0")
+      link "Pricing" (href: "#pricing", class: "nav-link text-secondary p-0")
+      link "Request Demo" (href: "#contact", class: "btn btn-primary btn-sm px-3")
+    }
+  }
+
+  section hero (class: "container py-5", gap: 20, maxWidth: 1140) {
+    badge "MAXEL + BOOTSTRAP 5 · 0 NPM" (class: "badge text-bg-primary", radius: 999)
+    heading "Simple business sites with the libraries you already know." (level: 1, class: "display-5 fw-bold text-dark", color: theme.fg)
+    text "One line — use \"bootstrap\" — loads Bootstrap 5 and Bootstrap Icons cleanly. Pass any native Bootstrap class via class: \"...\" while keeping Maxel's reactive state, forms, SEO, and 3 ms Rust builds." (class: "lead text-secondary", maxWidth: 62ch)
+    row (gap: 12, wrap: true, justify: start) {
+      button "Book a Demo ({requests})" (class: "btn btn-primary btn-lg", on click { requests += 1 })
+      link "Explore Docs" (href: "https://meexss.github.io/maxel/blog/", target: blank, class: "btn btn-outline-secondary btn-lg")
+    }
+    alert "Bootstrap 5 alerts, cards, navbars, and buttons work natively inside Maxel." (variant: info)
+  }
+
+  section solutions (class: "container py-4", gap: 20, maxWidth: 1140) {
+    heading "Built for everyday web projects" (level: 2, class: "h2 fw-bold text-dark")
+    grid (cols: 3, gap: 20, minItem: 240) {
+      card (class: "card border shadow-sm p-4 bg-white", radius: 14, gap: 10) {
+        icon "lightning-charge-fill" (size: 26, color: #0D6EFD)
+        heading "Zero Bundler" (level: 3, class: "h5 fw-bold mb-0")
+        text "Compile straight to static HTML, CSS, and JS without Node.js, Vite, or Webpack." (color: theme.muted, size: 14.5)
+      }
+      card (class: "card border shadow-sm p-4 bg-white", radius: 14, gap: 10) {
+        icon "puzzle-fill" (size: 26, color: #198754)
+        heading "Any Library" (level: 3, class: "h5 fw-bold mb-0")
+        text "Use Bootstrap, Tailwind, Lucide, Chart.js, HTMX, Alpine, or your own CSS/JS files." (color: theme.muted, size: 14.5)
+      }
+      card (class: "card border shadow-sm p-4 bg-white", radius: 14, gap: 10) {
+        icon "shield-check" (size: 26, color: #6F42C1)
+        heading "AI-Readable" (level: 3, class: "h5 fw-bold mb-0")
+        text "Short, predictable syntax with JSON diagnostics (maxel check --json) for any LLM." (color: theme.muted, size: 14.5)
+      }
+    }
+  }
+
+  section pricing (class: "container py-4", gap: 18, maxWidth: 1140) {
+    heading "Plans" (level: 2, class: "h2 fw-bold text-dark")
+    table (cols: ("Plan", "Includes", "Price")) {
+      tr ("Open Source", "Compiler, Bootstrap/CDN support, CLI", "$0")
+      tr ("Team", "Shared templates & CI validation", "$29 / mo")
+      tr ("Enterprise", "Private mirror & SLA support", "Custom")
+    }
+  }
+
+  section contact (class: "container py-5", gap: 16, maxWidth: 680) {
+    card (class: "card border shadow-sm p-4 bg-white", radius: 14, gap: 14, show: !sent) {
+      heading "Request a callback" (level: 2, class: "h4 fw-bold mb-0")
+      form (gap: 12, on submit { sent = true }) {
+        input "Work email" (type: email, required: true, bind: email, placeholder: "team@northwind.co", class: "form-control")
+        button "Send Request" (type: submit, class: "btn btn-primary")
+      }
+    }
+    alert "Request received for {email}. We'll reach out shortly!" (variant: success, show: sent)
+  }
+
+  footer (class: "border-top py-4 px-4 bg-light") {
+    text "Northwind Ops demo — Built with Maxel + Bootstrap 5 (0 bytes WebGL)" (color: theme.muted, size: 13.5)
+  }
+}

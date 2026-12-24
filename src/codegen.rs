@@ -115,7 +115,57 @@ struct Codegen<'a> {
 impl<'a> Codegen<'a> {
     fn new(program: &'a Program, lang: String) -> Self {
         let mut theme = HashMap::new();
+        // Optional theme preset (`preset: "light" | "minimal" | "corporate" | "editorial" | "bootstrap" | "dark"`)
+        let preset_name = program.theme.iter().find(|p| p.name == "preset").and_then(|p| match &p.value {
+            Expr::Str(s) => Some(s.as_str()),
+            Expr::Ident(s) => Some(s.as_str()),
+            _ => None,
+        });
+        if let Some(pn) = preset_name {
+            let defaults: &[(&str, &str)] = match pn {
+                "light" | "minimal" => &[
+                    ("bg", "#FFFFFF"),
+                    ("surface", "#F8FAFC"),
+                    ("border", "#E2E8F0"),
+                    ("fg", "#0F172A"),
+                    ("muted", "#64748B"),
+                    ("accent", "#2563EB"),
+                    ("font", "\"Inter\", system-ui, -apple-system, sans-serif"),
+                ],
+                "corporate" | "bootstrap" => &[
+                    ("bg", "#FFFFFF"),
+                    ("surface", "#F8F9FA"),
+                    ("border", "#DEE2E6"),
+                    ("fg", "#212529"),
+                    ("muted", "#6C757D"),
+                    ("accent", "#0D6EFD"),
+                    ("font", "\"Inter\", system-ui, -apple-system, sans-serif"),
+                ],
+                "editorial" => &[
+                    ("bg", "#FAF9F6"),
+                    ("surface", "#FFFFFF"),
+                    ("border", "#E7E5E4"),
+                    ("fg", "#1C1917"),
+                    ("muted", "#57534E"),
+                    ("accent", "#0F766E"),
+                    ("font", "\"Georgia\", \"Inter\", serif"),
+                ],
+                _ => &[
+                    ("bg", "#070A12"),
+                    ("surface", "rgba(14, 20, 34, 0.82)"),
+                    ("border", "rgba(255, 255, 255, 0.12)"),
+                    ("fg", "#F5F8FF"),
+                    ("muted", "#9AA6BF"),
+                    ("accent", "#5EEAD4"),
+                    ("font", "\"Inter\", system-ui, sans-serif"),
+                ],
+            };
+            for (k, v) in defaults {
+                theme.insert((*k).to_string(), (*v).to_string());
+            }
+        }
         for p in &program.theme {
+            if p.name == "preset" { continue; }
             theme.insert(p.name.clone(), expr_to_static_css(&p.value, &theme));
         }
         Self {
@@ -161,7 +211,37 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    fn is_light(&self) -> bool {
+        is_light_hex(&self.theme_get("bg", "#07090F"))
+    }
+
+    fn has_use(&self, name: &str) -> bool {
+        self._program.uses.iter().any(|u| u.source.eq_ignore_ascii_case(name))
+    }
+
+    fn inject_user_class(&self, node: &Node, mut html: String) -> String {
+        if html.is_empty() { return html; }
+        let user_cls = match self.prop(node, "class") {
+            Some(Expr::Str(s)) => s.trim(),
+            _ => return html,
+        };
+        if user_cls.is_empty() { return html; }
+        let esc = html_escape(user_cls);
+        if let Some(pos) = html.find("class=\"") {
+            let insert_at = pos + 7;
+            html.insert_str(insert_at, &format!("{esc} "));
+        } else if let Some(gt) = html.find('>') {
+            html.insert_str(gt, &format!(" class=\"{esc}\""));
+        }
+        html
+    }
+
     fn render_node(&mut self, node: &Node) -> String {
+        let rendered = self.render_node_inner(node);
+        self.inject_user_class(node, rendered)
+    }
+
+    fn render_node_inner(&mut self, node: &Node) -> String {
         let cls = self.fresh_id("sc");
         let mut decls: Vec<String> = Vec::new();
         let mut extra_css = String::new();
@@ -424,7 +504,9 @@ impl<'a> Codegen<'a> {
                     if self.prop(node, "radius").is_none() { ldecls.push("border-radius:12px".into()); }
                 } else {
                     ldecls.push("display:inline-flex;align-items:center;gap:6px;font-weight:500".into());
-                    if self.prop(node, "color").is_none() { ldecls.push(format!("color:{}", self.theme_get("fg", "#F4F7FC"))); }
+                    if self.prop(node, "color").is_none() && self.prop(node, "class").is_none() {
+                        ldecls.push(format!("color:{}", self.theme_get("fg", "#F4F7FC")));
+                    }
                 }
                 if is3d {
                     let depth = self.depth_px(node, 8);
@@ -489,14 +571,96 @@ impl<'a> Codegen<'a> {
                 let children_body = self.render_children(node);
                 let mut adecls = vec![
                     "width:100%".to_string(),
-                    "border-radius:16px".to_string(),
-                    "border:1px solid rgba(255,255,255,0.12)".to_string(),
-                    "background:rgba(15,22,36,0.72)".to_string(),
+                    "border-radius:14px".to_string(),
+                    format!("border:1px solid {}", if self.is_light() { "#E2E8F0" } else { "rgba(255,255,255,0.12)" }),
+                    format!("background:{}", if self.is_light() { "#FFFFFF" } else { "rgba(15,22,36,0.72)" }),
                     "overflow:hidden".to_string(),
                 ];
                 adecls.extend(decls);
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", adecls.join(";")));
                 format!("<details class=\"{cls} sc-acc\"{open_attr}{data_id_attr}{mot}><summary aria-expanded=\"{aria_exp}\">{title}</summary><div class=\"sc-acc-body\">{prop_body}{children_body}</div></details>")
+            }
+            "icon" => {
+                let name = html_escape(node.label.as_deref().unwrap_or("sparkles"));
+                let size = self.prop(node, "size").and_then(expr_num).unwrap_or(20.0).round() as i32;
+                let color = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#2563EB"));
+                if self.has_use("bootstrap-icons") {
+                    format!("<i class=\"bi bi-{name}\"{data_id_attr} style=\"font-size:{size}px;color:{color};line-height:1\" aria-hidden=\"true\"></i>")
+                } else {
+                    format!("<i data-lucide=\"{name}\"{data_id_attr} style=\"width:{size}px;height:{size}px;color:{color};display:inline-flex\" aria-hidden=\"true\"></i>")
+                }
+            }
+            "alert" => {
+                let variant = match self.prop(node, "variant") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.as_str(),
+                    _ => "info",
+                };
+                let (abg, aborder, afg) = if self.is_light() {
+                    match variant {
+                        "success" => ("#ECFDF5", "#A7F3D0", "#065F46"),
+                        "warning" => ("#FFFBEB", "#FDE68A", "#92400E"),
+                        "danger" => ("#FEF2F2", "#FECACA", "#991B1B"),
+                        _ => ("#EFF6FF", "#BFDBFE", "#1E40AF"),
+                    }
+                } else {
+                    match variant {
+                        "success" => ("rgba(16,185,129,.14)", "rgba(16,185,129,.38)", "#6EE7B7"),
+                        "warning" => ("rgba(245,158,11,.14)", "rgba(245,158,11,.38)", "#FCD34D"),
+                        "danger" => ("rgba(244,63,94,.14)", "rgba(244,63,94,.38)", "#FDA4AF"),
+                        _ => ("rgba(56,189,248,.14)", "rgba(56,189,248,.38)", "#7DD3FC"),
+                    }
+                };
+                let (html_text, maybe_bind) = self.render_text(node.label.as_deref().unwrap_or(""));
+                if let Some((_bid, expr)) = maybe_bind {
+                    let id = self.ensure_id(&mut data_id_attr);
+                    self.bindings.push(Binding { id, attr: "text", expr });
+                }
+                let mut rdecls = vec![
+                    format!("padding:13px 16px;border-radius:12px;border:1px solid {aborder};background:{abg};color:{afg};font-size:14.5px;line-height:1.5;font-weight:500"),
+                ];
+                rdecls.extend(decls);
+                self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", rdecls.join(";")));
+                format!("<div role=\"alert\" class=\"{cls} sc-alert\"{data_id_attr}>{html_text}</div>")
+            }
+            "chart" => {
+                let ctype = match self.prop(node, "type") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.clone(),
+                    _ => "bar".into(),
+                };
+                let clabel = match self.prop(node, "label") {
+                    Some(Expr::Str(s)) => s.clone(),
+                    _ => node.label.clone().unwrap_or_else(|| "Series".into()),
+                };
+                let color = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#2563EB"));
+                let height = self.prop(node, "height").and_then(expr_num).unwrap_or(260.0).round() as i32;
+                let labels_json = match self.prop(node, "labels") {
+                    Some(Expr::Tuple(items)) | Some(Expr::List(items)) => items
+                        .iter()
+                        .map(|e| match e {
+                            Expr::Str(s) => format!("\"{}\"", json_escape(s)),
+                            other => format!("\"{}\"", json_escape(&self.css_val(other, ""))),
+                        })
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    _ => "\"Q1\",\"Q2\",\"Q3\",\"Q4\"".into(),
+                };
+                let data_json = match self.prop(node, "data") {
+                    Some(Expr::Tuple(items)) | Some(Expr::List(items)) => items
+                        .iter()
+                        .map(|e| fmt_num(expr_num(e).unwrap_or(0.0)))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    _ => "12,19,27,34".into(),
+                };
+                let cfg = format!(
+                    "{{\"type\":\"{}\",\"label\":\"{}\",\"color\":\"{}\",\"labels\":[{labels_json}],\"data\":[{data_json}],\"light\":{}}}",
+                    json_escape(&ctype), json_escape(&clabel), json_escape(&color), self.is_light()
+                );
+                self.css_rules.push(format!(".{cls}{{position:relative;width:100%;height:{height}px}}"));
+                format!(
+                    "<div class=\"{cls} sc-chart\"{data_id_attr}><canvas data-sc-chart=\"{}\"></canvas></div>",
+                    html_escape(&cfg)
+                )
             }
             "mini3d" => {
                 self.mini3d_count += 1;
@@ -633,7 +797,8 @@ impl<'a> Codegen<'a> {
             "card" => {
                 let is3d = self.is_3d(node);
                 let mot = self.motion_attrs(node);
-                decls.push("display:flex;flex-direction:column;position:relative;box-shadow:0 16px 48px rgba(0,0,0,0.28)".into());
+                let base_shadow = if self.is_light() { "0 2px 12px rgba(15,23,42,0.06)" } else { "0 16px 48px rgba(0,0,0,0.28)" };
+                decls.push(format!("display:flex;flex-direction:column;position:relative;box-shadow:{base_shadow}"));
                 let body = self.render_children(node);
                 let mut attrs = format!("{data_id_attr}{mot}");
                 let mut exp_btn = String::new();
@@ -695,7 +860,11 @@ impl<'a> Codegen<'a> {
                     decls.push(format!("line-height:1.02;letter-spacing:-0.03em;margin:0;display:inline-block;position:relative;transform-style:preserve-3d;transform:perspective(950px) rotateX(calc(var(--rx,8deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-10deg) * var(--sc-depth,1))) translateZ(calc(20px * var(--sc-depth,1)));text-shadow:{ext};will-change:transform;cursor:default"));
                     data_id_attr.push_str(&format!(" data-sc-3d=\"text\" data-sc-tilt=\"{tilt}\""));
                 } else {
-                    decls.push("line-height:1.08;letter-spacing:-0.03em;margin:0;text-shadow:0 4px 28px rgba(0,0,0,0.45)".into());
+                    decls.push(if self.is_light() {
+                    "line-height:1.08;letter-spacing:-0.03em;margin:0".into()
+                } else {
+                    "line-height:1.08;letter-spacing:-0.03em;margin:0;text-shadow:0 4px 28px rgba(0,0,0,0.45)".into()
+                });
                 }
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", decls.join(";")));
                 format!("<{tag} class=\"{cls}\"{data_id_attr}>{html_text}</{tag}>")
@@ -738,14 +907,16 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Ident(st)) => format!(" data-sc-bind=\"{st}\""),
                     _ => String::new(),
                 };
-                let bg = self.prop(node, "bg").map(|e| self.css_bg_val(e)).unwrap_or_else(|| "rgba(15,22,36,0.92)".into());
+                let bg = self.prop(node, "bg").map(|e| self.css_bg_val(e)).unwrap_or_else(|| if self.is_light() { "#FFFFFF".into() } else { "rgba(15,22,36,0.92)".into() });
                 let fg = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("fg", "#F4F7FC"));
                 let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
-                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "14px".into());
+                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "12px".into());
                 let mot = self.motion_attrs(node);
                 if input_type == "range" {
+                    let rbg = if self.is_light() { "#F1F5F9" } else { "rgba(15,22,36,.82)" };
+                    let rbd = if self.is_light() { "#CBD5E1" } else { "rgba(255,255,255,.14)" };
                     self.css_rules.push(format!(
-                        ".{cls}{{display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:999px;background:rgba(15,22,36,.82);border:1px solid rgba(255,255,255,.14)}}.{cls} .sc-in-label{{white-space:nowrap;font-size:10.5px}}.{cls} .sc-in-range{{accent-color:{accent};width:110px;cursor:pointer}}"
+                        ".{cls}{{display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:999px;background:{rbg};border:1px solid {rbd}}}.{cls} .sc-in-label{{white-space:nowrap;font-size:10.5px}}.{cls} .sc-in-range{{accent-color:{accent};width:110px;cursor:pointer}}"
                     ));
                     format!("<label class=\"{cls}\"{data_id_attr}{mot}>{label_html}<input class=\"sc-in-range\" type=\"range\" placeholder=\"{placeholder}\"{range_attrs}{name_attr}{bind_attr}></label>")
                 } else if is3d {
@@ -755,8 +926,9 @@ impl<'a> Codegen<'a> {
                     ));
                     format!("<label class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{data_id_attr}{mot}>{label_html}<input class=\"sc-in-field\" type=\"{input_type}\" placeholder=\"{placeholder}\"{range_attrs}{name_attr}{req_attr}{bind_attr}></label>")
                 } else {
+                    let ibd = if self.is_light() { "#CBD5E1" } else { "rgba(255,255,255,.14)" };
                     self.css_rules.push(format!(
-                        ".{cls}{{display:flex;flex-direction:column;gap:6px;width:100%}}.{cls} .sc-in-field{{width:100%;padding:13px 16px;border-radius:{radius};border:1px solid rgba(255,255,255,.14);background:{bg};color:{fg};font:500 15px/1.2 inherit;outline:none}}.{cls} .sc-in-field:focus{{border-color:{accent}}}"
+                        ".{cls}{{display:flex;flex-direction:column;gap:6px;width:100%}}.{cls} .sc-in-field{{width:100%;padding:11px 14px;border-radius:{radius};border:1px solid {ibd};background:{bg};color:{fg};font:500 15px/1.3 inherit;outline:none}}.{cls} .sc-in-field:focus{{border-color:{accent};box-shadow:0 0 0 3px color-mix(in srgb,{accent} 18%,transparent)}}"
                     ));
                     format!("<label class=\"{cls}\"{data_id_attr}{mot}>{label_html}<input class=\"sc-in-field\" type=\"{input_type}\" placeholder=\"{placeholder}\"{range_attrs}{name_attr}{req_attr}{bind_attr}></label>")
                 }
@@ -965,14 +1137,23 @@ impl<'a> Codegen<'a> {
                     format!("<div class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
                 } else {
                     let mot = self.motion_attrs(node);
+                    let (tbg, tbd, thc, ttd) = if self.is_light() {
+                        ("#FFFFFF", "#E2E8F0", "#64748B", "#F1F5F9")
+                    } else {
+                        ("rgba(13,19,32,.75)", "rgba(255,255,255,.12)", "#93A0B8", "rgba(255,255,255,.06)")
+                    };
                     self.css_rules.push(format!(
-                        ".{cls}{{width:100%;overflow-x:auto;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(13,19,32,.75)}}.{cls} table{{width:100%;border-collapse:collapse}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.06)}}.{cls} th{{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#93A0B8}}"
+                        ".{cls}{{width:100%;overflow-x:auto;border-radius:14px;border:1px solid {tbd};background:{tbg}}}.{cls} table{{width:100%;border-collapse:collapse}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid {ttd}}}.{cls} tbody tr:last-child td{{border-bottom:0}}.{cls} th{{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:{thc};font-weight:700}}"
                     ));
                     format!("<div class=\"{cls}\"{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
                 }
             }
             "text" => {
-                decls.push("line-height:1.55;margin:0;text-shadow:0 2px 16px rgba(0,0,0,0.5)".into());
+                decls.push(if self.is_light() {
+                    "line-height:1.62;margin:0".into()
+                } else {
+                    "line-height:1.55;margin:0;text-shadow:0 2px 16px rgba(0,0,0,0.5)".into()
+                });
                 let (html_text, maybe_bind) = self.render_text(node.label.as_deref().unwrap_or(""));
                 if let Some((_bid, expr)) = maybe_bind {
                     let id = self.ensure_id(&mut data_id_attr);
@@ -1540,6 +1721,76 @@ fn route_to_paths(route: &str) -> (String, String, String) {
     (format!("{clean}/index.html"), format!("{clean}/app.js"), rel_prefix)
 }
 
+fn is_light_hex(bg: &str) -> bool {
+    let h = bg.trim().trim_start_matches('#');
+    let full = if h.len() == 3 {
+        h.chars().flat_map(|c| [c, c]).collect::<String>()
+    } else if h.len() >= 6 {
+        h[..6].to_string()
+    } else {
+        return false;
+    };
+    let r = u8::from_str_radix(&full[0..2], 16).unwrap_or(0) as f32;
+    let g = u8::from_str_radix(&full[2..4], 16).unwrap_or(0) as f32;
+    let b = u8::from_str_radix(&full[4..6], 16).unwrap_or(0) as f32;
+    (0.299 * r + 0.587 * g + 0.114 * b) > 160.0
+}
+
+fn build_use_tags(program: &Program, rel_prefix: &str) -> (String, String, String) {
+    let mut head = String::new();
+    let mut body = String::new();
+    let mut init_js = String::new();
+    for u in &program.uses {
+        let integrity = u.props.iter().find(|p| p.name == "integrity").and_then(|p| if let Expr::Str(s) = &p.value { Some(s.as_str()) } else { None });
+        let int_attr = integrity.map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
+        match u.source.to_lowercase().as_str() {
+            "bootstrap" => {
+                head.push_str("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\">");
+                body.push_str("\n  <script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js\" defer></script>");
+            }
+            "bootstrap-icons" => {
+                head.push_str("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css\">");
+            }
+            "tailwind" => {
+                head.push_str("\n  <script src=\"https://cdn.tailwindcss.com\"></script>");
+            }
+            "lucide" => {
+                body.push_str("\n  <script src=\"https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js\" defer></script>");
+                init_js.push_str("  if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();\n");
+            }
+            "chart.js" | "charts" => {
+                body.push_str("\n  <script src=\"https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js\" defer></script>");
+                init_js.push_str(
+                    "  if (window.Chart) {\n    document.querySelectorAll('[data-sc-chart]').forEach((cv) => {\n      try {\n        const c = JSON.parse(cv.getAttribute('data-sc-chart'));\n        const tickCol = c.light ? '#64748b' : '#94a3b8';\n        const gridCol = c.light ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';\n        new window.Chart(cv, { type: c.type, data: { labels: c.labels, datasets: [{ label: c.label, data: c.data, backgroundColor: c.type === 'doughnut' || c.type === 'pie' ? ['#2563eb','#0ea5e9','#10b981','#f59e0b','#8b5cf6'] : c.color + 'cc', borderColor: c.color, borderWidth: 2, borderRadius: 8, tension: 0.35, fill: c.type === 'line' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: tickCol } } }, scales: (c.type === 'doughnut' || c.type === 'pie') ? {} : { x: { ticks: { color: tickCol }, grid: { color: gridCol } }, y: { ticks: { color: tickCol }, grid: { color: gridCol } } } } });\n      } catch (_) {}\n    });\n  }\n",
+                );
+            }
+            "htmx" => {
+                body.push_str("\n  <script src=\"https://unpkg.com/htmx.org@2.0.3\" defer></script>");
+            }
+            "alpine" => {
+                body.push_str("\n  <script src=\"https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js\" defer></script>");
+            }
+            "leaflet" => {
+                head.push_str("\n  <link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\">");
+                body.push_str("\n  <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\" defer></script>");
+            }
+            other => {
+                let url = if other.starts_with("http://") || other.starts_with("https://") || other.starts_with('/') {
+                    u.source.clone()
+                } else {
+                    format!("{rel_prefix}{}", u.source)
+                };
+                if other.ends_with(".css") {
+                    head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"{}\"{int_attr}>", html_escape(&url)));
+                } else {
+                    body.push_str(&format!("\n  <script src=\"{}\"{int_attr} defer></script>", html_escape(&url)));
+                }
+            }
+        }
+    }
+    (head, body, init_js)
+}
+
 fn build_head_extra(program: &Program, title: &str, desc: &str, page_route: &str) -> String {
     let mut out = String::new();
     let base_url = meta_str(program, "url").map(|u| u.trim_end_matches('/'));
@@ -2009,6 +2260,12 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     let has_mini3d = cg.mini3d_count > 0;
     for (route, html_rel, js_rel, rel_prefix, body_html, ptitle, pdesc) in &rendered_pages {
         let head_extra = build_head_extra(program, ptitle, pdesc, route);
+        let (use_head, use_body, use_init_js) = build_use_tags(program, rel_prefix);
+        let init_script_tag = if !use_init_js.is_empty() {
+            format!("\n  <script>window.addEventListener('DOMContentLoaded',()=>{{setTimeout(()=>{{{use_init_js}}},60);}});</script>")
+        } else {
+            String::new()
+        };
         let stage_script_tag = if has_stage {
             format!("\n  <script src=\"{rel_prefix}stage.js\" defer></script>")
         } else {
@@ -2021,7 +2278,7 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
         };
         let js_file_name = Path::new(js_rel).file_name().and_then(|s| s.to_str()).unwrap_or("app.js");
         let html = format!(
-            "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}\n</body>\n</html>\n",
+            "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
             html_escape(ptitle),
             html_escape(pdesc)
         );
@@ -2051,36 +2308,44 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
         ""
     };
 
-    let ui3d_css = "[hidden]{display:none!important}.sc-overlay>*{pointer-events:auto}.sc-exp-btn{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}.sc-exp-btn:hover{background:#5EEAD4;color:#051012;border-color:#5EEAD4}.sc-expand-ov{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}.sc-expand-ov.open{opacity:1}.sc-expanded-card{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}.sc-expanded-card>figure{max-height:52vh!important;aspect-ratio:16/9!important}.sc-expanded-card>h3{font-size:clamp(28px,4vw,42px)!important}.sc-expanded-card>p{font-size:clamp(16px,1.8vw,20px)!important}.sc-exp-close{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}.sc-exp-close:hover{background:#5EEAD4;color:#051012}@keyframes scExpIn{from{opacity:0;transform:scale(.76) translateY(30px)}to{opacity:1;transform:none}}.sc-li-ico{width:18px;height:18px;flex:0 0 18px;margin-top:2px}.sc-li-dot{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}.sc-acc summary{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}.sc-acc summary::-webkit-details-marker{display:none}.sc-acc summary::after{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}.sc-acc[open] summary::after{content:'−'}.sc-acc-body{padding:0 20px 18px;color:#a8b4cb;font-size:14.5px;line-height:1.58}.sc-acc-p{margin:0}.sc-in-label{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;transform:translateZ(calc(6px * var(--sc-depth,1)))}.sc-root{display:flex;flex-direction:column}\
-[data-sc-enter]{opacity:0;will-change:transform,opacity}[data-sc-enter].sc-in{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}\
-[data-sc-enter].sc-entered{opacity:1}\
-[data-sc-enter=slide-up].sc-in:not(.sc-entered){animation-name:scSlideUp}[data-sc-enter=slide-left].sc-in:not(.sc-entered){animation-name:scSlideLeft}[data-sc-enter=slide-right].sc-in:not(.sc-entered){animation-name:scSlideRight}\
-[data-sc-enter=fly-in].sc-in:not(.sc-entered){animation-name:scFlyIn}[data-sc-enter=zoom-in].sc-in:not(.sc-entered){animation-name:scZoomIn}[data-sc-enter=flip-in].sc-in:not(.sc-entered){animation-name:scFlipIn}\
-[data-sc-enter=arc-in].sc-in:not(.sc-entered){animation-name:scArcIn}[data-sc-enter=twist-arc].sc-in:not(.sc-entered){animation-name:scTwistArc}\
-[data-sc-anim=float]:not([data-sc-enter]),[data-sc-anim=float].sc-entered{animation:scFloat 4.2s ease-in-out infinite}\
-[data-sc-anim=pulse]:not([data-sc-enter]),[data-sc-anim=pulse].sc-entered{animation:scPulse 2.8s ease-in-out infinite}\
-[data-sc-anim=stretch][data-sc-axis=x]:not([data-sc-enter]),[data-sc-anim=stretch][data-sc-axis=x].sc-entered{animation:scStretchX 3.4s ease-in-out infinite}\
-[data-sc-anim=stretch][data-sc-axis=y]:not([data-sc-enter]),[data-sc-anim=stretch][data-sc-axis=y].sc-entered{animation:scStretchY 3.4s ease-in-out infinite}\
-[data-sc-anim=squeeze][data-sc-axis=x]:not([data-sc-enter]),[data-sc-anim=squeeze][data-sc-axis=x].sc-entered{animation:scSqueezeX 3.4s ease-in-out infinite}\
-[data-sc-anim=squeeze][data-sc-axis=y]:not([data-sc-enter]),[data-sc-anim=squeeze][data-sc-axis=y].sc-entered{animation:scSqueezeY 3.4s ease-in-out infinite}\
-[data-sc-anim=orbit-arc]:not([data-sc-enter]),[data-sc-anim=orbit-arc].sc-entered{animation:scOrbitArc 5.6s ease-in-out infinite}\
-@keyframes scSlideUp{from{opacity:0;transform:translate3d(0,48px,0)}to{opacity:1;transform:none}}\
-@keyframes scSlideLeft{from{opacity:0;transform:translate3d(68px,0,0)}to{opacity:1;transform:none}}\
-@keyframes scSlideRight{from{opacity:0;transform:translate3d(-68px,0,0)}to{opacity:1;transform:none}}\
-@keyframes scFlyIn{from{opacity:0;transform:perspective(1000px) translate3d(0,60px,-220px) scale(.82)}to{opacity:1;transform:none}}\
-@keyframes scZoomIn{from{opacity:0;transform:scale(.76)}to{opacity:1;transform:none}}\
-@keyframes scFlipIn{from{opacity:0;transform:perspective(900px) rotateX(-68deg) translateY(28px)}to{opacity:1;transform:none}}\
-@keyframes scArcIn{0%{opacity:0;transform:perspective(1000px) translate3d(-120px,90px,-140px) rotateZ(-14deg) scale(.86)}55%{opacity:1;transform:perspective(1000px) translate3d(24px,-26px,30px) rotateZ(4deg) scale(1.03)}100%{opacity:1;transform:none}}\
-@keyframes scTwistArc{0%{opacity:0;transform:perspective(1100px) translate3d(130px,110px,-180px) rotateY(-42deg) rotateZ(18deg) scale(.78)}55%{opacity:1;transform:perspective(1100px) translate3d(-18px,-30px,42px) rotateY(10deg) rotateZ(-4deg) scale(1.04)}100%{opacity:1;transform:none}}\
-@keyframes scFloat{0%,100%{translate:0 0}50%{translate:0 -12px}}\
-@keyframes scPulse{0%,100%{scale:1}50%{scale:1.04}}\
-@keyframes scStretchX{0%,100%{scale:1 1}50%{scale:1.07 .95}}\
-@keyframes scStretchY{0%,100%{scale:1 1}50%{scale:.96 1.08}}\
-@keyframes scSqueezeX{0%,100%{scale:1 1}50%{scale:.92 1.06}}\
-@keyframes scSqueezeY{0%,100%{scale:1 1}50%{scale:1.05 .92}}\
-@keyframes scOrbitArc{0%{translate:0 0;rotate:0deg}25%{translate:16px -14px;rotate:2deg}50%{translate:0 -22px;rotate:0deg}75%{translate:-16px -14px;rotate:-2deg}100%{translate:0 0;rotate:0deg}}";
+    let acc_body_col = if cg.is_light() { "#475569" } else { "#a8b4cb" };
+    let body_bg_css = if cg.is_light() {
+        format!("background:{bg};")
+    } else {
+        format!("background:radial-gradient(ellipse 80% 55% at 50% -10%,rgba(94,234,212,.14),transparent 65%),{bg};")
+    };
+    let ui3d_css = format!(
+        "[hidden]{{display:none!important}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+[data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
+[data-sc-enter].sc-entered{{opacity:1}}\
+[data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\
+[data-sc-enter=fly-in].sc-in:not(.sc-entered){{animation-name:scFlyIn}}[data-sc-enter=zoom-in].sc-in:not(.sc-entered){{animation-name:scZoomIn}}[data-sc-enter=flip-in].sc-in:not(.sc-entered){{animation-name:scFlipIn}}\
+[data-sc-enter=arc-in].sc-in:not(.sc-entered){{animation-name:scArcIn}}[data-sc-enter=twist-arc].sc-in:not(.sc-entered){{animation-name:scTwistArc}}\
+[data-sc-anim=float]:not([data-sc-enter]),[data-sc-anim=float].sc-entered{{animation:scFloat 4.2s ease-in-out infinite}}\
+[data-sc-anim=pulse]:not([data-sc-enter]),[data-sc-anim=pulse].sc-entered{{animation:scPulse 2.8s ease-in-out infinite}}\
+[data-sc-anim=stretch][data-sc-axis=x]:not([data-sc-enter]),[data-sc-anim=stretch][data-sc-axis=x].sc-entered{{animation:scStretchX 3.4s ease-in-out infinite}}\
+[data-sc-anim=stretch][data-sc-axis=y]:not([data-sc-enter]),[data-sc-anim=stretch][data-sc-axis=y].sc-entered{{animation:scStretchY 3.4s ease-in-out infinite}}\
+[data-sc-anim=squeeze][data-sc-axis=x]:not([data-sc-enter]),[data-sc-anim=squeeze][data-sc-axis=x].sc-entered{{animation:scSqueezeX 3.4s ease-in-out infinite}}\
+[data-sc-anim=squeeze][data-sc-axis=y]:not([data-sc-enter]),[data-sc-anim=squeeze][data-sc-axis=y].sc-entered{{animation:scSqueezeY 3.4s ease-in-out infinite}}\
+[data-sc-anim=orbit-arc]:not([data-sc-enter]),[data-sc-anim=orbit-arc].sc-entered{{animation:scOrbitArc 5.6s ease-in-out infinite}}\
+@keyframes scSlideUp{{from{{opacity:0;transform:translate3d(0,48px,0)}}to{{opacity:1;transform:none}}}}\
+@keyframes scSlideLeft{{from{{opacity:0;transform:translate3d(68px,0,0)}}to{{opacity:1;transform:none}}}}\
+@keyframes scSlideRight{{from{{opacity:0;transform:translate3d(-68px,0,0)}}to{{opacity:1;transform:none}}}}\
+@keyframes scFlyIn{{from{{opacity:0;transform:perspective(1000px) translate3d(0,60px,-220px) scale(.82)}}to{{opacity:1;transform:none}}}}\
+@keyframes scZoomIn{{from{{opacity:0;transform:scale(.76)}}to{{opacity:1;transform:none}}}}\
+@keyframes scFlipIn{{from{{opacity:0;transform:perspective(900px) rotateX(-68deg) translateY(28px)}}to{{opacity:1;transform:none}}}}\
+@keyframes scArcIn{{0%{{opacity:0;transform:perspective(1000px) translate3d(-120px,90px,-140px) rotateZ(-14deg) scale(.86)}}55%{{opacity:1;transform:perspective(1000px) translate3d(24px,-26px,30px) rotateZ(4deg) scale(1.03)}}100%{{opacity:1;transform:none}}}}\
+@keyframes scTwistArc{{0%{{opacity:0;transform:perspective(1100px) translate3d(130px,110px,-180px) rotateY(-42deg) rotateZ(18deg) scale(.78)}}55%{{opacity:1;transform:perspective(1100px) translate3d(-18px,-30px,42px) rotateY(10deg) rotateZ(-4deg) scale(1.04)}}100%{{opacity:1;transform:none}}}}\
+@keyframes scFloat{{0%,100%{{translate:0 0}}50%{{translate:0 -12px}}}}\
+@keyframes scPulse{{0%,100%{{scale:1}}50%{{scale:1.04}}}}\
+@keyframes scStretchX{{0%,100%{{scale:1 1}}50%{{scale:1.07 .95}}}}\
+@keyframes scStretchY{{0%,100%{{scale:1 1}}50%{{scale:.96 1.08}}}}\
+@keyframes scSqueezeX{{0%,100%{{scale:1 1}}50%{{scale:.92 1.06}}}}\
+@keyframes scSqueezeY{{0%,100%{{scale:1 1}}50%{{scale:1.05 .92}}}}\
+@keyframes scOrbitArc{{0%{{translate:0 0;rotate:0deg}}25%{{translate:16px -14px;rotate:2deg}}50%{{translate:0 -22px;rotate:0deg}}75%{{translate:-16px -14px;rotate:-2deg}}100%{{translate:0 0;rotate:0deg}}}}"
+    );
     let css = format!(
-        "*,*::before,*::after{{box-sizing:border-box}}:root{{--sc-depth:1}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}background:radial-gradient(ellipse 80% 55% at 50% -10%,rgba(94,234,212,.14),transparent 65%),{bg};-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
+        "*,*::before,*::after{{box-sizing:border-box}}:root{{--sc-depth:1}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}{body_bg_css}-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
         cg.css_rules.join("\n")
     );
     fs::write(out_dir.join("app.css"), &css).map_err(|e| e.to_string())?;

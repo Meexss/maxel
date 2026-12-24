@@ -66,13 +66,36 @@ impl Parser {
     }
 
     pub fn parse_program(&mut self) -> Result<Program, ParseError> {
+        let mut uses = Vec::new();
         let mut meta = Vec::new();
         let mut theme = Vec::new();
         let mut pages = Vec::new();
 
         while !matches!(self.peek().kind, TokenKind::Eof) {
-            let (kw, span) = self.expect_ident("Expected top-level block: `meta`, `theme`, or `page`.")?;
+            let (kw, span) = self.expect_ident("Expected top-level block: `use`, `meta`, `theme`, or `page`.")?;
             match kw.as_str() {
+                "use" => {
+                    let source = match self.bump().kind {
+                        TokenKind::Str(s) => s,
+                        TokenKind::Ident(s) => s,
+                        other => {
+                            return Err(ParseError {
+                                message: format!("Expected library name or URL string after `use`, found {:?}", other),
+                                span,
+                                fix_hint: "Write `use \"bootstrap\"` or `use \"https://...\"`.".into(),
+                            });
+                        }
+                    };
+                    let props = if matches!(self.peek().kind, TokenKind::LParen) {
+                        self.bump();
+                        let ps = self.parse_prop_block(TokenKind::RParen)?;
+                        self.expect(&TokenKind::RParen, "Close `use` options with `)`.")?;
+                        ps
+                    } else {
+                        Vec::new()
+                    };
+                    uses.push(UseDecl { source, props, _span: span });
+                }
                 "meta" => {
                     self.expect(&TokenKind::LBrace, "Open `meta { ... }` block with `{`.")?;
                     meta.extend(self.parse_prop_block(TokenKind::RBrace)?);
@@ -111,13 +134,13 @@ impl Parser {
                     return Err(ParseError {
                         message: format!("Unknown top-level block `{other}`"),
                         span,
-                        fix_hint: "Top-level blocks must be `meta`, `theme`, or `page`.".into(),
+                        fix_hint: "Top-level blocks must be `use`, `meta`, `theme`, or `page`.".into(),
                     });
                 }
             }
         }
 
-        Ok(Program { meta, theme, pages })
+        Ok(Program { uses, meta, theme, pages })
     }
 
     fn parse_prop_block(&mut self, closing: TokenKind) -> Result<Vec<Prop>, ParseError> {

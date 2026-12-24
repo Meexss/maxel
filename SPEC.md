@@ -1,15 +1,14 @@
-# Maxel Language Specification (v0.10)
+# Maxel Language Specification (v0.12)
 
-Maxel is a single-file declarative language for fast, responsive websites, unified reactive state, spring physics, and cinematic 3D stages with Blender / Blender MCP (`.glb`) interoperability.
+Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
 
-It compiles with **zero external dependencies** to a static `dist/` folder: `index.html`, `app.css`, `app.js`, and an optional `stage.js` WebGL2 PBR + Post-FX runtime (emitted only when a `stage` is present).
+It compiles with **zero external Rust dependencies** to a static `dist/` folder: `index.html`, `app.css`, `app.js` (and optional `stage.js` / `mini3d.js` only when 3D nodes are declared).
 
 ## Top-Level Blocks
 
+0. `use "<library-or-url>"` (optional, repeatable) — built-ins: `"bootstrap"`, `"bootstrap-icons"`, `"tailwind"`, `"lucide"`, `"chart.js"`, `"htmx"`, `"alpine"`, `"leaflet"`, or any `.css`/`.js` CDN/local URL (supports `(integrity: "sha384-...")`).
 1. `meta { title: "...", lang: "en" | "ru", description: "...", url: "https://...", image: "...", favicon: "...", fonts: "Inter:400,600,800" }` — emits OpenGraph, Twitter Card, canonical URL, favicon, Google Fonts `<link>`, and `sitemap.xml` when `url` is present.
-2. `theme { key: value }` — typed tokens referenced as `theme.<key>`.
-   - Colors: `#RGB`, `#RRGGBB`, `rgb(...)`, `rgba(...)`, `"linear-gradient(...)"`
-   - Fonts: `"Inter", "Segoe UI", system-ui, sans-serif`
+2. `theme { preset: "light" | "minimal" | "corporate" | "editorial" | "bootstrap" | "dark", key: value }` — typed tokens referenced as `theme.<key>`. Any key overrides the preset.
 3. `page "/route" (title: "...", description: "...") { ... }` — multiple `page` blocks compile to static directories (`/` → `index.html`, `/privacy` → `privacy/index.html`, `/404` → `404.html`) with per-page SEO metadata and relative links.
 
 ## State & Events
@@ -49,7 +48,10 @@ Forms: `form (action: "https://formspree.io/...", on submit { sent = true }) { i
 | `post { ... }` | Multi-pass post-processing | `tone: agx`, `bloom`, `grade`, `vignette`, `grain` |
 | `swatch (...)` | Color picker bound to state | `state`, `colors: ("#...", ...)` |
 | `file "..." (...)` | `.glb` model picker | `accept: ".glb"` |
-| `header (...) { ... }` | Semantic `<header>` bar | `sticky: top`, `blur`, `bg`, `border`, `pad`, `gap`, `justify` |
+| `icon "<name>" (...)` | Lucide icon (`use "lucide"`) or Bootstrap Icon (`use "bootstrap-icons"`) | `size`, `color`, `class` |
+| `chart (...)` | Responsive Chart.js graph (`use "chart.js"`) | `type: bar \| line \| doughnut \| pie`, `labels: (...)`, `data: (...)`, `label`, `color`, `height` |
+| `alert "Message" (...)` | Accessible `<div role="alert">` banner | `variant: info \| success \| warning \| danger`, `show`, `class` |
+| `header (...) { ... }` | Semantic `<header>` bar | `sticky: top`, `blur`, `bg`, `border`, `pad`, `gap`, `justify`, `class` |
 | `nav (...) { ... }` | Semantic `<nav>` link row | `gap`, `align`, `justify` |
 | `footer (...) { ... }` | Semantic `<footer>` landmark | `pad`, `gap`, `maxWidth`, `bg`, `border` |
 | `divider (...)` | Subtle horizontal `<hr>` rule | `maxWidth`, `color` |

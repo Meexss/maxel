@@ -1,32 +1,24 @@
 # Maxel
 
-**Быстрый, читаемый и AI-friendly язык для интерактивных 3D-сайтов, пружинной физики и пайплайна Blender / Blender MCP.**
+**Простой, быстрый и AI-friendly язык для всего веба — от обычных сайтов на Bootstrap и Chart.js до опционального интерактивного 3D.**
 
-> Один файл `.maxel` → один компилятор на Rust (~514 КБ, 0 зависимостей) → обычная статика `dist/` для любого браузера и хостинга. Без `node_modules`.
+> Один файл `.maxel` → один компилятор на Rust (0 зависимостей) → чистая статика `dist/` для любого браузера и хостинга. Без `node_modules`. **0 байт 3D**, пока ты сам его не подключишь.
 
-**[E-Com 3D (v0.10)](https://meexss.github.io/maxel/shop3d/)** · **[Студия 2D→3D](https://meexss.github.io/maxel/play/)** · **[SaaS-лендинг](https://meexss.github.io/maxel/saas/)** · **[Motion](https://meexss.github.io/maxel/motion/)** · **[E-Com гайд](docs/ecommerce.md)** · **[Шоурум (.glb)](https://meexss.github.io/maxel/)** · **[Гайд](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)**
+**[Блог (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Дашборд](https://meexss.github.io/maxel/dashboard/)** · **[SaaS-лендинг](https://meexss.github.io/maxel/saas/)** · **[Библиотеки (`use`)](docs/libraries.md)** · **[Гайд](docs/guide.md)** · **[Промпт для ИИ](docs/ai-prompt.md)** · **[Опциональный 3D E-Com](https://meexss.github.io/maxel/shop3d/)**
 
 ---
 
 ## Зачем нужен Maxel
 
-Чтобы сделать красивый интерактивный 3D-сайт сегодня, человеку и ИИ приходится жонглировать пятью разными моделями: HTML, CSS, JS, React/Framer Motion и Three.js.
+Чтобы сделать даже обычный современный сайт, человеку и ИИ приходится жонглировать HTML, CSS, JavaScript, npm и сборщиками.
 
-**Maxel** собирает всё в одном читабельном языке:
-- **Для программистов:** один бинарь на Rust, ноль `node_modules`, пересборка за ~2–4 мс, чистая папка `dist/`.
-- **Для вайбкодеров и ИИ-агентов:** вся спецификация помещается в ~2 страницы контекста (`SPEC.md`), один канонический синтаксис и строгие ошибки в JSON (`maxel check --json`).
-- **Для пользователей Blender и Blender MCP:** перетащите любой `.glb` прямо в окно (или соберите фигуру процедурно) — сцена автоматически получает студийные IBL-отражения, многопроходный Bloom, тонемаппинг AgX, цветовые фильтры, орбит-камеру и стеклянный UI.
-
-## Архитектура
-
-Компилятор намеренно разделяет сайт на два слоя:
-1. **Семантический UI (`index.html`, `app.css`, `app.js`)** — настоящие заголовки, текст, кнопки, SEO, выделение текста, `clamp()`, адаптив и `prefers-reduced-motion`.
-2. **Опциональный 3D и Post-FX слой (`stage.js`)** — WebGL2 PBR, аналитический Studio IBL, FBO Gaussian Bloom, AgX, 4 фильтра (`studio` / `cinematic` / `neon` / `noir`) и встроенный загрузчик glTF 2.0 (`.glb`).
-   - Для чисто 2D-страниц код 3D-движка не генерируется (**0 байт**).
+**Maxel** упрощает разработку веба в одном читаемом языке:
+- **Обычные 2D-сайты из коробки** — светлые и деловые пресеты тем (`theme { preset: "light" | "editorial" | "corporate" | "bootstrap" }`), семантические теги, формы, таблицы, SEO и мультистраничность.
+- **Любые привычные библиотеки одной строкой** — `use "bootstrap"`, `use "tailwind"`, `use "lucide"`, `use "chart.js"`, `use "htmx"`, `use "alpine"`, `use "leaflet"` или любой CDN/локальный файл + прямой проброс классов (`class: "btn btn-primary"`).
+- **Идеально для ИИ и вайбкодеров** — вся спецификация помещается в ~2 страницы (`SPEC.md`), сборка ~3–6 мс, строгие ошибки в JSON (`maxel check --json`) и SEO-отчёт (`maxel stats`).
+- **Опциональный 3D-модуль** — если нужны 3D-карточки, `mini3d` или Blender `.glb`, всё уже встроено. Если не нужны — в `dist/` уходит **0 байт** 3D-кода.
 
 ## Быстрый старт
-
-Нужен Rust stable (1.88+, MSVC на Windows). Внешние зависимости Cargo не требуются.
 
 ```bash
 git clone https://github.com/Meexss/maxel.git
@@ -35,27 +27,20 @@ cd maxel
 cargo test
 cargo build --release
 
-# Проверка для ИИ / CI (JSON)
-./target/release/maxel check examples/showroom.maxel --json
+# Создать обычный сайт (или --template bootstrap | blog | 3d)
+./target/release/maxel init my-site
 
-# Сборка в dist/ (~3 мс, ~40 КБ)
-./target/release/maxel build examples/showroom.maxel -o dist
+# Проверка для ИИ / CI (JSON) и статистика SEO
+./target/release/maxel check examples/bootstrap.maxel --json
+./target/release/maxel stats examples/dashboard.maxel
 
-# Локальный dev-сервер с автопересборкой
-./target/release/maxel dev examples/showroom.maxel -o dist -p 4173
+# Сборка в dist/ и dev-сервер с SSE live-reload
+./target/release/maxel build examples/blog.maxel -o dist
+./target/release/maxel dev examples/dashboard.maxel -o dist -p 4173
 ```
 
-Откройте `http://127.0.0.1:4173/` и попробуйте переключение цветов кузова, фильтры (`STUDIO` / `CINEMATIC` / `NEON` / `NOIR`), фары, вращение и **drag-and-drop своего `.glb` из Blender**.
+## Инструменты и лицензия
 
-## Деплой
-
-Папка `dist/` — обычная статика. Её можно загрузить на Cloudflare Pages, Vercel, Netlify, GitHub Pages или любой nginx/CDN.
-
-## Контрибьютинг и безопасность
-
-Проект открыт под лицензией **MIT** — можно делать форки и присылать Pull Request'ы (см. [CONTRIBUTING.md](CONTRIBUTING.md)).
-О найденных уязвимостях сообщайте приватно по инструкции в [SECURITY.md](SECURITY.md).
-
-- `editors/vscode/` — расширение для VS Code, Cursor и Windsurf (подсветка + сниппеты `mx-app`, `mx-card3d`, `mx-table3d`, `mx-motion`).
-
-© 2026 Maksim Pavlov · Подробности по имени/бренду в [NOTICE](NOTICE).
+- `editors/vscode/` — расширение для VS Code, Cursor и Windsurf (подсветка + сниппеты).
+- `docs/libraries.md` — подключение Bootstrap, Tailwind, Lucide, Chart.js, HTMX и своих CSS/JS.
+- Лицензия **MIT** © 2026 Maksim Pavlov ([NOTICE](NOTICE), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)).

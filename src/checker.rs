@@ -3,7 +3,12 @@ use crate::ast::*;
 
 pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
-    let theme_keys: HashSet<&str> = program.theme.iter().map(|p| p.name.as_str()).collect();
+    let mut theme_keys: HashSet<&str> = program.theme.iter().map(|p| p.name.as_str()).collect();
+    if program.theme.iter().any(|p| p.name == "preset") {
+        for k in ["bg", "surface", "border", "fg", "muted", "accent", "font"] {
+            theme_keys.insert(k);
+        }
+    }
 
     if program.pages.is_empty() {
         diags.push(Diagnostic {
@@ -19,7 +24,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     let known_nodes: HashSet<&str> = [
         "section", "header", "nav", "footer", "divider", "link",
         "row", "stack", "grid", "card", "heading", "text", "badge", "button",
-        "list", "item", "accordion", "video", "form",
+        "list", "item", "accordion", "video", "form", "icon", "chart", "alert",
         "stage", "mini3d", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
         "motion", "at",
@@ -217,6 +222,8 @@ fn check_expr(
                 "timer", "scroll", "click", "pointer", "pingpong", "email", "tel", "url", "password", "number", "search", "range",
                 "check", "star", "bolt", "shield", "dot", "blank", "self", "submit", "button",
                 "evenly", "transparent", "zoom", "shrink", "follow", "ring", "core", "prism", "orb", "capsule",
+                "bar", "line", "doughnut", "pie", "info", "success", "warning", "danger",
+                "light", "minimal", "corporate", "editorial", "bootstrap", "dark",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {
