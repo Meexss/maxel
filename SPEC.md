@@ -1,4 +1,4 @@
-# Maxel Language Specification (v1.1)
+# Maxel Language Specification (v1.2)
 
 Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
 
@@ -129,6 +129,6 @@ motion "reactor-demo" (target: "reactor", trigger: timer, duration: 5200, loop: 
 - `maxel init <dir>` — Scaffold a ready-to-run project (`app.maxel` + `assets/`).
 - `maxel check <file.maxel> [--json]` — Parse & validate; `--json` outputs structured diagnostics for AI agents.
 - `maxel stats <file.maxel> [--json]` — Print node/page/3D/`mini3d` counts and SEO readiness checks.
-- `maxel build <file.maxel> [-o dist]` — Build static `dist/` folder (copies adjacent `assets/` automatically).
+- `maxel build <file.maxel> [-o dist] [--target web|mcp-app]` — Build static `dist/` folder (or a single self-contained MCP App HTML widget with `--target mcp-app`).
 - `maxel snap <file.maxel> [-o snap.png] [--width 1280] [--height 800] [--json]` — Build & capture a headless Chrome/Edge screenshot with size/warning JSON report.
 - `maxel dev <file.maxel> [-o dist] [-p 4173]` — Rebuild on save with **SSE live reload** (`/__maxel/events`).

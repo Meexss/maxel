@@ -1,0 +1,72 @@
+# Maxel (v1.2)
+
+> Universal AI-native declarative web language compiled by a zero-dependency pure-Rust binary (or browser WASM) into clean static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
+
+- Repo: https://github.com/Meexss/maxel
+- Crates.io: https://crates.io/crates/maxel (`cargo install maxel`)
+- Studio (full Rust WASM compiler): https://meexss.github.io/maxel/play/
+- Full spec: https://github.com/Meexss/maxel/blob/main/SPEC.md
+- API & Analytics guide: https://github.com/Meexss/maxel/blob/main/docs/api-analytics.md
+- MCP Apps guide: https://github.com/Meexss/maxel/blob/main/docs/mcp-app.md
+
+## Syntax Summary (copy into LLM context)
+
+```maxel
+use "bootstrap" | "bootstrap-icons" | "tailwind" | "lucide" | "chart.js" | "htmx" | "alpine" | "leaflet" | "https://..."
+meta { title: "...", lang: "en"|"ru", description: "...", url: "https://...", fonts: "Inter:400,600,800" }
+theme { preset: "light"|"minimal"|"corporate"|"editorial"|"bootstrap"|"dark", accent: #2563EB }
+analytics {
+  storage: true, endpoint: "/api/collect", vitals: true, scroll: true, errors: true, forms: true, api: true, overlay: true,
+  plausible: "example.com", umami: "website-id", fathom: "SITEID", posthog: "phc_..."
+}
+
+page "/" (title: "...") {
+  state query = ""
+  state count = 0 persist                // site-wide localStorage key `maxel:site:<name>`
+  fetch users from "assets/users.json" (limit: 20, method: "GET", headers: { "Accept": "application/json" }, timeout: 8000, cache: true)
+  api ping "https://api.example.com/health" (method: "GET", timeout: 5000, retries: 1)
+
+  header (sticky: top, bg: #FFFFFF, border: #E2E8F0, pad: (14, 24), justify: between) { ... }
+  section main (maxWidth: 1080, pad: 36, gap: 18) {
+    heading "Title {count}" (level: 1, size: 32..48, weight: 800)
+    text "Subtitle" (color: theme.muted)
+    badge "NEW" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+    alert "Status: HTTP {users_status} ({users_ms} ms)" (variant: info)
+    icon "activity" (size: 20, color: theme.accent)
+    chart (type: bar|line|doughnut|pie, label: "MRR", labels: ("Q1","Q2"), data: (10,20), color: #2563EB, height: 240)
+    tabs (gap: 6) { tab "First" (active: true) { ... } tab "Second" { ... } }
+    input "Search" (type: search, bind: query, class: "form-control")
+    select "Sort" (bind: sort_by, options: ("name", "-name"))
+    for u in users (cols: 2, search: query, sort: sort_by) {
+      card (pad: 20) {
+        heading "{u.name}" (level: 3)
+        button "Count +1" (on click { count += 1 })
+      }
+    }
+    table (cols: ("Member", "Team", "Latency"), sortable: true, search: query) {
+      tr ("Elena", "Product", "42 ms")
+    }
+    form (action: "https://api.example.com/leads", method: "POST", format: "json", reset: true, state: lead, on success { count += 1 }) {
+      input "Email" (type: email, name: "email", required: true)
+      button "Send" (type: submit, class: "btn btn-primary")
+    }
+  }
+  modal "Cart ({count})" (show: modal_open, on close { modal_open = false }) { ... }
+  drawer "Menu" (side: right, width: 380, show: drawer_open, on close { drawer_open = false }) { ... }
+  toast "Saved!" (variant: success, show: toast_open)
+}
+```
+
+## Rules
+- Never use hyphens `-` in `state` / `fetch` / `api` names (use `snake_case`).
+- Inside `on click { ... }` / `on success { ... }` separate statements with spaces/newlines (no commas).
+- 3D (`mode: 3d`, `mini3d`, `stage`, `assembly`, `shape`) is strictly optional (`0 B` when unused).
+- Analytics is strictly opt-in (`0` background writes/calls without an `analytics { ... }` block).
+
+## CLI
+- `maxel init <dir> [--template web|bootstrap|blog|3d]`
+- `maxel check <file.maxel> [--json]`
+- `maxel stats <file.maxel> [--json]`
+- `maxel build <file.maxel> [-o dist] [--target web|mcp-app]`
+- `maxel snap <file.maxel> [-o snap.png] [--width 1280] [--height 800] [--json]`
+- `maxel dev <file.maxel> [-o dist] [-p 4173]`

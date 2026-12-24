@@ -2,6 +2,13 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.2.0 — 2026-12-24
+- **`--target mcp-app` single-file widget output**: `maxel build app.maxel --target mcp-app -o widget.html` compiles any `.maxel` app into a self-contained HTML widget with `window.__MAXEL__.mcp.{send, notify}` JSON-RPC bridge for MCP hosts (Claude, Cursor, Antigravity, VS Code).
+- **Strict opt-in analytics + provider adapters**: `track()` is now a complete no-op when no `analytics { ... }` block is declared (zero background writes or calls). Added 1-line opt-in adapters: `plausible`, `umami` (`umamiHost`), `fathom`, and `posthog` (`posthogHost`).
+- **AI Agent Kit (`llms.txt` + `docs/mcp-app.md` + `docs/token-benchmark.md`)**: Compact single-fetch spec hosted at `https://meexss.github.io/maxel/llms.txt` plus real measured source-vs-output token comparisons.
+- **Shareable Studio URLs (`play/index.html`)**: Native `CompressionStream('deflate-raw')` URL `#code=` sharing with UTF-8 fallback.
+- **VS Code extension synced to v1.2.0**: Added `use`, `analytics`, `fetch`, `api`, `persist`, `for`/`each`, `icon`, `chart`, `alert`, `modal`, `drawer`, `tabs`/`tab`, `toast`, and `{u.field}` interpolation highlighting.
+
 ## v1.1.0 — 2026-12-24
 Security hardening & P0 bugfix release driven by the 3-subagent audit ([audit-v1.0.md]):
 - **Security:**

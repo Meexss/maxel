@@ -41,6 +41,7 @@
       <button class="btn" data-preset="ui3d">3D UI</button>
       <button class="btn" data-preset="table">Ячейки 3D</button>
       <button class="btn" id="copyPrompt">Промпт ИИ</button>
+      <button class="btn" id="shareBtn">Ссылка</button>
       <button class="btn" id="downloadMaxel">.maxel</button>
       <button class="btn" id="download">Скачать HTML</button>
     </div>
@@ -467,14 +468,59 @@ upd();
       preview.contentWindow?.postMessage({ type: "maxel-depth", v: Number(e.target.value) }, "*");
     });
     document.getElementById("copyPrompt").onclick = async () => {
-      const prompt = "Write the site strictly in Maxel v1.1 (.maxel): use \"bootstrap|lucide|chart.js|tailwind\", theme { preset: \"light|editorial|corporate|bootstrap|dark\" }, analytics { storage, vitals, api, overlay }, page \"/\", state (persist), fetch/api, tabs/tab, modal, drawer, toast, for (search, sort), table (sortable, search), form (action, method, format: json, on success/error). Optional 3D: mode: 3d, mini3d, stage/assembly/shape.";
+      const prompt = "Write the site strictly in Maxel v1.2 (.maxel): use \"bootstrap|lucide|chart.js|tailwind\", theme { preset: \"light|editorial|corporate|bootstrap|dark\" }, analytics { storage, vitals, api, overlay, plausible|umami|fathom|posthog }, page \"/\", state (persist), fetch/api, tabs/tab, modal, drawer, toast, for (search, sort), table (sortable, search), form (action, method, format: json, on success/error). Optional 3D: mode: 3d, mini3d, stage/assembly/shape.";
       await navigator.clipboard.writeText(prompt).catch(() => {});
       status.textContent = "✓ Промпт для ИИ скопирован в буфер обмена!";
     };
+    const toB64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const encodeShare = async (txt) => {
+      const raw = new TextEncoder().encode(txt);
+      if (typeof CompressionStream !== "undefined") {
+        const cs = new CompressionStream("deflate-raw");
+        const w = cs.writable.getWriter(); w.write(raw); w.close();
+        const buf = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+        return "z:" + toB64u(buf);
+      }
+      return "u:" + toB64u(raw);
+    };
+    const decodeShare = async (hashVal) => {
+      if (hashVal.startsWith("z:") && typeof DecompressionStream !== "undefined") {
+        const bytes = fromB64u(hashVal.slice(2));
+        const ds = new DecompressionStream("deflate-raw");
+        const w = ds.writable.getWriter(); w.write(bytes); w.close();
+        return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer());
+      }
+      if (hashVal.startsWith("u:")) return new TextDecoder().decode(fromB64u(hashVal.slice(2)));
+      return null;
+    };
+    document.getElementById("shareBtn")?.addEventListener("click", async () => {
+      try {
+        const encoded = await encodeShare(codeEl.value);
+        const url = location.origin + location.pathname + "#code=" + encoded;
+        history.replaceState(null, "", "#code=" + encoded);
+        await navigator.clipboard.writeText(url).catch(() => {});
+        status.textContent = `✓ Ссылка на проект скопирована (${(url.length / 1024).toFixed(1)} KB)`;
+        status.className = "status";
+      } catch (e) {
+        status.textContent = "✗ Не удалось создать ссылку: " + e.message;
+        status.className = "status err";
+      }
+    });
+    const loadFromHash = async () => {
+      if (!location.hash.startsWith("#code=")) return false;
+      try {
+        const src = await decodeShare(location.hash.slice(6));
+        if (src) { codeEl.value = src; return true; }
+      } catch (_) {}
+      return false;
+    };
     codeEl.addEventListener("input", () => { clearTimeout(window._mxT); window._mxT = setTimeout(render, 120); });
-    codeEl.value = PRESETS.web2d;
-    render();
-    loadWasm();
+    loadFromHash().then((loaded) => {
+      if (!loaded) codeEl.value = PRESETS.web2d;
+      render();
+      loadWasm();
+    });
   })();
   </script>
 </body>

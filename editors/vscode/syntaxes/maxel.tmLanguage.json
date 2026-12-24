@@ -14,8 +14,7 @@
   "repository": {
     "comments": {
       "patterns": [
-        { "name": "comment.line.double-slash.maxel", "match": "//.*$" },
-        { "name": "comment.block.maxel", "begin": "/\\*", "end": "\\*/" }
+        { "name": "comment.line.double-slash.maxel", "match": "//.*$" }
       ]
     },
     "strings": {
@@ -24,7 +23,7 @@
       "end": "\"",
       "patterns": [
         { "name": "constant.character.escape.maxel", "match": "\\\\." },
-        { "name": "variable.other.interpolation.maxel", "match": "\\{[a-zA-Z_][a-zA-Z0-9_]*\\}" }
+        { "name": "variable.other.interpolation.maxel", "match": "\\{[a-zA-Z_][a-zA-Z0-9_.]*\\}" }
       ]
     },
     "colors": {
@@ -37,11 +36,11 @@
     },
     "keywords": {
       "name": "keyword.control.maxel",
-      "match": "\\b(meta|theme|page|state|on|click|submit|at|true|false|and|or)\\b"
+      "match": "\\b(use|meta|theme|analytics|page|state|persist|fetch|from|api|for|each|in|on|click|submit|success|error|close|at|true|false|and|or)\\b"
     },
     "nodes": {
       "name": "entity.name.tag.maxel",
-      "match": "\\b(header|nav|footer|divider|link|section|row|stack|grid|card|heading|text|badge|button|list|item|accordion|video|form|input|textarea|select|toggle|image|table|tr|swatch|file|stage|mini3d|camera|light\\.studio|mesh|model|assembly|shape|part|post|overlay|motion)\\b"
+      "match": "\\b(header|nav|footer|divider|link|section|row|stack|grid|card|heading|text|badge|button|list|item|accordion|icon|chart|alert|modal|drawer|tabs|tab|toast|for|each|video|form|input|textarea|select|toggle|image|table|tr|swatch|file|stage|mini3d|camera|light\\.studio|mesh|model|assembly|shape|part|post|overlay|motion)\\b"
     },
     "props": {
       "name": "variable.parameter.maxel",

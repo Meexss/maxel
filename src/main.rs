@@ -458,12 +458,12 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.1.0 — universal AI-native web language (hardened compiler, WASM studio, snap HTTP, API/forms, opt-in zero-GTM analytics + optional 3D)\n\n\
+        "maxel v1.2.0 — universal AI-native web language (MCP Apps target, WASM compiler, snap HTTP, API/forms, opt-in analytics + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
            maxel stats <file.maxel> [--json]\n  \
-           maxel build <file.maxel> [-o dist] [--backend auto|webgpu|webgl2]\n  \
+           maxel build <file.maxel> [-o dist] [--target web|mcp-app] [--backend auto|webgpu|webgl2]\n  \
            maxel snap  <file.maxel> [-o snap.png] [--width 1280] [--height 800] [--json]\n  \
            maxel dev   <file.maxel> [-o dist] [-p 4173] [--backend auto|webgpu|webgl2]"
     );
@@ -542,17 +542,27 @@ fn main() {
             };
             let mut out = PathBuf::from("dist");
             let mut backend = String::from("auto");
+            let mut target = String::from("web");
+            let mut out_set = false;
             let mut i = 2;
             while i < args.len() {
                 if (args[i] == "-o" || args[i] == "--out") && i + 1 < args.len() {
                     out = PathBuf::from(&args[i + 1]);
+                    out_set = true;
                     i += 2;
                 } else if args[i] == "--backend" && i + 1 < args.len() {
                     backend = args[i + 1].clone();
                     i += 2;
+                } else if args[i] == "--target" && i + 1 < args.len() {
+                    target = args[i + 1].clone();
+                    i += 2;
                 } else {
                     i += 1;
                 }
+            }
+            if target != "web" && target != "mcp-app" {
+                eprintln!("✗ Unknown target `{target}`. Use `web` or `mcp-app`.");
+                std::process::exit(1);
             }
             let t0 = Instant::now();
             match compile_source(&file) {
@@ -560,29 +570,57 @@ fn main() {
                     let has_err = diags.iter().any(|d| d.severity == "error");
                     print_diags(&diags, &file, false);
                     if has_err { std::process::exit(1); }
-                    match codegen::build_to_dir_with_backend(&prog, &out, &backend) {
-                        Ok(st) => {
-                            copy_assets_if_present(&file, &out);
-                            let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
-                            println!(
-                                "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage, {} mini3d, {} page{})\n   Total uncompressed: {:.1} KB",
-                                file.display(),
-                                out.display(),
-                                t0.elapsed().as_secs_f64() * 1000.0,
-                                st.html_bytes,
-                                st.css_bytes,
-                                st.js_bytes,
-                                st.stage_bytes,
-                                st.stage_count,
-                                st.mini3d_count,
-                                st.page_count,
-                                if st.page_count == 1 { "" } else { "s" },
-                                total as f64 / 1024.0
-                            );
+                    if target == "mcp-app" {
+                        let out_file = if out_set { out } else { PathBuf::from("widget.html") };
+                        match codegen::compile_inline_html(&prog) {
+                            Ok(html) => {
+                                if let Some(parent) = out_file.parent() {
+                                    if !parent.as_os_str().is_empty() {
+                                        let _ = fs::create_dir_all(parent);
+                                    }
+                                }
+                                if let Err(e) = fs::write(&out_file, &html) {
+                                    eprintln!("✗ Cannot write {}: {e}", out_file.display());
+                                    std::process::exit(1);
+                                }
+                                println!(
+                                    "⚡ Built MCP App widget {} → {} in {:.2} ms ({:.1} KB single-file HTML)",
+                                    file.display(),
+                                    out_file.display(),
+                                    t0.elapsed().as_secs_f64() * 1000.0,
+                                    html.len() as f64 / 1024.0
+                                );
+                            }
+                            Err(e) => {
+                                eprintln!("✗ MCP App build failed: {e}");
+                                std::process::exit(1);
+                            }
                         }
-                        Err(e) => {
-                            eprintln!("✗ Build failed: {e}");
-                            std::process::exit(1);
+                    } else {
+                        match codegen::build_to_dir_with_backend(&prog, &out, &backend) {
+                            Ok(st) => {
+                                copy_assets_if_present(&file, &out);
+                                let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
+                                println!(
+                                    "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage, {} mini3d, {} page{})\n   Total uncompressed: {:.1} KB",
+                                    file.display(),
+                                    out.display(),
+                                    t0.elapsed().as_secs_f64() * 1000.0,
+                                    st.html_bytes,
+                                    st.css_bytes,
+                                    st.js_bytes,
+                                    st.stage_bytes,
+                                    st.stage_count,
+                                    st.mini3d_count,
+                                    st.page_count,
+                                    if st.page_count == 1 { "" } else { "s" },
+                                    total as f64 / 1024.0
+                                );
+                            }
+                            Err(e) => {
+                                eprintln!("✗ Build failed: {e}");
+                                std::process::exit(1);
+                            }
                         }
                     }
                 }
@@ -1329,5 +1367,34 @@ mod tests {
         let inline = maxel_core::compile_source_html(r#"page "/" { text "</script><img src=x>" }"#).unwrap();
         assert!(!inline.contains("</script><img"));
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn v12_mcp_app_target_and_analytics_adapters() {
+        let src = r#"
+            meta { title: "Widget" }
+            theme { preset: "light" }
+            analytics {
+              storage: false
+              plausible: "example.com"
+              umami: "site-123"
+              fathom: "FATHOM1"
+              posthog: "phc_demo"
+            }
+            page "/" {
+              section main { heading "MCP Widget" (level: 1) }
+            }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let diags = checker::check_program(&prog);
+        assert!(diags.is_empty(), "got: {diags:#?}");
+        let html = maxel_core::compile_source_html(src).unwrap();
+        assert!(html.contains("plausible.io/js/script.js"));
+        assert!(html.contains("data-website-id=\"site-123\""));
+        assert!(html.contains("cdn.usefathom.com/script.js"));
+        assert!(html.contains("__MAXEL_POSTHOG__"));
+        assert!(html.contains("mcpBridge"));
+        assert!(html.contains("if (!AN_CFG.enabled) return;"));
     }
 }

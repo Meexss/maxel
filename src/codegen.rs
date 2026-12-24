@@ -2247,6 +2247,57 @@ fn collect_form_prefixes(nodes: &[Node], out: &mut Vec<String>) {
     }
 }
 
+fn build_analytics_adapters(program: &Program) -> String {
+    let get_str = |k: &str| -> String {
+        program
+            .analytics
+            .iter()
+            .find(|p| p.name == k)
+            .and_then(|p| if let Expr::Str(s) = &p.value { Some(s.clone()) } else { None })
+            .unwrap_or_default()
+    };
+    let mut out = String::new();
+    let plausible = get_str("plausible");
+    if !plausible.is_empty() {
+        out.push_str(&format!(
+            "\n  <script defer data-domain=\"{}\" src=\"https://plausible.io/js/script.js\"></script>",
+            html_escape(&plausible)
+        ));
+    }
+    let umami = get_str("umami");
+    if !umami.is_empty() {
+        let host = {
+            let h = get_str("umamiHost");
+            if h.is_empty() || !is_safe_url(&h) { "https://cloud.umami.is".to_string() } else { h.trim_end_matches('/').to_string() }
+        };
+        out.push_str(&format!(
+            "\n  <script defer src=\"{}/script.js\" data-website-id=\"{}\"></script>",
+            html_escape(&host),
+            html_escape(&umami)
+        ));
+    }
+    let fathom = get_str("fathom");
+    if !fathom.is_empty() {
+        out.push_str(&format!(
+            "\n  <script defer src=\"https://cdn.usefathom.com/script.js\" data-site=\"{}\"></script>",
+            html_escape(&fathom)
+        ));
+    }
+    let posthog = get_str("posthog");
+    if !posthog.is_empty() {
+        let host = {
+            let h = get_str("posthogHost");
+            if h.is_empty() || !is_safe_url(&h) { "https://us.i.posthog.com".to_string() } else { h.trim_end_matches('/').to_string() }
+        };
+        out.push_str(&format!(
+            "\n  <script>(function(){{var k=\"{}\",h=\"{}\";window.__MAXEL_POSTHOG__={{key:k,host:h}};window.addEventListener(\"maxel:event\",function(e){{var d=e.detail||{{}};fetch(h+\"/capture/\",{{method:\"POST\",headers:{{\"Content-Type\":\"application/json\"}},body:JSON.stringify({{api_key:k,event:d.name||\"event\",distinct_id:\"anon\",properties:Object.assign({{$current_url:location.href}},d.data||{{}})}}),keepalive:true}}).catch(function(){{}});}});}})();</script>",
+            json_escape(&posthog),
+            json_escape(&host)
+        ));
+    }
+    out
+}
+
 fn build_analytics_cfg(program: &Program) -> (bool, String) {
     let enabled = !program.analytics.is_empty();
     let get_bool = |k: &str, d: bool| -> bool {
@@ -2295,7 +2346,6 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     Ok(stats)
 }
 
-#[allow(dead_code)]
 pub fn compile_inline_html(program: &Program) -> Result<String, String> {
     let (files, _stats) = build_bundle_with_backend(program, "auto")?;
     let get = |name: &str| files.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or("");
@@ -3089,6 +3139,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     }} catch (_) {{}}
   }};
   const track = (name, data = {{}}) => {{
+    if (!AN_CFG.enabled) return;
     if (name === "vital" && data.metric) {{
       anStore.vitals[data.metric] = data.value;
       const existing = analyticsEvents.find((x) => x.name === "vital" && x.data && x.data.metric === data.metric);
@@ -3218,7 +3269,15 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     if (typeof S.depth === "number") {{ S.depth = n; document.querySelectorAll("[data-sc-depth-slider]").forEach((el) => el.value = String(n)); }}
     track("depth_change", {{ depth: n }});
   }};
-  window.__MAXEL__ = {{ state: S, signals: SIG, motion: motionApi, api: apiHelper, analytics: {{ events: analyticsEvents, track, stats: getStats, open: openAnalytics, exportCsv }}, setDepth, subscribe: (fn) => subs.push(fn), refresh: update }};
+  const mcpBridge = {{
+    send: (tool, args = {{}}) => {{
+      try {{ window.parent.postMessage({{ jsonrpc: "2.0", method: "tools/call", params: {{ name: tool, arguments: args }} }}, "*"); }} catch (_) {{}}
+    }},
+    notify: (method, params = {{}}) => {{
+      try {{ window.parent.postMessage({{ jsonrpc: "2.0", method, params }}, "*"); }} catch (_) {{}}
+    }},
+  }};
+  window.__MAXEL__ = {{ state: S, signals: SIG, motion: motionApi, api: apiHelper, mcp: mcpBridge, analytics: {{ events: analyticsEvents, track, stats: getStats, open: openAnalytics, exportCsv }}, setDepth, subscribe: (fn) => subs.push(fn), refresh: update }};
   update();
 }})();
 "##
@@ -3245,6 +3304,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
 
     let has_stage = !cg.stages.is_empty();
     let has_mini3d = cg.mini3d_count > 0;
+    let analytics_head = build_analytics_adapters(program);
     for (route, html_rel, js_rel, rel_prefix, body_html, ptitle, pdesc) in &rendered_pages {
         let head_extra = build_head_extra(program, ptitle, pdesc, route);
         let (use_head, use_body, use_init_js) = build_use_tags(program, rel_prefix);
@@ -3265,7 +3325,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         };
         let js_file_name = Path::new(js_rel).file_name().and_then(|s| s.to_str()).unwrap_or("app.js");
         let html = format!(
-            "<!doctype html>\n<html lang=\"{}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
+            "<!doctype html>\n<html lang=\"{}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}{analytics_head}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
             html_escape(lang),
             html_escape(ptitle),
             html_escape(pdesc)

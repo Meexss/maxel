@@ -4,7 +4,7 @@
 
 > Один файл `.maxel` → один компилятор на Rust (0 зависимостей) → чистая статика `dist/` для любого браузера и хостинга. Без `node_modules`. Без Google Tag Manager. **0 байт 3D**, пока ты сам его не подключишь.
 
-**[Hub (v0.14)](https://meexss.github.io/maxel/crm/)** · **[Workspace (v0.13)](https://meexss.github.io/maxel/app/)** · **[Блог (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Дашборд](https://meexss.github.io/maxel/dashboard/)** · **[API и аналитика](docs/api-analytics.md)** · **[Библиотеки (`use`)](docs/libraries.md)** · **[Промпт для ИИ](docs/ai-prompt.md)** · **[Опциональный 3D E-Com](https://meexss.github.io/maxel/shop3d/)**
+**[Hub (v0.14)](https://meexss.github.io/maxel/crm/)** · **[Studio WASM](https://meexss.github.io/maxel/play/)** · **[`llms.txt`](https://meexss.github.io/maxel/llms.txt)** · **[MCP Apps](docs/mcp-app.md)** · **[API и аналитика](docs/api-analytics.md)** · **[Бенчмарк токенов](docs/token-benchmark.md)** · **[Библиотеки (`use`)](docs/libraries.md)** · **[Опциональный 3D](https://meexss.github.io/maxel/shop3d/)**
 
 ---
 

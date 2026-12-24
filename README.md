@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler → clean static `dist/` ready for any browser and any host. No `node_modules`. No Google Tag Manager. **0 bytes of 3D** unless you ask for it.
 
-**[Hub (v0.14)](https://meexss.github.io/maxel/crm/)** · **[Workspace (v0.13)](https://meexss.github.io/maxel/app/)** · **[Blog (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Dashboard](https://meexss.github.io/maxel/dashboard/)** · **[API & Analytics](docs/api-analytics.md)** · **[Libraries (`use`)](docs/libraries.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Optional 3D Store](https://meexss.github.io/maxel/shop3d/)**
+**[Hub (v0.14)](https://meexss.github.io/maxel/crm/)** · **[Studio WASM](https://meexss.github.io/maxel/play/)** · **[`llms.txt`](https://meexss.github.io/maxel/llms.txt)** · **[MCP Apps](docs/mcp-app.md)** · **[API & Analytics](docs/api-analytics.md)** · **[Token Benchmark](docs/token-benchmark.md)** · **[Libraries (`use`)](docs/libraries.md)** · **[Optional 3D](https://meexss.github.io/maxel/shop3d/)**
 
 ---
 
