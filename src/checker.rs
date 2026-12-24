@@ -108,6 +108,16 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         for node in &page.nodes {
             check_node(node, &theme_keys, &states, &known_nodes, &known_meshes, false, false, &mut diags);
         }
+        if page.route.split('/').any(|s| s == "..") {
+            diags.push(Diagnostic {
+                severity: "warning",
+                rule: "unsafe-route".into(),
+                message: format!("Route `{}` contains `..` segments which will be stripped during build.", page.route),
+                line: page._span.line,
+                col: page._span.col,
+                fix_hint: "Use clean relative routes like `/about` or `/docs/start`.".into(),
+            });
+        }
     }
 
     diags

@@ -924,7 +924,7 @@ impl<'a> Codegen<'a> {
             "form" => {
                 let mot = self.motion_attrs(node);
                 let action = match self.prop(node, "action") {
-                    Some(Expr::Str(s)) => s.clone(),
+                    Some(Expr::Str(s)) if is_safe_url(s) => s.clone(),
                     _ => String::new(),
                 };
                 let method = match self.prop(node, "method") {
@@ -1399,6 +1399,7 @@ impl<'a> Codegen<'a> {
                         ".{cls}{{width:100%;border-radius:22px;background:rgba(13,19,32,.88);border:1px solid rgba(255,255,255,.14);padding:12px;transform-style:preserve-3d;transform:perspective(1200px) rotateX(calc(var(--rx,4deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-3deg) * var(--sc-depth,1)));box-shadow:{wall};will-change:transform;transition:transform .28s cubic-bezier(.2,1.25,.3,1)}}\
 .{cls} table{{width:100%;border-collapse:separate;border-spacing:8px 10px;transform-style:preserve-3d}}\
 .{cls} th{{text-align:left;padding:10px 14px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;font-weight:700}}\
+.{cls} .sc-th-sort{{cursor:pointer;user-select:none;white-space:nowrap}}.{cls} .sc-sort-ind{{opacity:.5;font-size:10px;margin-left:4px}}.{cls} th[aria-sort=ascending] .sc-sort-ind,.{cls} th[aria-sort=descending] .sc-sort-ind{{opacity:1;color:{accent}}}\
 .{cls} tbody tr{{transform-style:preserve-3d}}\
 .{cls} td{{position:relative;padding:0;background:transparent;border:0;transform-style:preserve-3d;cursor:default}}\
 .{cls} td .sc-cell-in{{padding:15px 16px;font-size:14.5px;color:#EAF0FA;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);transform-style:preserve-3d;transform-origin:center center;transition:transform .28s cubic-bezier(.18,1.35,.32,1),background .2s ease,box-shadow .26s ease,border-color .2s ease;will-change:transform}}\
@@ -2056,8 +2057,16 @@ fn meta_str<'a>(program: &'a Program, key: &str) -> Option<&'a str> {
 }
 
 fn is_safe_url(raw: &str) -> bool {
-    let low = raw.trim().to_ascii_lowercase();
-    if low.starts_with("javascript:") || low.starts_with("vbscript:") || low.starts_with("data:text/html") || low.starts_with("data:image/svg") {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !c.is_whitespace())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if cleaned.starts_with("javascript:")
+        || cleaned.starts_with("vbscript:")
+        || cleaned.starts_with("data:text/html")
+        || cleaned.starts_with("data:image/svg")
+    {
         return false;
     }
     true
@@ -2104,38 +2113,45 @@ fn build_use_tags(program: &Program, rel_prefix: &str) -> (String, String, Strin
     let mut body = String::new();
     let mut init_js = String::new();
     for u in &program.uses {
-        let integrity = u.props.iter().find(|p| p.name == "integrity").and_then(|p| if let Expr::Str(s) = &p.value { Some(s.as_str()) } else { None });
+        let get_u_str = |k: &str| u.props.iter().find(|p| p.name == k).and_then(|p| if let Expr::Str(s) = &p.value { Some(s.as_str()) } else { None });
+        let integrity = get_u_str("integrity");
+        let css_int = get_u_str("cssIntegrity").or(integrity).map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
+        let js_int = get_u_str("jsIntegrity").or(integrity).map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
         let int_attr = integrity.map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
         match u.source.to_lowercase().as_str() {
             "bootstrap" => {
-                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\"{int_attr}>"));
-                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js\"{int_attr} defer></script>"));
+                let bcss = get_u_str("cssIntegrity").map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
+                let bjs = get_u_str("jsIntegrity").or(integrity).map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
+                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\"{bcss}>"));
+                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js\"{bjs} defer></script>"));
             }
             "bootstrap-icons" => {
-                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css\"{int_attr}>"));
+                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css\"{css_int}>"));
             }
             "tailwind" => {
-                head.push_str(&format!("\n  <script src=\"https://cdn.tailwindcss.com\"{int_attr}></script>"));
+                head.push_str(&format!("\n  <script src=\"https://cdn.tailwindcss.com\"{js_int}></script>"));
             }
             "lucide" => {
-                body.push_str(&format!("\n  <script src=\"https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js\"{int_attr} defer></script>"));
+                body.push_str(&format!("\n  <script src=\"https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js\"{js_int} defer></script>"));
                 init_js.push_str("  if (window.lucide && window.lucide.createIcons) { window.lucide.createIcons(); }\n");
             }
             "chart.js" | "charts" => {
-                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js\"{int_attr} defer></script>"));
+                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js\"{js_int} defer></script>"));
                 init_js.push_str(
                     "  if (window.Chart) {\n    document.querySelectorAll('[data-sc-chart]').forEach((cv) => {\n      if (cv.dataset.scChartInit) return;\n      try {\n        cv.dataset.scChartInit = '1';\n        const c = JSON.parse(cv.getAttribute('data-sc-chart'));\n        const tickCol = c.light ? '#64748b' : '#94a3b8';\n        const gridCol = c.light ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';\n        const bgCol = c.type === 'doughnut' || c.type === 'pie' ? ['#2563eb','#0ea5e9','#10b981','#f59e0b','#8b5cf6'] : (/^#[0-9a-f]{6}$/i.test(c.color) ? c.color + 'cc' : c.color);\n        new window.Chart(cv, { type: c.type, data: { labels: c.labels, datasets: [{ label: c.label, data: c.data, backgroundColor: bgCol, borderColor: c.color, borderWidth: 2, borderRadius: 8, tension: 0.35, fill: c.type === 'line' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: tickCol } } }, scales: (c.type === 'doughnut' || c.type === 'pie') ? {} : { x: { ticks: { color: tickCol }, grid: { color: gridCol } }, y: { ticks: { color: tickCol }, grid: { color: gridCol } } } } });\n      } catch (_) {}\n    });\n  }\n",
                 );
             }
             "htmx" => {
-                body.push_str(&format!("\n  <script src=\"https://unpkg.com/htmx.org@2.0.3\"{int_attr} defer></script>"));
+                body.push_str(&format!("\n  <script src=\"https://unpkg.com/htmx.org@2.0.3\"{js_int} defer></script>"));
             }
             "alpine" => {
-                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js\"{int_attr} defer></script>"));
+                body.push_str(&format!("\n  <script src=\"https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js\"{js_int} defer></script>"));
             }
             "leaflet" => {
-                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\"{int_attr}>"));
-                body.push_str(&format!("\n  <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"{int_attr} defer></script>"));
+                let lcss = get_u_str("cssIntegrity").map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
+                let ljs = get_u_str("jsIntegrity").or(integrity).map(|i| format!(" integrity=\"{}\" crossorigin=\"anonymous\"", html_escape(i))).unwrap_or_default();
+                head.push_str(&format!("\n  <link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\"{lcss}>"));
+                body.push_str(&format!("\n  <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"{ljs} defer></script>"));
             }
             other => {
                 if !is_safe_url(&u.source) { continue; }
@@ -2169,7 +2185,9 @@ fn build_head_extra(program: &Program, title: &str, desc: &str, page_route: &str
         }
     });
     if let Some(u) = &full_url {
-        out.push_str(&format!("\n  <link rel=\"canonical\" href=\"{}\">", html_escape(u)));
+        if is_safe_url(u) {
+            out.push_str(&format!("\n  <link rel=\"canonical\" href=\"{}\">", html_escape(u)));
+        }
     }
     out.push_str(&format!("\n  <meta property=\"og:type\" content=\"website\">"));
     out.push_str(&format!("\n  <meta property=\"og:title\" content=\"{}\">", html_escape(title)));
@@ -2177,16 +2195,22 @@ fn build_head_extra(program: &Program, title: &str, desc: &str, page_route: &str
         out.push_str(&format!("\n  <meta property=\"og:description\" content=\"{}\">", html_escape(desc)));
     }
     if let Some(u) = &full_url {
-        out.push_str(&format!("\n  <meta property=\"og:url\" content=\"{}\">", html_escape(u)));
+        if is_safe_url(u) {
+            out.push_str(&format!("\n  <meta property=\"og:url\" content=\"{}\">", html_escape(u)));
+        }
     }
     if let Some(img) = og_image {
-        out.push_str(&format!("\n  <meta property=\"og:image\" content=\"{}\">", html_escape(img)));
-        out.push_str("\n  <meta name=\"twitter:card\" content=\"summary_large_image\">");
+        if is_safe_url(img) {
+            out.push_str(&format!("\n  <meta property=\"og:image\" content=\"{}\">", html_escape(img)));
+            out.push_str("\n  <meta name=\"twitter:card\" content=\"summary_large_image\">");
+        }
     } else {
         out.push_str("\n  <meta name=\"twitter:card\" content=\"summary\">");
     }
     if let Some(fav) = favicon {
-        out.push_str(&format!("\n  <link rel=\"icon\" href=\"{}\">", html_escape(fav)));
+        if is_safe_url(fav) {
+            out.push_str(&format!("\n  <link rel=\"icon\" href=\"{}\">", html_escape(fav)));
+        }
     }
     if let Some(fspec) = fonts {
         let mut fams = Vec::new();
@@ -2291,8 +2315,8 @@ fn build_analytics_adapters(program: &Program) -> String {
         };
         out.push_str(&format!(
             "\n  <script>(function(){{var k=\"{}\",h=\"{}\";window.__MAXEL_POSTHOG__={{key:k,host:h}};window.addEventListener(\"maxel:event\",function(e){{var d=e.detail||{{}};fetch(h+\"/capture/\",{{method:\"POST\",headers:{{\"Content-Type\":\"application/json\"}},body:JSON.stringify({{api_key:k,event:d.name||\"event\",distinct_id:\"anon\",properties:Object.assign({{$current_url:location.href}},d.data||{{}})}}),keepalive:true}}).catch(function(){{}});}});}})();</script>",
-            json_escape(&posthog),
-            json_escape(&host)
+            json_escape(&posthog).replace("</", "<\\/"),
+            json_escape(&host).replace("</", "<\\/")
         ));
     }
     out
@@ -2349,8 +2373,22 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
 pub fn compile_inline_html(program: &Program) -> Result<String, String> {
     let (files, _stats) = build_bundle_with_backend(program, "auto")?;
     let get = |name: &str| files.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or("");
-    let esc_style = |s: &str| s.replace("</style", "<\\/style").replace("</STYLE", "<\\/STYLE");
-    let esc_script = |s: &str| s.replace("</script", "<\\/script").replace("</SCRIPT", "<\\/SCRIPT");
+    let esc_tag_end = |s: &str, tag: &str| -> String {
+        let needle = format!("</{tag}");
+        let lower = s.to_ascii_lowercase();
+        let mut out = String::with_capacity(s.len());
+        let mut last = 0;
+        for (idx, _) in lower.match_indices(&needle) {
+            out.push_str(&s[last..idx]);
+            out.push_str("<\\/");
+            out.push_str(&s[idx + 2..idx + 2 + tag.len()]);
+            last = idx + 2 + tag.len();
+        }
+        out.push_str(&s[last..]);
+        out
+    };
+    let esc_style = |s: &str| esc_tag_end(s, "style");
+    let esc_script = |s: &str| esc_tag_end(s, "script");
     let mut html = get("index.html").to_string();
     if html.is_empty() {
         if let Some((_, first)) = files.iter().find(|(k, _)| k.ends_with(".html")) {
@@ -2645,20 +2683,20 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
           if (AN_CFG.api) track("api_call", {{ name: trk, method: cfg.method || "POST", status: res.status, ms }});
           if (!res.ok) throw new Error("HTTP " + res.status);
           if (pfx) {{ S[pfx + "_ok"] = true; }}
-          track("form_success", {{ form: trk, status: res.status, ms }});
+          if (AN_CFG.forms) track("form_success", {{ form: trk, status: res.status, ms }});
           if (cfg.reset) e.reset();
           onOk && onOk();
         }} else {{
           const ms = Math.round(performance.now() - t0);
           if (pfx) {{ S[pfx + "_status"] = 200; S[pfx + "_ok"] = true; S[pfx + "_ms"] = ms; }}
-          track("form_success", {{ form: trk, status: 200, ms, mock: true }});
+          if (AN_CFG.forms) track("form_success", {{ form: trk, status: 200, ms, mock: true }});
           if (cfg.reset) e.reset();
           onOk && onOk();
         }}
       }} catch (err) {{
         const msg = String(err && err.message || err);
         if (pfx) {{ S[pfx + "_error"] = msg; S[pfx + "_ok"] = false; S[pfx + "_ms"] = Math.round(performance.now() - t0); }}
-        track("form_error", {{ form: trk, error: msg }});
+        if (AN_CFG.forms) track("form_error", {{ form: trk, error: msg }});
         onErr && onErr();
       }} finally {{
         if (pfx) S[pfx + "_loading"] = false;
@@ -3269,6 +3307,9 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     if (typeof S.depth === "number") {{ S.depth = n; document.querySelectorAll("[data-sc-depth-slider]").forEach((el) => el.value = String(n)); }}
     track("depth_change", {{ depth: n }});
   }};
+  window.addEventListener("message", (e) => {{
+    if (e.data && e.data.type === "maxel-depth") setDepth(e.data.v);
+  }});
   const mcpBridge = {{
     send: (tool, args = {{}}) => {{
       try {{ window.parent.postMessage({{ jsonrpc: "2.0", method: "tools/call", params: {{ name: tool, arguments: args }} }}, "*"); }} catch (_) {{}}
@@ -3395,15 +3436,24 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     files.push(("app.css".into(), css.clone()));
 
     // Framework-agnostic Web Components (<maxel-app> & <maxel-product>) for Shopify/WooCommerce/Tilda/React/Vue/HTML
+    let bg_esc = json_escape(&bg);
     let embed_js = format!(
         r##"(() => {{
+  const safeEmbedUrl = (u) => {{
+    const s = String(u || "").trim();
+    const low = s.replace(/[\s\x00-\x1f]/g, "").toLowerCase();
+    if (low.startsWith("javascript:") || low.startsWith("vbscript:") || low.startsWith("data:text/html") || low.startsWith("data:image/svg")) return "#";
+    return s || "#";
+  }};
   class MaxelApp extends HTMLElement {{
     connectedCallback() {{
       if (this.dataset.mounted) return; this.dataset.mounted = "1";
-      const base = this.getAttribute("src") || "./";
+      const base = safeEmbedUrl(this.getAttribute("src") || "./");
+      const h = (this.getAttribute("height") || "640px").replace(/[^0-9a-zA-Z%.]/g, "") || "640px";
+      const r = (this.getAttribute("radius") || "18px").replace(/[^0-9a-zA-Z%.]/g, "") || "18px";
       const iframe = document.createElement("iframe");
-      iframe.src = base.endsWith(".html") ? base : base.replace(/\/?$/, "/") + "index.html";
-      iframe.style.cssText = "width:100%;height:" + (this.getAttribute("height") || "640px") + ";border:0;border-radius:" + (this.getAttribute("radius") || "18px") + ";display:block;background:{bg}";
+      iframe.src = base === "#" ? "about:blank" : (base.endsWith(".html") ? base : base.replace(/\/?$/, "/") + "index.html");
+      iframe.style.cssText = "width:100%;height:" + h + ";border:0;border-radius:" + r + ";display:block;background:{bg_esc}";
       iframe.setAttribute("loading", "lazy");
       iframe.setAttribute("allow", "fullscreen");
       this.appendChild(iframe);
@@ -3428,7 +3478,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         wrap.style.boxShadow = `0 24px 54px rgba(0,0,0,.58), 0 0 28px ${{accent}}44`;
       }};
       wrap.onpointerleave = () => {{ wrap.style.transform = ""; wrap.style.boxShadow = ""; }};
-      const safeUrl = (u) => /^(https?:|\/|\.\/|\.\.\/|#)/i.test(String(u || "").trim()) ? u : "#";
+      const safeUrl = (u) => safeEmbedUrl(u);
       wrap.textContent = "";
       if (src && safeUrl(src) !== "#") {{
         const img = document.createElement("img");

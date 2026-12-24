@@ -472,7 +472,7 @@ upd();
       await navigator.clipboard.writeText(prompt).catch(() => {});
       status.textContent = "✓ Промпт для ИИ скопирован в буфер обмена!";
     };
-    const toB64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const toB64u = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
     const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
     const encodeShare = async (txt) => {
       const raw = new TextEncoder().encode(txt);

@@ -193,6 +193,10 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
                             "svg" => "image/svg+xml",
                             "webp" => "image/webp",
                             "png" => "image/png",
+                            "jpg" | "jpeg" => "image/jpeg",
+                            "glb" => "model/gltf-binary",
+                            "gltf" => "model/gltf+json",
+                            "woff2" => "font/woff2",
                             _ => "application/octet-stream",
                         };
                         ("200 OK", mime, bytes)
@@ -458,7 +462,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.2.0 — universal AI-native web language (MCP Apps target, WASM compiler, snap HTTP, API/forms, opt-in analytics + optional 3D)\n\n\
+        "maxel v1.2.1 — universal AI-native web language (MCP Apps target, WASM compiler, snap HTTP, API/forms, opt-in analytics + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -715,6 +719,10 @@ fn main() {
                                             "svg" => "image/svg+xml",
                                             "png" => "image/png",
                                             "webp" => "image/webp",
+                                            "jpg" | "jpeg" => "image/jpeg",
+                                            "glb" => "model/gltf-binary",
+                                            "gltf" => "model/gltf+json",
+                                            "woff2" => "font/woff2",
                                             "xml" => "application/xml; charset=utf-8",
                                             _ => "application/octet-stream",
                                         };
@@ -1339,7 +1347,9 @@ mod tests {
         let tokens = lexer::tokenize(src).unwrap();
         let prog = parser::Parser::new(tokens).parse_program().unwrap();
         let diags = checker::check_program(&prog);
-        assert!(diags.is_empty(), "expected 0 errors & 0 warnings, got: {diags:#?}");
+        let errs: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errs.is_empty(), "expected 0 errors, got: {errs:#?}");
+        assert!(diags.iter().any(|d| d.rule == "unsafe-route"), "expected unsafe-route warning on /../../evil");
 
         let tmp = env::temp_dir().join("maxel_test_v11_sec");
         let _ = fs::remove_dir_all(&tmp);
