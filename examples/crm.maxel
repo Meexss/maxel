@@ -78,7 +78,7 @@ page "/" (title: "Maxel Hub — API, Forms & Analytics") {
 
     tabs (gap: 6) {
       tab "Live Directory" (active: true) {
-        for u in users (cols: 2, gap: 16, search: query, sort: sort_by) {
+        for u in users (cols: 2, gap: 16, search: query, sort: sort_by, empty: "No team members match your search.") {
           card (pad: 20, gap: 8, radius: 14, bg: #FFFFFF, border: #E2E8F0) {
             badge "{u.role}" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
             heading "{u.name}" (level: 3, size: 20, weight: 700, color: theme.fg)

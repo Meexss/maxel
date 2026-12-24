@@ -2,6 +2,13 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.5.0 — 2026-12-24
+- **One-line Light/Dark `theme_toggle`**: Accessible button with Sun/Moon icon persisted site-wide (`maxel:site:theme`), zero-flash boot script, and clean dark/light CSS overrides (header, footer, cards, prose, code blocks).
+- **`for`/`each` loading skeletons & `empty:` states**: Automatic pulsing `.sc-for-skel` cards while `S[name + "_loading"]` is true, and centered `.sc-for-empty` message via `empty: "No items match."`.
+- **Build-time Markdown file loader**: `prose (src: "assets/guide.md")` reads `.md` files directly during preprocessing and tracks them for live reload in `maxel dev`.
+- **Upgraded demos**: `examples/docs_site.maxel` now loads `examples/assets/guide.md` and includes `theme_toggle`; `examples/crm.maxel` adds `empty:` state on search.
+- **VS Code extension synced to v1.5.0** (`theme_toggle`).
+
 ## v1.4.0 — 2026-12-24
 - **Multi-threaded `maxel dev` server**: Spawns a lightweight thread per connection (eliminates `ERR_SOCKET_NOT_CONNECTED` on parallel browser loads), reads HTTP headers until `\r\n\r\n`, shares SSE clients via `Arc<Mutex<_>>` with automatic dead-socket pruning, watches entry files + imported `.maxel` files + `assets/*`, and parses `--backend`.
 - **Compile-time `import "relative/path.maxel"`**: Recursive file inclusion with cycle/duplicate prevention (canonical path set, depth cap 16) working across `check`, `stats`, `build`, `snap`, and `dev`.

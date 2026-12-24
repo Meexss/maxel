@@ -40,7 +40,7 @@
     },
     "nodes": {
       "name": "entity.name.tag.maxel",
-      "match": "\\b(header|nav|footer|divider|link|section|row|stack|grid|card|heading|text|prose|markdown|badge|button|list|item|accordion|icon|chart|alert|modal|drawer|tabs|tab|toast|for|each|video|form|input|textarea|select|toggle|image|table|tr|swatch|file|stage|mini3d|camera|light\\.studio|mesh|model|assembly|shape|part|post|overlay|motion)\\b"
+      "match": "\\b(header|nav|footer|divider|link|section|row|stack|grid|card|heading|text|prose|markdown|theme_toggle|badge|button|list|item|accordion|icon|chart|alert|modal|drawer|tabs|tab|toast|for|each|video|form|input|textarea|select|toggle|image|table|tr|swatch|file|stage|mini3d|camera|light\\.studio|mesh|model|assembly|shape|part|post|overlay|motion)\\b"
     },
     "props": {
       "name": "variable.parameter.maxel",

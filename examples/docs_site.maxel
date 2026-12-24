@@ -12,41 +12,22 @@ theme {
   preset: "editorial"
 }
 
-page "/" (title: "Maxel v1.4 Docs — import & prose") {
+page "/" (title: "Maxel v1.5 Docs — import, prose & theme") {
   header (sticky: top, blur: 12, bg: rgba(250, 249, 246, 0.92), border: #E7E5E4, pad: (14, 24), justify: between) {
     row (gap: 10, align: center) {
       icon "book-open" (size: 20, color: theme.accent)
       text "Maxel Docs" (weight: 800, size: 17, color: theme.fg)
-      badge "v1.4 · EDITORIAL" (bg: #CCFBF1, color: #0F766E, radius: 999)
+      badge "v1.5 · EDITORIAL" (bg: #CCFBF1, color: #0F766E, radius: 999)
     }
     row (gap: 10, align: center) {
       link "GitHub" (href: "https://github.com/Meexss/maxel", target: blank)
       link "Studio" (href: "https://meexss.github.io/maxel/play/", target: blank, variant: button, bg: theme.accent, color: #FFFFFF, pad: (8, 14), radius: 10)
+      theme_toggle "Theme"
     }
   }
 
   section content (pad: 40..56, gap: 28, maxWidth: 960) {
-    prose """
-# Build Docs & Apps in One Readable Stack
-
-Maxel v1.4 introduces **multi-file `import`**, native **XSS-safe Markdown `prose` blocks**, and a **multi-threaded `maxel dev` server** with automatic reload across imported files and `assets/`.
-
-> No MDX bundler. No Vite plugin chain. Pure Rust compiling clean static HTML in **~2 milliseconds**.
-
-## Quick Start
-
-```bash
-cargo install maxel
-maxel init my-docs --template blog
-maxel dev my-docs/app.maxel -o dist -p 4173
-```
-
-## What's New in v1.4
-
-- **`import "parts/cards.maxel"`** — split large apps into reusable component libraries with circular-import protection.
-- **`prose` / `markdown` blocks** — write headings, **bold**, *italic*, `inline code`, fenced code blocks, blockquotes, lists, and safe [links](https://meexss.github.io/maxel/).
-- **Multi-threaded `maxel dev`** — serves parallel browser requests cleanly with live SSE reload for entry files, imports, and `assets/*`.
-"""
+    prose (src: "assets/guide.md")
 
     divider (color: #E7E5E4)
 
@@ -58,6 +39,6 @@ maxel dev my-docs/app.maxel -o dist -p 4173
   }
 
   footer (pad: 24, border: #E7E5E4) {
-    text "Maxel v1.4 © 2026 Maksim Pavlov — Editorial Docs with import & Markdown prose (0 B WebGL)" (size: 13, color: theme.muted)
+    text "Maxel v1.5 © 2026 Maksim Pavlov — Editorial Docs with import, prose & theme_toggle (0 B WebGL)" (size: 13, color: theme.muted)
   }
 }

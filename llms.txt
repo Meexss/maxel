@@ -1,4 +1,4 @@
-# Maxel (v1.4)
+# Maxel (v1.5)
 
 > Universal AI-native declarative web language compiled by a zero-dependency pure-Rust binary (or browser WASM) into clean static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
 
@@ -34,7 +34,7 @@ page "/" (title: "...") {
   fetch users from "assets/users.json" (limit: 20, method: "GET", headers: { "Accept": "application/json" }, timeout: 8000, cache: true)
   api ping "https://api.example.com/health" (method: "GET", timeout: 5000, retries: 1)
 
-  header (sticky: top, bg: #FFFFFF, border: #E2E8F0, pad: (14, 24), justify: between) { ... }
+  header (sticky: top, bg: #FFFFFF, border: #E2E8F0, pad: (14, 24), justify: between) { theme_toggle "Theme" }
   section main (maxWidth: 1080, pad: 36, gap: 18) {
     heading "Title {count}" (level: 1, size: 32..48, weight: 800)
     text "Subtitle" (color: theme.muted)
@@ -46,6 +46,7 @@ page "/" (title: "...") {
     StatCard (label: "MRR", value: "$148k", tone: #2563EB)
     if count >= 1 { badge "Has items" } else { badge "Empty" }
     prose """# Heading\n\nWrite **bold**, *italic*, `code`, lists, quotes, and safe [links](https://example.com)."""
+    // Or load from a file: prose (src: "assets/guide.md")
     input "Search" (type: search, bind: query, class: "form-control")
     select "Sort" (bind: sort_by, options: ("name", "-name"))
     for u in users (cols: 2, search: query, sort: sort_by) {

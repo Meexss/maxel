@@ -25,7 +25,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         "section", "header", "nav", "footer", "divider", "link",
         "row", "stack", "grid", "card", "heading", "text", "badge", "button",
         "list", "item", "accordion", "video", "form", "icon", "chart", "alert",
-        "modal", "drawer", "tabs", "tab", "toast", "for", "each", "if", "prose", "markdown",
+        "modal", "drawer", "tabs", "tab", "toast", "for", "each", "if", "prose", "markdown", "theme_toggle",
         "stage", "mini3d", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
         "motion", "at",

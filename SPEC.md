@@ -1,4 +1,4 @@
-# Maxel Language Specification (v1.4)
+# Maxel Language Specification (v1.5)
 
 Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
 
@@ -56,12 +56,13 @@ API & Data:
 | `swatch (...)` | Color picker bound to state | `state`, `colors: ("#...", ...)` |
 | `file "..." (...)` | `.glb` model picker | `accept: ".glb"` |
 | `modal "Title" (...) { ... }` | ARIA dialog modal (`Esc` / backdrop / `×` close) | `show`, `on close { ... }` |
-| `prose """..."""` / `markdown` | Native XSS-safe Markdown → styled HTML block | Headings, `**bold**`, `*italic*`, `` `code` ``, fenced blocks, lists, quotes, safe links |
+| `theme_toggle "Theme"` | Accessible Light/Dark switcher (`localStorage` persisted, zero-flash) | `class` |
+| `prose """..."""` / `prose (src: "assets/guide.md")` | Native XSS-safe Markdown → styled HTML block | Headings, `**bold**`, `*italic*`, `` `code` ``, fenced blocks, lists, quotes, safe links |
 | `if <cond> { ... } else { ... }` | Reactive conditional block (`display: contents`) | Static initial `hidden` eval (zero FOUC) |
 | `drawer "Title" (...) { ... }` | Slide-over ARIA panel (`Esc` / backdrop / `×` close) | `side: left \| right`, `width`, `show`, `on close { ... }` |
 | `tabs (...) { tab "..." { ... } }` | ARIA `tablist` / `tabpanel` switcher | `gap`; `tab`: `active: true` |
 | `toast "Message" (...)` | Fixed bottom-right status notification | `variant: info \| success \| warning \| danger`, `show` |
-| `for u in users (...) { ... }` | XSS-safe repeating list bound to `fetch` JSON | `cols`, `gap`, `search: query`, `sort: sort_by`; interpolate `{u.field}` |
+| `for u in users (...) { ... }` | XSS-safe repeating list bound to `fetch` JSON | `cols`, `gap`, `search: query`, `sort: sort_by`, `empty: "..."` (auto loading skeleton); interpolate `{u.field}` |
 | `icon "<name>" (...)` | Lucide icon (`use "lucide"`) or Bootstrap Icon (`use "bootstrap-icons"`) | `size`, `color`, `class` |
 | `chart (...)` | Responsive Chart.js graph (`use "chart.js"`) | `type: bar \| line \| doughnut \| pie`, `labels: (...)`, `data: (...)`, `label`, `color`, `height` |
 | `alert "Message" (...)` | Accessible `<div role="alert">` banner | `variant: info \| success \| warning \| danger`, `show`, `class` |

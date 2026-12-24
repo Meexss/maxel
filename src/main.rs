@@ -69,6 +69,43 @@ fn preprocess_imports(
                 }
             }
         }
+        // Support build-time Markdown loading: `prose (src: "assets/guide.md")`
+        if let Some(after_prose) = trimmed.strip_prefix("prose").or_else(|| trimmed.strip_prefix("markdown")) {
+            let ap = after_prose.trim();
+            if let Some(inner) = ap.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+                if let Some(src_kv) = inner.trim().strip_prefix("src:") {
+                    let sq = src_kv.trim();
+                    if let Some(raw_path) = sq.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+                        if raw_path.split('/').any(|s| s == "..") && raw_path.contains(':') {
+                            return Err(vec![Diagnostic {
+                                severity: "error",
+                                rule: "unsafe-import".into(),
+                                message: format!("Unsafe markdown path `{raw_path}`."),
+                                line: line_idx + 1,
+                                col: 1,
+                                fix_hint: "Use a relative path like `prose (src: \"assets/guide.md\")`.".into(),
+                            }]);
+                        }
+                        let md_path = base_dir.join(raw_path);
+                        let md_text = fs::read_to_string(&md_path).map_err(|e| {
+                            vec![Diagnostic {
+                                severity: "error",
+                                rule: "io-error".into(),
+                                message: format!("Cannot read markdown `{}`: {e}", md_path.display()),
+                                line: line_idx + 1,
+                                col: 1,
+                                fix_hint: "Check that the `.md` file exists relative to your `.maxel` file.".into(),
+                            }]
+                        })?;
+                        let canon_md = fs::canonicalize(&md_path).unwrap_or(md_path);
+                        visited.insert(canon_md);
+                        let safe_md = md_text.replace("\"\"\"", "'''");
+                        out.push_str(&format!("prose \"\"\"{safe_md}\"\"\"\n"));
+                        continue;
+                    }
+                }
+            }
+        }
         out.push_str(line);
         out.push('\n');
     }
@@ -581,7 +618,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.4.0 — universal AI-native web language (import, prose Markdown, multi-threaded dev, components, if/else, MCP Apps, WASM + optional 3D)\n\n\
+        "maxel v1.5.0 — universal AI-native web language (theme_toggle, for empty/skel, prose src, import, components, if/else, MCP Apps, WASM + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -812,46 +849,63 @@ fn main() {
                         while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                             match listener.accept() {
                                 Ok((mut stream, _)) => {
-                                    let mut buf = [0u8; 4096];
-                                    let n = stream.read(&mut buf).unwrap_or(0);
-                                    if n == 0 { continue; }
-                                    let req = String::from_utf8_lossy(&buf[..n]);
-                                    let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
-                                    let clean = path.split('?').next().unwrap_or("/");
-                                    let has_trav = clean.split('/').any(|s| s == "..") || clean.contains('\\');
-                                    let rel = if has_trav {
-                                        String::new()
-                                    } else if clean == "/" {
-                                        "index.html".to_string()
-                                    } else {
-                                        let t = clean.trim_start_matches('/').trim_end_matches('/');
-                                        let d = root.join(t);
-                                        if d.is_file() { t.to_string() } else if d.join("index.html").is_file() { format!("{t}/index.html") } else { t.to_string() }
-                                    };
-                                    let safe = if rel.is_empty() { None } else { fs::canonicalize(root.join(&rel)).ok().filter(|p| p.is_file() && p.starts_with(&canon_root)) };
-                                    let (status, mime, body) = if let Some(target) = safe {
-                                        let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("") {
-                                            "html" => "text/html; charset=utf-8",
-                                            "css" => "text/css; charset=utf-8",
-                                            "js" => "text/javascript; charset=utf-8",
-                                            "json" => "application/json; charset=utf-8",
-                                            "svg" => "image/svg+xml",
-                                            "png" => "image/png",
-                                            "webp" => "image/webp",
-                                            "jpg" | "jpeg" => "image/jpeg",
-                                            "glb" => "model/gltf-binary",
-                                            "gltf" => "model/gltf+json",
-                                            "woff2" => "font/woff2",
-                                            "xml" => "application/xml; charset=utf-8",
-                                            _ => "application/octet-stream",
+                                    let root = root.clone();
+                                    let canon_root = canon_root.clone();
+                                    std::thread::spawn(move || {
+                                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+                                        let mut req_buf = Vec::with_capacity(2048);
+                                        let mut chunk = [0u8; 1024];
+                                        loop {
+                                            match stream.read(&mut chunk) {
+                                                Ok(0) => return,
+                                                Ok(n) => {
+                                                    req_buf.extend_from_slice(&chunk[..n]);
+                                                    if req_buf.windows(4).any(|w| w == b"\r\n\r\n") || req_buf.len() >= 16384 {
+                                                        break;
+                                                    }
+                                                }
+                                                Err(_) => break,
+                                            }
+                                        }
+                                        if req_buf.is_empty() { return; }
+                                        let req = String::from_utf8_lossy(&req_buf);
+                                        let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
+                                        let clean = path.split('?').next().unwrap_or("/");
+                                        let has_trav = clean.split('/').any(|s| s == "..") || clean.contains('\\');
+                                        let rel = if has_trav {
+                                            String::new()
+                                        } else if clean == "/" {
+                                            "index.html".to_string()
+                                        } else {
+                                            let t = clean.trim_start_matches('/').trim_end_matches('/');
+                                            let d = root.join(t);
+                                            if d.is_file() { t.to_string() } else if d.join("index.html").is_file() { format!("{t}/index.html") } else { t.to_string() }
                                         };
-                                        ("200 OK", mime, fs::read(&target).unwrap_or_default())
-                                    } else {
-                                        ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
-                                    };
-                                    let hdr = format!("HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-                                    let _ = stream.write_all(hdr.as_bytes());
-                                    let _ = stream.write_all(&body);
+                                        let safe = if rel.is_empty() { None } else { fs::canonicalize(root.join(&rel)).ok().filter(|p| p.is_file() && p.starts_with(&canon_root)) };
+                                        let (status, mime, body) = if let Some(target) = safe {
+                                            let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("") {
+                                                "html" => "text/html; charset=utf-8",
+                                                "css" => "text/css; charset=utf-8",
+                                                "js" => "text/javascript; charset=utf-8",
+                                                "json" => "application/json; charset=utf-8",
+                                                "svg" => "image/svg+xml",
+                                                "png" => "image/png",
+                                                "webp" => "image/webp",
+                                                "jpg" | "jpeg" => "image/jpeg",
+                                                "glb" => "model/gltf-binary",
+                                                "gltf" => "model/gltf+json",
+                                                "woff2" => "font/woff2",
+                                                "xml" => "application/xml; charset=utf-8",
+                                                _ => "application/octet-stream",
+                                            };
+                                            ("200 OK", mime, fs::read(&target).unwrap_or_default())
+                                        } else {
+                                            ("404 Not Found", "text/plain; charset=utf-8", b"Not Found".to_vec())
+                                        };
+                                        let hdr = format!("HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                                        let _ = stream.write_all(hdr.as_bytes());
+                                        let _ = stream.write_all(&body);
+                                    });
                                 }
                                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                                     std::thread::sleep(std::time::Duration::from_millis(12));
@@ -1618,6 +1672,44 @@ Hello **Maxel**, *fast* and `zero-dep`! [Docs](https://meexss.github.io/maxel/) 
         assert!(html.contains("<li>First item</li>"));
         assert!(html.contains("<blockquote>Quote with &lt;script&gt;alert(1)&lt;/script&gt;</blockquote>"));
         assert!(!html.contains("javascript:alert"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v15_theme_toggle_empty_state_and_prose_src() {
+        let dir = env::temp_dir().join("maxel_test_v15");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("assets")).unwrap();
+        fs::write(dir.join("assets/guide.md"), "# Loaded MD\n\nWith **bold** and `code`.\n").unwrap();
+        let entry = dir.join("app.maxel");
+        fs::write(
+            &entry,
+            r#"
+meta { title: "v1.5 Demo" }
+theme { preset: "light" }
+page "/" {
+  state q = ""
+  fetch users from "assets/users.json" (limit: 4)
+  header { theme_toggle "Theme" }
+  section main {
+    prose (src: "assets/guide.md")
+    for u in users (cols: 2, search: q, empty: "Nothing matched.") {
+      card { text "{u.name}" }
+    }
+  }
+}
+"#,
+        ).unwrap();
+        let (prog, diags, deps) = compile_source_with_deps(&entry).unwrap();
+        assert!(diags.is_empty(), "expected 0 errors/warnings, got: {diags:#?}");
+        assert!(deps.len() == 2, "expected entry + guide.md tracked for live reload");
+        let html = codegen::compile_inline_html(&prog).unwrap();
+        assert!(html.contains("data-sc-theme-toggle=\"1\""));
+        assert!(html.contains("data-maxel-theme"));
+        assert!(html.contains("data-sc-empty=\"Nothing matched.\""));
+        assert!(html.contains("sc-for-skel"));
+        assert!(html.contains("<h1>Loaded MD</h1>"));
+        assert!(html.contains("<strong>bold</strong>"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

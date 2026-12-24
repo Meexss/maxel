@@ -569,8 +569,9 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Str(s)) | Some(Expr::Ident(s)) => format!(" data-sc-track=\"{}\"", html_escape(s)),
                     _ => String::new(),
                 };
+                let btn_cls = if is_btn { " sc-link-btn" } else { "" };
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", ldecls.join(";")));
-                format!("<a class=\"{cls}\" href=\"{}\"{target_attr}{track_attr}{data_id_attr}{mot}>{html_text}</a>", html_escape(&href))
+                format!("<a class=\"{cls}{btn_cls}\" href=\"{}\"{target_attr}{track_attr}{data_id_attr}{mot}>{html_text}</a>", html_escape(&href))
             }
             "list" => {
                 let mot = self.motion_attrs(node);
@@ -742,6 +743,20 @@ impl<'a> Codegen<'a> {
                 ));
                 format!("<div class=\"{cls} sc-tabs\" data-sc-tabs=\"1\"{data_id_attr}{mot}><div class=\"sc-tab-bar\" role=\"tablist\">{btns}</div><div class=\"sc-tab-panels\">{panels}</div></div>")
             }
+            "theme_toggle" => {
+                let lbl = html_escape(node.label.as_deref().unwrap_or("Toggle color theme"));
+                let (bg_c, bd_c, fg_c) = if self.is_light() {
+                    ("#F1F5F9", "#CBD5E1", "#0F172A")
+                } else {
+                    ("rgba(255,255,255,.08)", "rgba(255,255,255,.16)", "#F5F8FF")
+                };
+                self.css_rules.push(format!(
+                    ".{cls}{{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 11px;border-radius:10px;border:1px solid {bd_c};background:{bg_c};color:{fg_c};font:600 13px/1 inherit;cursor:pointer;transition:background .16s,border-color .16s}}.{cls}:hover{{opacity:.88}}"
+                ));
+                format!(
+                    "<button type=\"button\" class=\"{cls} sc-theme-toggle\" data-sc-theme-toggle=\"1\" aria-label=\"{lbl}\" title=\"{lbl}\"><span class=\"sc-tt-ico\" aria-hidden=\"true\"></span><span class=\"sc-tt-lbl\">{lbl}</span></button>"
+                )
+            }
             "prose" | "markdown" => {
                 let md = node.label.as_deref().unwrap_or("");
                 let html = render_markdown_safe(md);
@@ -805,6 +820,10 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) => format!(" data-sc-sort=\"{}\"", html_escape(s)),
                     _ => String::new(),
                 };
+                let empty_attr = match self.prop(node, "empty") {
+                    Some(Expr::Str(s)) => format!(" data-sc-empty=\"{}\"", html_escape(s)),
+                    _ => String::new(),
+                };
                 let cols = self.prop(node, "cols").map(|e| self.css_val(e, "")).unwrap_or_else(|| "3".into());
                 let gap = self.prop(node, "gap").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "16px".into());
                 let prev_alias = self.for_alias.replace(alias.clone());
@@ -814,7 +833,7 @@ impl<'a> Codegen<'a> {
                     ".{cls}{{display:grid;width:100%;gap:{gap};grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}}@media(min-width:960px){{.{cls}{{grid-template-columns:repeat({cols},minmax(0,1fr))}}}}"
                 ));
                 format!(
-                    "<div class=\"{cls}\" data-sc-for=\"{}\" data-sc-as=\"{}\"{search_attr}{sort_attr}{data_id_attr}><template>{tpl_html}</template></div>",
+                    "<div class=\"{cls}\" data-sc-for=\"{}\" data-sc-as=\"{}\"{search_attr}{sort_attr}{empty_attr}{data_id_attr}><template>{tpl_html}</template></div>",
                     html_escape(&list_name), html_escape(&alias)
                 )
             }
@@ -2641,6 +2660,10 @@ pub fn compile_inline_html(program: &Program) -> Result<String, String> {
     Ok(html)
 }
 
+fn body_html_has_toggle(pages: &[(String, String, String, String, String, String, String)]) -> bool {
+    pages.iter().any(|(_, _, _, _, body, _, _)| body.contains("data-sc-theme-toggle=\"1\""))
+}
+
 fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(String, String)>, BuildStats), String> {
     let mut files: Vec<(String, String)> = Vec::new();
     if program.pages.is_empty() {
@@ -3097,6 +3120,24 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         }});
       }}
       Array.from(host.children).forEach((ch) => {{ if (ch.tagName !== "TEMPLATE") ch.remove(); }});
+      if (S[name + "_loading"]) {{
+        for (let i = 0; i < 2; i++) {{
+          const sk = document.createElement("div");
+          sk.className = "sc-for-skel";
+          host.appendChild(sk);
+        }}
+        return;
+      }}
+      if (!items.length) {{
+        const emptyMsg = host.getAttribute("data-sc-empty");
+        if (emptyMsg) {{
+          const em = document.createElement("div");
+          em.className = "sc-for-empty";
+          em.textContent = emptyMsg;
+          host.appendChild(em);
+        }}
+        return;
+      }}
       for (const item of items) {{
         const frag = tpl.content.cloneNode(true);
         frag.querySelectorAll("[data-sc-item-field]").forEach((el) => {{
@@ -3526,6 +3567,28 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     if (typeof S.depth === "number") {{ S.depth = n; document.querySelectorAll("[data-sc-depth-slider]").forEach((el) => el.value = String(n)); }}
     track("depth_change", {{ depth: n }});
   }};
+  const applyTheme = (mode) => {{
+    const next = mode === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-maxel-theme", next);
+    document.querySelectorAll("[data-sc-theme-toggle]").forEach((btn) => {{
+      const ico = btn.querySelector(".sc-tt-ico");
+      if (ico) ico.textContent = next === "dark" ? "☀" : "☾";
+      btn.setAttribute("aria-pressed", next === "dark" ? "true" : "false");
+    }});
+  }};
+  const toggleEls = Array.from(document.querySelectorAll("[data-sc-theme-toggle]"));
+  if (toggleEls.length) {{
+    let saved = null;
+    try {{ saved = localStorage.getItem("maxel:site:theme"); }} catch (_) {{}}
+    const cur = saved || document.documentElement.getAttribute("data-maxel-theme") || (document.documentElement.dataset.scDefaultTheme || "light");
+    applyTheme(cur);
+    toggleEls.forEach((btn) => btn.addEventListener("click", () => {{
+      const now = document.documentElement.getAttribute("data-maxel-theme") === "dark" ? "light" : "dark";
+      applyTheme(now);
+      try {{ localStorage.setItem("maxel:site:theme", now); }} catch (_) {{}}
+      track("theme_toggle", {{ theme: now }});
+    }}));
+  }}
   window.addEventListener("message", (e) => {{
     if (e.data && e.data.type === "maxel-depth") setDepth(e.data.v);
   }});
@@ -3584,8 +3647,14 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
             String::new()
         };
         let js_file_name = Path::new(js_rel).file_name().and_then(|s| s.to_str()).unwrap_or("app.js");
-        let html = format!(
-            "<!doctype html>\n<html lang=\"{}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}{analytics_head}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
+    let default_theme_mode = if cg.is_light() { "light" } else { "dark" };
+    let theme_boot_js = if body_html_has_toggle(&rendered_pages) {
+        format!("\n  <script>(function(){{try{{var t=localStorage.getItem('maxel:site:theme')||'{default_theme_mode}';document.documentElement.setAttribute('data-maxel-theme',t);}}catch(_){{}}}})();</script>")
+    } else {
+        String::new()
+    };
+    let html = format!(
+            "<!doctype html>\n<html lang=\"{}\" data-sc-default-theme=\"{default_theme_mode}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}{analytics_head}{theme_boot_js}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
             html_escape(lang),
             html_escape(ptitle),
             html_escape(pdesc)
@@ -3618,8 +3687,9 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     } else {
         format!("background:radial-gradient(ellipse 80% 55% at 50% -10%,rgba(94,234,212,.14),transparent 65%),{bg};")
     };
+    let theme_switch_css = "html[data-maxel-theme=dark],html[data-maxel-theme=dark] body{background:#0B1120!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header,html[data-maxel-theme=dark] footer{background:rgba(15,23,42,.92)!important;border-color:rgba(148,163,184,.22)!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header p,html[data-maxel-theme=dark] header a:not(.sc-link-btn),html[data-maxel-theme=dark] footer p,html[data-maxel-theme=dark] footer a:not(.sc-link-btn){color:#F1F5F9!important}html[data-maxel-theme=dark] article,html[data-maxel-theme=dark] .sc-prose,html[data-maxel-theme=dark] .sc-prose p,html[data-maxel-theme=dark] .sc-prose li,html[data-maxel-theme=dark] .sc-prose h1,html[data-maxel-theme=dark] .sc-prose h2,html[data-maxel-theme=dark] .sc-prose h3,html[data-maxel-theme=dark] .sc-prose h4{color:#E2E8F0!important}html[data-maxel-theme=dark] article:not(.sc-prose){background:#111A2E!important;border-color:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] article:not(.sc-prose) h1,html[data-maxel-theme=dark] article:not(.sc-prose) h2,html[data-maxel-theme=dark] article:not(.sc-prose) h3,html[data-maxel-theme=dark] article:not(.sc-prose) h4,html[data-maxel-theme=dark] article:not(.sc-prose) h5,html[data-maxel-theme=dark] article:not(.sc-prose) h6{color:#F1F5F9!important}html[data-maxel-theme=dark] article:not(.sc-prose) p{color:#CBD5E1!important}html[data-maxel-theme=dark] hr{border-color:rgba(148,163,184,.22)!important;background:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] .sc-prose code{background:rgba(148,163,184,.18)!important;color:#E2E8F0!important}html[data-maxel-theme=dark] .sc-prose blockquote{background:rgba(30,41,59,.7)!important;color:#CBD5E1!important}html[data-maxel-theme=dark] .sc-theme-toggle{background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.22)!important;color:#F8FAFC!important}html[data-maxel-theme=light],html[data-maxel-theme=light] body{background:#FFFFFF!important;color:#0F172A!important}html[data-maxel-theme=light] header,html[data-maxel-theme=light] footer{background:rgba(255,255,255,.94)!important;border-color:#E2E8F0!important;color:#0F172A!important}.sc-for-empty{grid-column:1/-1;padding:28px 20px;text-align:center;border:1px dashed rgba(100,116,139,.4);border-radius:14px;color:#64748B;font-size:14.5px}.sc-for-skel{height:110px;border-radius:14px;background:linear-gradient(90deg,rgba(148,163,184,.14),rgba(148,163,184,.28),rgba(148,163,184,.14));background-size:200% 100%;animation:scSkel 1.2s ease-in-out infinite}@keyframes scSkel{from{background-position:200% 0}to{background-position:-200% 0}}";
     let ui3d_css = format!(
-        "[hidden]{{display:none!important}}.sc-if{{display:contents}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
 [data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
 [data-sc-enter].sc-entered{{opacity:1}}\
 [data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\
