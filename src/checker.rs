@@ -300,7 +300,7 @@ fn check_expr(
                 "slide-up", "slide-left", "slide-right", "fly-in", "zoom-in", "flip-in",
                 "arc-in", "twist-arc", "float", "stretch", "squeeze", "pulse", "orbit-arc",
                 "x", "y", "z", "lathe", "bevel", "extrude", "tube", "sphere", "drop",
-                "carpaint", "chrome", "glass", "matte", "carbon", "emissive", "gold", "copper", "cream",
+                "carpaint", "chrome", "glass", "matte", "carbon", "emissive", "gold", "copper", "cream", "paper", "litho",
                 "reflective", "grid", "shadow-catcher", "void", "auto",
                 "timer", "scroll", "click", "pointer", "pingpong", "email", "tel", "url", "password", "number", "search", "range",
                 "check", "star", "bolt", "shield", "dot", "blank", "self", "submit", "button",

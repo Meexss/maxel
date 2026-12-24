@@ -4456,7 +4456,9 @@ __STAGES__
     emissive: [0.12, 0.08, 2.8],
     gold:     [0.96, 0.14, 0.0],
     copper:   [0.92, 0.22, 0.0],
-    cream:    [0.06, 0.18, -1.0], // subsurface creamy gloss marker!
+    cream:    [0.04, 0.22, -1.0], // subsurface creamy gloss marker!
+    paper:    [0.08, 0.36, 0.0],  // coated semi-gloss label paper
+    litho:    [0.10, 0.30, 0.0],  // offset lithographed tin label
   };
   // Chaikin corner-cutting subdivision for smooth curved silhouettes & lathe profiles
   function subdivideProfile(pts, iters = 2, closed = true) {
@@ -4657,43 +4659,76 @@ __STAGES__
     }
     return uv;
   }
-  // Procedural 3D helical tube / ribbon (coils around a product inside the main WebGL2 stage!)
+  // Procedural 3D flat ribbon (Bishop parallel-transport frame, rounded end caps, zero twist/kink!)
   function pushTubeSpiral(pos,nrm,col,mat,ox,oy,oz,orbitR,tubeR,coils,height,segsU,segsV,color,m,uv) {
-    const sU = Math.max(24, segsU || 72), sV = Math.max(8, segsV || 14);
+    const sU = Math.max(36, segsU || 84), sV = Math.max(10, segsV || 16);
     const centerAt = (u) => {
       const a = u * Math.PI * 2 * coils;
-      const r = orbitR + Math.sin(u * Math.PI * 4) * (tubeR * 1.45);
-      const y = oy + (u - 0.5) * height + Math.cos(a * 1.5) * 0.12;
+      const r = orbitR + Math.sin(u * Math.PI * 3.0) * (tubeR * 0.72);
+      const y = oy + (u - 0.5) * height + Math.sin(u * Math.PI * 2.0) * 0.07;
       return [ox + Math.cos(a) * r, y, oz + Math.sin(a) * r];
     };
-    const frameAt = (u) => {
+    // Parallel-transport (Bishop) frames along the entire curve — eliminates sudden flips!
+    const frames = [];
+    for (let i = 0; i <= sU; i++) {
+      const u = i / sU;
       const uA = Math.min(0.990, Math.max(0.0, u));
       const c = centerAt(u), cA = centerAt(uA), cB = centerAt(uA + 0.009);
       const t = norm([cB[0]-cA[0], cB[1]-cA[1], cB[2]-cA[2]]);
-      const up = Math.abs(t[1]) > 0.85 ? [1,0,0] : [0,1,0];
-      const b1 = norm(cross(t, up)), b2 = norm(cross(t, b1));
-      return { c, b1, b2 };
-    };
+      let b1;
+      if (i === 0) {
+        const ref = Math.abs(t[1]) > 0.85 ? [1,0,0] : [0,1,0];
+        b1 = norm(cross(t, ref));
+      } else {
+        const prev = frames[i - 1].b1;
+        const proj = prev[0]*t[0] + prev[1]*t[1] + prev[2]*t[2];
+        const cand = [prev[0] - t[0]*proj, prev[1] - t[1]*proj, prev[2] - t[2]*proj];
+        const len = Math.hypot(cand[0], cand[1], cand[2]);
+        b1 = len > 1e-4 ? [cand[0]/len, cand[1]/len, cand[2]/len] : prev;
+      }
+      const b2 = norm(cross(t, b1));
+      frames.push({ c, t, b1, b2 });
+    }
+    const rScaleAt = (u) => Math.sqrt(Math.max(0.0, Math.sin(u * Math.PI)));
     for (let i = 0; i < sU; i++) {
       const u0 = i / sU, u1 = (i + 1) / sU;
-      const f0 = frameAt(u0), f1 = frameAt(u1);
-      const taper0 = Math.sin(u0 * Math.PI) * 0.72 + 0.28;
-      const taper1 = Math.sin(u1 * Math.PI) * 0.72 + 0.28;
-      const r0 = tubeR * taper0, r1 = tubeR * taper1;
+      const f0 = frames[i], f1 = frames[i + 1];
+      const sc0 = 0.22 + rScaleAt(u0) * 0.78;
+      const sc1 = 0.22 + rScaleAt(u1) * 0.78;
+      // Plush glossy condensed-milk ribbon cross-section (smooth, thick, rounded ends)
+      const w0 = tubeR * 1.05 * sc0, th0 = tubeR * 0.62 * sc0;
+      const w1 = tubeR * 1.05 * sc1, th1 = tubeR * 0.62 * sc1;
       for (let j = 0; j < sV; j++) {
         const v0 = j / sV, v1 = (j + 1) / sV;
         const a0 = v0 * Math.PI * 2, a1 = v1 * Math.PI * 2;
-        const pt = (f, r, a) => {
+        const pt = (f, rw, rt, a) => {
           const ca = Math.cos(a), sa = Math.sin(a);
-          const n = norm([f.b1[0]*ca + f.b2[0]*sa, f.b1[1]*ca + f.b2[1]*sa, f.b1[2]*ca + f.b2[2]*sa]);
-          return [[f.c[0] + n[0]*r, f.c[1] + n[1]*r, f.c[2] + n[2]*r], n];
+          const ox0 = f.b1[0]*ca*rw + f.b2[0]*sa*rt;
+          const oy0 = f.b1[1]*ca*rw + f.b2[1]*sa*rt;
+          const oz0 = f.b1[2]*ca*rw + f.b2[2]*sa*rt;
+          const n = norm([f.b1[0]*ca/Math.max(0.001,rw) + f.b2[0]*sa/Math.max(0.001,rt), f.b1[1]*ca/Math.max(0.001,rw) + f.b2[1]*sa/Math.max(0.001,rt), f.b1[2]*ca/Math.max(0.001,rw) + f.b2[2]*sa/Math.max(0.001,rt)]);
+          return [[f.c[0] + ox0, f.c[1] + oy0, f.c[2] + oz0], n];
         };
-        const [p00, n00] = pt(f0, r0, a0), [p10, n10] = pt(f1, r1, a0);
-        const [p11, n11] = pt(f1, r1, a1), [p01, n01] = pt(f0, r0, a1);
+        const [p00, n00] = pt(f0, w0, th0, a0), [p10, n10] = pt(f1, w1, th1, a0);
+        const [p11, n11] = pt(f1, w1, th1, a1), [p01, n01] = pt(f0, w0, th0, a1);
         pushTriSmooth(pos,nrm,col,mat,p00,p10,p11,n00,n10,n11,color,m,uv,[u0,v0],[u1,v0],[u1,v1]);
         pushTriSmooth(pos,nrm,col,mat,p00,p11,p01,n00,n11,n01,color,m,uv,[u0,v0],[u1,v1],[u0,v1]);
       }
     }
+    // Rounded hemispherical end caps (closed waterproof liquid ribbon!)
+    const addCap = (f, rw, rt, dir) => {
+      const tip = [f.c[0] + f.t[0]*dir*rt*1.2, f.c[1] + f.t[1]*dir*rt*1.2, f.c[2] + f.t[2]*dir*rt*1.2];
+      const tn = [f.t[0]*dir, f.t[1]*dir, f.t[2]*dir];
+      for (let j = 0; j < sV; j++) {
+        const a0 = (j / sV) * Math.PI * 2, a1 = ((j + 1) / sV) * Math.PI * 2;
+        const p0 = [f.c[0] + f.b1[0]*Math.cos(a0)*rw + f.b2[0]*Math.sin(a0)*rt, f.c[1] + f.b1[1]*Math.cos(a0)*rw + f.b2[1]*Math.sin(a0)*rt, f.c[2] + f.b1[2]*Math.cos(a0)*rw + f.b2[2]*Math.sin(a0)*rt];
+        const p1 = [f.c[0] + f.b1[0]*Math.cos(a1)*rw + f.b2[0]*Math.sin(a1)*rt, f.c[1] + f.b1[1]*Math.cos(a1)*rw + f.b2[1]*Math.sin(a1)*rt, f.c[2] + f.b1[2]*Math.cos(a1)*rw + f.b2[2]*Math.sin(a1)*rt];
+        if (dir > 0) pushTriSmooth(pos,nrm,col,mat,p0,p1,tip,tn,tn,tn,color,m,uv,[0.5,0.5],[0.5,0.5],[0.5,0.5]);
+        else pushTriSmooth(pos,nrm,col,mat,p1,p0,tip,tn,tn,tn,color,m,uv,[0.5,0.5],[0.5,0.5],[0.5,0.5]);
+      }
+    };
+    addCap(frames[0], tubeR * 1.05 * 0.22, tubeR * 0.62 * 0.22, -1);
+    addCap(frames[sU], tubeR * 1.05 * 0.22, tubeR * 0.62 * 0.22, 1);
   }
   function pushSphere(pos,nrm,col,mat,ox,oy,oz,radius,segs,color,m,uv) {
     const sg = Math.max(10, Math.min(36, segs || 18));
@@ -5132,10 +5167,17 @@ __STAGES__
 
   const SCENE_VS = `#version 300 es
     in vec3 aPos; in vec3 aNrm; in vec3 aCol; in vec3 aMat; in vec2 aUv;
-    uniform mat4 uVP; uniform mat4 uModel;
-    out vec3 vWPos; out vec3 vNrm; out vec3 vCol; out vec3 vMat; out vec2 vUv;
+    uniform mat4 uVP; uniform mat4 uModel; uniform float uTime;
+    out vec3 vWPos; out vec3 vLocalPos; out vec3 vNrm; out vec3 vCol; out vec3 vMat; out vec2 vUv;
     void main() {
-      vec4 wp = uModel * vec4(aPos, 1.0);
+      vec3 lp = aPos;
+      // Subtle living liquid ripple on subsurface cream ribbons & droplets
+      if (aMat.z < -0.5) {
+        float w = sin(uTime * 1.9 + aPos.x * 3.8 + aPos.z * 3.1) * 0.016 + cos(uTime * 1.3 + aPos.y * 5.2) * 0.010;
+        lp += aNrm * w;
+      }
+      vec4 wp = uModel * vec4(lp, 1.0);
+      vLocalPos = aPos;
       vWPos = wp.xyz;
       vNrm = normalize(mat3(uModel) * aNrm);
       vCol = aCol; vMat = aMat; vUv = aUv;
@@ -5143,10 +5185,11 @@ __STAGES__
     }`;
   const SCENE_FS = `#version 300 es
     precision highp float;
-    in vec3 vWPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat; in vec2 vUv;
+    in vec3 vWPos; in vec3 vLocalPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat; in vec2 vUv;
     uniform vec3 uCamPos; uniform float uInt; uniform vec3 uAccent;
     uniform float uIsFloor; uniform float uIsCar; uniform float uFloorMode; uniform float uLightsOn; uniform float uGrade; uniform float uEnvMode;
     uniform float uOpacity; uniform float uHoverGlow; uniform float uUseFbo;
+    uniform sampler2D uEnvTex; uniform vec3 uCreamCol; uniform float uHasCreamCol;
     uniform sampler2D uBaseTex; uniform float uHasBaseTex;
     uniform sampler2D uMRTex; uniform float uHasMRTex;
     uniform sampler2D uNrmTex; uniform float uHasNrmTex; uniform float uNrmScale;
@@ -5165,28 +5208,16 @@ __STAGES__
       return normalize(mat3(T * invmax, B * invmax, N) * mapN);
     }
     vec3 sampleEnv(vec3 R, float rough) {
-      // 6-panel studio softbox environment (key, fill, rim, overhead, horizon bounce, dark floor)
-      float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-      vec3 skyTop = uEnvMode > 0.5 ? vec3(0.56, 0.62, 0.72) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.08, 0.04, 0.22) : vec3(0.06, 0.09, 0.16));
-      vec3 hor = uEnvMode > 0.5 ? vec3(0.32, 0.40, 0.52) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.28, 0.08, 0.42) : vec3(0.14, 0.18, 0.26));
-      vec3 floorCol = uEnvMode > 0.5 ? vec3(0.18, 0.24, 0.34) : vec3(0.03, 0.04, 0.07);
-      vec3 base = R.y >= 0.0 ? mix(hor, skyTop, pow(up, 0.75)) : mix(hor, floorCol, clamp(-R.y * 1.4, 0.0, 1.0));
-      float sharp = mix(54.0, 3.5, rough);
-      // 1) Key softbox (front-right high)
-      float pKey = pow(max(0.0, dot(R, normalize(vec3(0.65, 0.55, 0.52)))), sharp);
-      // 2) Fill softbox (front-left)
-      float pFill = pow(max(0.0, dot(R, normalize(vec3(-0.75, 0.28, 0.45)))), sharp * 0.55);
-      // 3) Rim strip (back-right)
-      float pRim = pow(max(0.0, dot(R, normalize(vec3(0.35, 0.35, -0.86)))), sharp * 1.1);
-      // 4) Overhead soft strip
-      float pTop = pow(max(0.0, 1.0 - abs(R.z - 0.10) * 4.0), sharp) * smoothstep(0.18, 0.72, R.y);
-      // 5) Horizon wrap band (classic studio cylinder reflection)
-      float pBand = exp(-pow(abs(R.y - 0.04) * 9.0, 2.0)) * 0.55;
-      // 6) Secondary cool accent strip
-      float pCool = pow(max(0.0, dot(R, normalize(vec3(-0.55, 0.12, -0.82)))), sharp * 0.75);
-      vec3 keyCol = uGrade > 1.5 && uGrade < 2.5 ? vec3(0.5, 1.0, 1.35) : vec3(1.65, 1.62, 1.58);
-      vec3 coolCol = uGrade > 1.5 && uGrade < 2.5 ? vec3(1.2, 0.3, 1.1) : mix(vec3(0.75, 0.88, 1.08), uAccent, 0.35);
-      return base + keyCol * (pKey * 1.35 + pTop * 1.15) + vec3(1.05, 1.08, 1.14) * pFill * 0.72 + coolCol * (pRim * 1.1 + pCool * 0.65) + mix(vec3(0.6, 0.72, 0.9), uAccent, 0.3) * pBand;
+      // Single texture fetch from baked 256x128 high-contrast studio softbox map!
+      float u = atan(R.z, R.x) / 6.2831853 + 0.5;
+      float v = clamp(R.y * 0.5 + 0.5, 0.02, 0.98);
+      vec3 sharp = texture(uEnvTex, vec2(u, v)).rgb;
+      if (rough > 0.18) {
+        float off = rough * 0.045;
+        vec3 blur = (sharp + texture(uEnvTex, vec2(u + off, v)).rgb + texture(uEnvTex, vec2(u - off, v)).rgb + texture(uEnvTex, vec2(u, clamp(v + off * 1.6, 0.02, 0.98))).rgb) * 0.25;
+        sharp = mix(sharp, blur, smoothstep(0.18, 0.72, rough));
+      }
+      return sharp * (uEnvMode > 0.5 ? 1.12 : 1.0);
     }
     void main() {
       vec3 N = normalize(vNrm);
@@ -5250,17 +5281,27 @@ __STAGES__
       vec3 env = sampleEnv(R, rough);
       vec3 F0 = mix(vec3(0.04), baseCol, metal);
       vec3 F = F0 + (1.0 - F0) * fres;
-      vec3 diff = baseCol * (1.0 - metal * 0.75) * (0.16 + d1 * 0.92 + d2);
-      vec3 spec = env * F * mix(1.25, 0.25, rough);
-      // Dual-lobe clearcoat + subtle concentric stamped rings on flat chrome lids + cream subsurface glow!
-      float rCap = length(vWPos.xz);
-      float lidRings = (metal > 0.65 && abs(N.y) > 0.82) ? (sin(rCap * 96.0) * 0.065) : 0.0;
-      float brush = metal > 0.65 ? (sin(vWPos.x * 160.0 + vWPos.z * 160.0) * 0.025 + sin(vWPos.y * 210.0) * 0.015 + lidRings) : 0.0;
+      // True energy-conserving PBR: pure metals have 0% white diffuse (crisp dark studio contrast!)
+      vec3 liveCream = (isCream > 0.5 && uHasCreamCol > 0.5) ? uCreamCol : baseCol;
+      vec3 diff = baseCol * (1.0 - metal) * (0.12 + d1 * 0.88 + d2 * 0.55);
+      vec3 spec = env * F * mix(1.45, 0.18, rough);
+      // Local-space stamped rings & radial brushed-metal anisotropy (locked to lid even when tilted/instanced!)
+      float rCap = length(vLocalPos.xz);
+      float lidRings = (metal > 0.65 && abs(N.y) > 0.82) ? (sin(rCap * 96.0) * 0.11) : 0.0;
+      float brush = metal > 0.65 ? (sin(vLocalPos.x * 160.0 + vLocalPos.z * 160.0) * 0.03 + sin(vLocalPos.y * 210.0) * 0.02 + lidRings) : 0.0;
       vec3 H1 = normalize(L1 + V);
-      float wrap = max(0.0, (dot(N, L1) + 0.55) / 1.55);
-      vec3 sss = isCream > 0.5 ? (baseCol * vec3(1.06, 0.96, 0.84) * (wrap * 0.48 + fres * 0.28)) : vec3(0.0);
-      float clearcoat = fres * (isCream > 0.5 ? 0.52 : 0.42) * (1.0 - rough * 0.65) + pow(max(dot(N, H1), 0.0), isCream > 0.5 ? 90.0 : 160.0) * (1.0 - rough * 0.5) * 1.15 + pow(max(dot(N, H1), 0.0), 28.0) * 0.14 * (1.0 - rough * 0.4);
-      vec3 col = (diff + spec * (0.78 + brush) + vec3(clearcoat) + sss) * uInt + emissive + uAccent * (uHoverGlow * (0.28 + fres * 0.9));
+      vec3 col;
+      if (isCream > 0.5) {
+        // Balanced creamy SSS: rich warm shadows mixed cleanly with lit base (zero white blowout!)
+        float wrap = max(0.0, (dot(N, L1) + 0.42) / 1.42);
+        vec3 shadowCol = liveCream * vec3(0.58, 0.46, 0.36);
+        vec3 creamBody = mix(shadowCol, liveCream, pow(wrap, 0.88)) * (0.68 + d2 * 0.25);
+        float wetSpec = pow(max(dot(N, H1), 0.0), 68.0) * 0.58 + fres * 0.24;
+        col = (creamBody + env * fres * 0.22 + vec3(wetSpec)) * uInt + emissive;
+      } else {
+        float clearcoat = fres * 0.26 * (1.0 - rough * 0.65) + pow(max(dot(N, H1), 0.0), 140.0) * (1.0 - rough * 0.55) * 0.72;
+        col = (diff + spec * (0.92 + brush) + vec3(clearcoat)) * uInt + emissive + uAccent * (uHoverGlow * (0.28 + fres * 0.9));
+      }
       // Direct-pass ACES Filmic tone-mapping + sRGB encode when post-FBO is skipped (alpha: true / zero-grain!)
       if (uUseFbo < 0.5) {
         vec3 x = max(col * 1.05, vec3(0.0));
@@ -5405,6 +5446,47 @@ __STAGES__
 
     const fallbackWhite = makeSolidTex(gl, [255, 255, 255, 255]);
     const fallbackNormal = makeSolidTex(gl, [128, 128, 255, 255]);
+    // Bake a high-contrast 256x128 studio softbox environment once at startup (fast GPU + real tin reflections!)
+    const envTex = (() => {
+      const W = 256, H = 128, data = new Uint8Array(W * H * 4);
+      for (let y = 0; y < H; y++) {
+        const v = y / (H - 1);
+        for (let x = 0; x < W; x++) {
+          const u = x / W;
+          // Deep contrast dark studio hall (#090E18)
+          let r = 10 + (1 - v) * 8, g = 14 + (1 - v) * 10, b = 26 + (1 - v) * 14;
+          // Subtle horizon bounce
+          const hor = Math.exp(-Math.pow((v - 0.50) * 9.0, 2));
+          r += hor * 48; g += hor * 56; b += hor * 74;
+          // 4 crisp vertical softbox strip lamps (classic metallic product lighting!)
+          const strip = (cx, w, int, cr, cg, cb) => {
+            const d = Math.abs(((u - cx + 1.5) % 1) - 0.5);
+            const vy = (v > 0.14 && v < 0.86) ? Math.sin(((v - 0.14) / 0.72) * Math.PI) : 0;
+            const s = Math.exp(-Math.pow(d / w, 2)) * vy * int;
+            r += s * cr; g += s * cg; b += s * cb;
+          };
+          strip(0.18, 0.022, 240, 1.0, 0.98, 0.94); // Key crisp vertical strip
+          strip(0.42, 0.045, 195, 0.94, 0.97, 1.0); // Broad fill softbox
+          strip(0.68, 0.018, 220, 0.78, 0.90, 1.0); // Cool rim strip
+          strip(0.88, 0.028, 175, 1.0, 0.90, 0.78); // Warm kicker strip
+          // Overhead soft dome
+          const top = Math.pow(Math.max(0, (v - 0.74) / 0.26), 1.4) * 170;
+          r += top; g += top * 1.02; b += top * 1.06;
+          const idx = (y * W + x) * 4;
+          data[idx] = Math.min(255, r | 0);
+          data[idx + 1] = Math.min(255, g | 0);
+          data[idx + 2] = Math.min(255, b | 0);
+          data[idx + 3] = 255;
+        }
+      }
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    })();
     const texCache = new Map();
     let texDirty = false;
     const loadShapeTex = (url, fallback, isSrgb) => {
@@ -5573,7 +5655,9 @@ __STAGES__
 
     const hudTxt = document.querySelector("[data-sc-hud-text]");
     let explodeVal = 0, explodeVel = 0, autoFitDone = false;
-    let sX = 0, sY = 0, sZ = 0, sScale = 1, sRotZ = 0, lastSigKey = "";
+    let sX = 0, sY = 0, sZ = 0, sScale = 1, sRotZ = 0, sSpread = 0, lastSigKey = "";
+    let lastMultiInst = Math.max(2, cfg.instances || 1);
+    let sCream = [0.98, 0.94, 0.84], occCheckLast = 0, isOccluded = false;
     const mat4MulScene = (a, b) => mat4Mul(a, b);
     const makeStageModel = (tx, ty, tz, sc, rz = 0) => {
       const cz = Math.cos(rz), sz = Math.sin(rz);
@@ -5582,6 +5666,30 @@ __STAGES__
     let last = performance.now();
     const frame = (now) => {
       if (document.hidden) { last = now; return; }
+      // Occlusion cull: skip full-screen 3D render when an opaque full-screen section covers the canvas!
+      if (cfg.backdrop && now - occCheckLast > 120) {
+        occCheckLast = now;
+        const cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.5;
+        let blocked = false;
+        const secs = document.querySelectorAll("section");
+        for (let i = 0; i < secs.length; i++) {
+          const r = secs[i].getBoundingClientRect();
+          if (r.top <= 4 && r.bottom >= window.innerHeight - 4 && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+            const cs = getComputedStyle(secs[i]);
+            if (cs.zIndex === "0" || cs.zIndex === "1") continue;
+            const bg = cs.backgroundColor;
+            if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") {
+              const m = bg.match(/rgba?\(([^)]+)\)/);
+              if (m) {
+                const parts = m[1].split(",").map((s) => parseFloat(s.trim()));
+                if (parts.length < 4 || parts[3] >= 0.96) { blocked = true; break; }
+              }
+            }
+          }
+        }
+        isOccluded = blocked;
+      }
+      if (isOccluded) { last = now; return; }
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
       const api = window.__MAXEL__ || { state: {}, signals: { scroll:0, px:0, py:0 } };
       const S = api.state, SIG = api.signals;
@@ -5595,8 +5703,7 @@ __STAGES__
       if (hudTxt) hudTxt.textContent = `${activeBackend} · ${GRADES[gradeIdx]} · ${customName ? "GLB: " + customName : (partTag ? partTag.toUpperCase() : cfg.mesh.toUpperCase())}`;
 
       if (!customParts) {
-        const shColKey = (cfg.shapes && cfg.shapes.length) ? cfg.shapes.map((sh) => (sh.color ? sh.color(S, SIG) : "")).join(",") : "";
-        const key = `${cfg.mesh}:${paintHex}:${lightsOn}:${shColKey}`;
+        const key = `${cfg.mesh}:${paintHex}:${lightsOn}`;
         if (key !== builtKey) {
           builtKey = key;
           texDirty = true;
@@ -5631,11 +5738,19 @@ __STAGES__
       const floatBob = (cfg.idleFloat && !reduced) ? Math.sin(now * 0.0017) * 0.055 : 0;
       const tiltRy = (cfg.tiltAmt > 0 && !dragging && !reduced) ? SIG.px * cfg.tiltAmt : 0;
       const tiltRx = (cfg.tiltAmt > 0 && !dragging && !reduced) ? -SIG.py * cfg.tiltAmt * 0.55 : 0;
+      const effInst = (mt && mt.instances !== undefined) ? Math.max(1, Math.min(5, Math.round(Number(mt.instances) || 1))) : cfg.instances;
+      if (effInst > 1) lastMultiInst = effInst;
+      const tSpread = effInst > 1 ? 1.0 : 0.0;
+      const creamShape = (cfg.shapes || []).find((sh) => sh.material === "cream" && sh.color);
+      const tCream = creamShape ? hexToRgb(creamShape.color(S, SIG)) : [0.98, 0.94, 0.84];
+      const hasCreamLerp = Math.abs(tCream[0] - sCream[0]) + Math.abs(tCream[1] - sCream[1]) + Math.abs(tCream[2] - sCream[2]) > 0.004;
+      const hasSpreadLerp = Math.abs(tSpread - sSpread) > 0.004;
+      const hasCreamAnim = !!(cfg.shapes || []).some((sh) => sh.material === "cream") && !reduced;
       sX += (tX - sX) * kLerp; sY += ((tY + floatBob) - sY) * kLerp; sZ += (tZ - sZ) * kLerp; sScale += (tSc - sScale) * kLerp; sRotZ += (tRz - sRotZ) * kLerp;
-      const hasMovingMt = cfg.idleFloat || Math.abs(tX - sX) > 0.002 || Math.abs((tY + floatBob) - sY) > 0.002 || Math.abs(tZ - sZ) > 0.002 || Math.abs(tSc - sScale) > 0.002 || Math.abs(tRz - sRotZ) > 0.002 || Math.abs(explodeVel) > 0.001 || Math.abs(tDist - dist) > 0.002;
+      const hasMovingMt = cfg.idleFloat || hasCreamAnim || hasCreamLerp || hasSpreadLerp || Math.abs(tX - sX) > 0.002 || Math.abs((tY + floatBob) - sY) > 0.002 || Math.abs(tZ - sZ) > 0.002 || Math.abs(tSc - sScale) > 0.002 || Math.abs(tRz - sRotZ) > 0.002 || Math.abs(explodeVel) > 0.001 || Math.abs(tDist - dist) > 0.002;
       const sigPxQ = cfg.tiltAmt > 0 ? Math.round(SIG.px * 100) : 0;
       const sigPyQ = cfg.tiltAmt > 0 ? Math.round(SIG.py * 100) : 0;
-      const sigKey = `${yaw.toFixed(3)}:${pitch.toFixed(3)}:${dist.toFixed(3)}:${SIG.scroll.toFixed(4)}:${sigPxQ}:${sigPyQ}:${gradeIdx}:${paintHex}:${lightsOn}:${explodeVal.toFixed(3)}:${partTag}`;
+      const sigKey = `${yaw.toFixed(3)}:${pitch.toFixed(3)}:${dist.toFixed(3)}:${SIG.scroll.toFixed(4)}:${sigPxQ}:${sigPyQ}:${gradeIdx}:${paintHex}:${lightsOn}:${explodeVal.toFixed(3)}:${partTag}:${effInst}:${tCream[0].toFixed(2)},${tCream[1].toFixed(2)},${tCream[2].toFixed(2)}`;
       if (!spinning && !dragging && !hasMovingMt && !texDirty && sigKey === lastSigKey) {
         return;
       }
@@ -5661,13 +5776,19 @@ __STAGES__
       const stageXf = makeStageModel(sX, sY, sZ, sScale, sRotZ);
       const effYaw = yaw + tiltRy;
       const effPitch = Math.max(-0.3, Math.min(1.25, pitch + tiltRx));
-      const effInst = (mt && mt.instances !== undefined) ? Math.max(1, Math.min(5, Math.round(Number(mt.instances) || 1))) : cfg.instances;
-      const instOffsets = effInst > 1
-        ? Array.from({ length: effInst }, (_, k) => {
-            const c = (k - (effInst - 1) * 0.5);
-            return makeStageModel(c * 1.92, -Math.abs(c) * 0.10, -Math.abs(c) * 0.78, Math.max(0.68, 1.0 - Math.abs(c) * 0.16), 0);
+      sSpread += (tSpread - sSpread) * (1 - Math.exp(-7.5 * dt));
+      const drawInst = sSpread > 0.04 ? Math.max(cfg.instances, effInst, lastMultiInst) : 1;
+      const instOffsets = drawInst > 1
+        ? Array.from({ length: Math.min(5, drawInst) }, (_, k) => {
+            const c = (k - (Math.min(5, drawInst) - 1) * 0.5);
+            const sp = sSpread;
+            return makeStageModel(c * 2.28 * sp, -Math.abs(c) * 0.10 * sp, -Math.abs(c) * 0.88 * sp, Math.max(0.64, 1.0 - Math.abs(c) * 0.16 * sp), 0);
           })
         : [makeStageModel(0, 0, 0, 1, 0)];
+      // Smoothly lerp live cream color uniform (zero geometry rebuild when switching tabs!)
+      sCream[0] += (tCream[0] - sCream[0]) * kLerp;
+      sCream[1] += (tCream[1] - sCream[1]) * kLerp;
+      sCream[2] += (tCream[2] - sCream[2]) * kLerp;
       const camX = Math.sin(effYaw) * Math.cos(effPitch) * dist;
       const camY = Math.sin(effPitch) * dist + (cfg.camTarget ? cfg.camTarget[1] : 0.35);
       const camZ = Math.cos(effYaw) * Math.cos(effPitch) * dist;
@@ -5693,6 +5814,9 @@ __STAGES__
       gl.uniform1f(uLoc(pScene, "uFloorMode"), cfg.floorMode ?? 0);
       gl.uniform1f(uLoc(pScene, "uEnvMode"), cfg.envMode ? 1.0 : 0.0);
       gl.uniform1f(uLoc(pScene, "uUseFbo"), useFbo ? 1.0 : 0.0);
+      gl.uniform1f(uLoc(pScene, "uTime"), now * 0.001);
+      gl.uniform3f(uLoc(pScene, "uCreamCol"), sCream[0], sCream[1], sCream[2]);
+      gl.uniform1f(uLoc(pScene, "uHasCreamCol"), creamShape ? 1.0 : 0.0);
       gl.uniform1f(uLoc(pScene, "uOpacity"), 1.0);
       gl.uniform1f(uLoc(pScene, "uHoverGlow"), 0.0);
       gl.uniform1f(uLoc(pScene, "uIsCar"), (!customParts && !(cfg.shapes && cfg.shapes.length > 0)) ? 1.0 : 0.0);
@@ -5708,6 +5832,7 @@ __STAGES__
       bindTexUnit(1, "uMRTex", fallbackWhite);
       bindTexUnit(2, "uNrmTex", fallbackNormal);
       bindTexUnit(3, "uEmTex", fallbackWhite);
+      bindTexUnit(4, "uEnvTex", envTex);
       gl.uniform1f(uLoc(pScene, "uHasBaseTex"), 0.0);
       gl.uniform1f(uLoc(pScene, "uHasMRTex"), 0.0);
       gl.uniform1f(uLoc(pScene, "uHasNrmTex"), 0.0);

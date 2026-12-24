@@ -2,6 +2,21 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.8.0 — 2026-12-24
+- **True energy-conserving PBR & baked studio softbox environment (`uEnvTex`)**:
+  - Replaced analytical 6-panel `sampleEnv` with a single-fetch **256×128 baked high-contrast studio softbox texture** (dark hall `#090E18` + 4 vertical strip lamps + overhead dome) generated once at startup — crisp metallic reflections with lower per-pixel GPU cost.
+  - Fixed metallic energy conservation (`1.0 - metal` instead of `1.0 - metal * 0.75`) so `chrome` lids and rims have zero plastic white diffuse wash.
+  - Switched `lidRings` and radial `brush` anisotropy to **`vLocalPos`** so stamped rings stay locked to the lid under `rotZ` tilt and multi-instance offsets.
+  - Added `paper` and `litho` material presets for matte/semi-gloss coated labels (`src/checker.rs` + `MAT_PRESETS`).
+- **Balanced `cream` SSS shader & living flattened ribbon (`op: tube`)**:
+  - Replaced additive blowout in `material: cream` with `mix(shadowCol, liveCream, pow(wrap, 0.88))` + crisp `wetSpec` highlight — deep warm cream shadows with zero chalky `#FFFFFF` clipping.
+  - Upgraded `pushTubeSpiral` to **parallel-transport (Bishop) frames** (zero twists), **flattened ribbon cross-section**, tapered ends, and **rounded hemispherical caps**.
+  - Added `uTime` living liquid vertex ripple on `cream` geometry and **smooth GPU uniform color lerp (`uCreamCol`)** when switching flavor tabs — **zero geometry rebuild**.
+- **Smooth `instances: 1 → N` spread & compositor-friendly occlusion cull**:
+  - Side instances now slide and scale smoothly out from behind the center object via `sSpread` (instead of popping instantaneously), preserving configured instance counts up to `5` (`lastMultiInst`).
+  - Added **occlusion cull** (`isOccluded`, checked every `120 ms`, ignoring `z-index: 0/1` behind-stage layers) so full-screen opaque sections skip WebGL rendering entirely.
+  - Kept `SMOOTH_SCROLL` strictly opt-in (`meta { smooth: true }`, auto-off inside `iframe`) so default scrolling stays on the browser's native compositor thread.
+
 ## v1.7.0 — 2026-12-24
 - **Procedural 3D ribbons & droplets inside `stage`**:
   - New `shape` operations: `op: tube` / `op: swirl` (3D helical ribbon with `orbit`, `radius`, `coils`, `size`) and `op: sphere` / `op: drop` (smooth spheres/droplets with `radial: N`) living inside the **same single 3D WebGL2 scene** as your product.

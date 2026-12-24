@@ -637,7 +637,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.7.0 — universal AI-native web language (3D op:tube/sphere, cream SSS PBR, direct ACES filmic, lid rings, revealAt pin timelines + zero-dep 2D web)\n\n\
+        "maxel v1.8.0 — universal AI-native web language (baked HDR softbox PBR, Bishop ribbon tubes, GPU cream lerp, smooth trio spread, occlusion cull + zero-dep 2D web)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1829,13 +1829,21 @@ page "/" {
         assert!(stage.contains("isCream"));
         assert!(stage.contains("lidRings"));
         assert!(stage.contains("uUseFbo"));
+        assert!(stage.contains("uEnvTex"));
+        assert!(stage.contains("vLocalPos"));
+        assert!(stage.contains("uCreamCol"));
+        assert!(stage.contains("sSpread"));
+        assert!(stage.contains("isOccluded"));
+        assert!(stage.contains("frames.push"));
+        assert!(stage.contains("litho"));
+        assert!(stage.contains("paper"));
         assert!(js.contains("data-sc-reveal-at"));
         assert!(mini.contains("__MAXEL_TICK__"));
         assert!(shader.contains("__MAXEL_TICK__"));
         assert!(js.contains("domTargetCache"));
         assert!(js.contains("inIframe"));
         assert!(stage.contains("instOffsets"));
-        assert!(stage.contains("pKey"));
+        assert!(stage.contains("envTex"));
         assert!(stage.contains("idleFloat"));
         assert!(js.contains("rebuildScrollCache"));
         assert!(js.contains("Math.exp(-10.5 * dt)"));
