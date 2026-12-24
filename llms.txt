@@ -1,4 +1,4 @@
-# Maxel (v1.8)
+# Maxel (v1.9)
 
 > Universal AI-native declarative web language compiled by a zero-dependency pure-Rust binary (or browser WASM) into clean static HTML, CSS, JS, or single-file MCP App widgets. No `node_modules`. 0 bytes of 3D unless requested.
 

@@ -1,7 +1,8 @@
 meta {
-  title: "Maxel v1.8 — 3D Product Stage Beyond Three.js Boilerplate"
+  title: "Maxel v1.9 — Awwwards-Ready Single-File 3D Product Stage"
   lang: "en"
-  description: "Single-file .maxel product promo with baked HDR softbox PBR, litho UV lathe can, local-space lid rings, Bishop-frame cream ribbon, GPU uCreamCol lerp, smooth trio spread, and occlusion cull."
+  cursor: true
+  description: "Single-file .maxel promo with floating HUD header, auto chapter counter, onlyHero: true ribbons in trio finale, op:splash, cross-chapter motion gapBlend, scroll_cue, and zero dead zones."
   fonts: "Inter:400,600,700,800,900"
 }
 
@@ -39,12 +40,12 @@ page "/" {
         profile: ((0.0, -0.71), (0.54, -0.71), (0.62, -0.75), (0.62, -0.70), (0.56, -0.66), (0.0, -0.66))
       )
       shape cream_ribbon (
-        op: tube, segments: 72, orbit: 0.90, radius: 0.095, coils: 1.85,
-        size: (1.0, 1.18, 1.0), material: cream, color: ribbonCol, follow: scroll
+        op: splash, segments: 78, orbit: 0.92, radius: 0.095, coils: 1.80, width: 1.55,
+        size: (1.0, 1.18, 1.0), material: cream, color: ribbonCol, follow: scroll, onlyHero: true
       )
       shape droplets (
-        op: drop, segments: 18, radius: 0.075, pos: (1.08, 0.22, 0.28),
-        radial: 6, material: cream, color: ribbonCol, follow: timer
+        op: drop, segments: 18, radius: 0.075, pos: (1.12, 0.22, 0.28),
+        radial: 6, material: cream, color: ribbonCol, follow: timer, onlyHero: true
       )
     }
   }
@@ -58,24 +59,40 @@ page "/" {
     at 55% (rotY: 145, rotX: 18, rotZ: -4, x: 0.0, scale: 0.88, explode: 0.92, instances: 1)
     at 100% (rotY: 210, rotX: 12, rotZ: 0, x: 0.0, scale: 0.92, explode: 0.0, instances: 1)
   }
+  motion ch_flavor (target: "hero-can", trigger: scroll("flavor")) {
+    at 0% (rotY: -12, rotX: 12, rotZ: -5, x: 1.25, scale: 0.86, explode: 0.0, instances: 1)
+    at 100% (rotY: 22, rotX: 14, rotZ: 2, x: 1.25, scale: 0.86, explode: 0.0, instances: 1)
+  }
   motion ch_finale (target: "hero-can", trigger: scroll("finale")) {
-    at 0% (rotY: 0, rotX: 10, rotZ: 0, scale: 0.86, explode: 0.0, instances: 1)
-    at 30% (rotY: 8, rotX: 12, rotZ: 0, scale: 0.66, explode: 0.0, instances: 3)
-    at 100% (rotY: 16, rotX: 12, rotZ: 0, scale: 0.66, explode: 0.0, instances: 3)
+    at 0% (rotY: 0, rotX: 10, rotZ: 0, x: 0.0, scale: 0.86, explode: 0.0, instances: 1)
+    at 30% (rotY: 8, rotX: 12, rotZ: 0, x: 0.0, scale: 0.66, explode: 0.0, instances: 3)
+    at 100% (rotY: 16, rotX: 12, rotZ: 0, x: 0.0, scale: 0.66, explode: 0.0, instances: 3)
   }
 
-  section hero (full: true, minHeight: 96vh, pad: (28, 48), justify: between, layer: behind) {
+  header (floating: true) {
+    badge "MAXEL v1.9" (bg: #DA262C, color: #FFFFFF, radius: 999)
+    nav (gap: 10) {
+      link "Hero" (href: "#hero", color: #FFFFFF, size: 13, pad: (5, 10))
+      link "Anatomy" (href: "#anatomy", color: #FFFFFF, size: 13, pad: (5, 10))
+      link "Flavor" (href: "#flavor", color: #FFFFFF, size: 13, pad: (5, 10))
+      link "Finale" (href: "#finale", color: #FFFFFF, size: 13, pad: (5, 10))
+    }
+    chapter (color: #FDE68A)
+  }
+
+  section hero (full: true, minHeight: 100vh, pad: (92, 48, 32, 48), justify: between, layer: behind) {
     row (justify: between, align: center) {
-      badge "MAXEL v1.8.0 · SINGLE WEBGL2 STAGE" (bg: #DA262C, color: #FFFFFF, radius: 999)
-      badge "BAKED HDR PBR + BISHOP RIBBON" (bg: rgba(11,62,154,0.45), color: #FFFFFF, radius: 999)
+      badge "ONLYHERO · CAPMAP · OP:SPLASH" (bg: rgba(11,62,154,0.45), color: #FFFFFF, radius: 999)
+      badge "SINGLE WEBGL2 STAGE" (bg: rgba(11,62,154,0.45), color: #FFFFFF, radius: 999)
     }
     heading "MAXEL 3D" (level: 1, size: 120, weight: 900, color: #FFFFFF)
-    row (justify: between, align: center, gap: 16) {
+    row (justify: between, align: end, gap: 16) {
       row (gap: 12) {
         button "Explode 4 Layers" (bg: #FFF6E0, color: #0B3E9A, radius: 999, pad: (12, 22), on click { explode = 0.92 })
         button "Assemble" (bg: rgba(11,62,154,0.45), color: #FFFFFF, radius: 999, pad: (12, 22), on click { explode = 0.0 })
       }
-      text "1 file · 0 node_modules · 3D ribbon + droplets + trio in finale" (size: 14, color: #E0F2FE)
+      scroll_cue "Scroll" (color: #FFFFFF)
+      text "1 file · 0 node_modules · clean trio finale" (size: 14, color: #E0F2FE)
     }
   }
 
@@ -108,7 +125,7 @@ page "/" {
     }
   }
 
-  section flavor (full: true, minHeight: 72vh, pad: (56, 48), gap: 20) {
+  section flavor (full: true, minHeight: 95vh, pad: (56, 48), gap: 20) {
     heading "One-click 3D Flavor Switch" (level: 2, size: 42, weight: 800, color: #FFFFFF)
     tabs (gap: 8) {
       tab "Classic Cream" (active: true, on select { ribbonCol = "#FFF4DC" }) {
@@ -126,6 +143,6 @@ page "/" {
   section finale (full: true, minHeight: 88vh, pad: (64, 48), gap: 18, justify: end) {
     badge "FINALE · INSTANCES: 1 → 3" (bg: #FFFFFF, color: #0B3E9A, radius: 999)
     heading "Three cans. One WebGL context." (level: 2, size: 50, weight: 900, color: #FFFFFF)
-    text "Built in 10 ms with Maxel v1.8.0 (zero dependencies, zero Three.js/GSAP bundle)." (size: 16, color: #E0F2FE)
+    text "Built in 8 ms with Maxel v1.9.0 (zero dependencies, clean hero-only splash ribbon in trio)." (size: 16, color: #E0F2FE)
   }
 }

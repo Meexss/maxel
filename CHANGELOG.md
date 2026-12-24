@@ -2,6 +2,21 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.9.0 — 2026-12-24
+- **Hero-only instance decorations (`onlyHero: true` / `perInstance: false`)**:
+  - Mark `shape` nodes (ribbons, droplets, splashes, halos) with `onlyHero: true` so multi-instance scenes (`instances: 3` or `5`) render the decorative elements **only on the center hero object**, keeping flanking instances razor-clean with zero overlapping ribbon clutter.
+- **Independent lid/cap laser stamp texture (`capMap` / `lidMap`)**:
+  - New `capMap: "assets/lid_stamp.png"` (texture unit `5`, `uCapTex`) stamps crisp laser markings, dates, or logos onto flat horizontal caps (`abs(N.y) > 0.80`) on top of `chrome` while attenuating metal reflection under opaque ink (`metal *= 1.0 - alpha * 0.92`).
+- **Organic liquid geometry (`op: splash` & `op: blob` + `width`)**:
+  - `op: splash` renders a wide undulating milk/caramel splash ribbon (`width: 1.85` default, sinusoidal thickness modulation, rounded hemispherical end caps).
+  - `op: blob` creates organically squashed, glossy liquid droplets with smooth normal shading.
+- **Continuous cross-chapter `motion` interpolation (`gapBlend`)**:
+  - When scrolling across intermediate sections without their own `motion` block, `tickMotions` now smoothly `smoothstep`-interpolates numeric transforms (`x`, `y`, `z`, `scale`, `rotX/Y/Z`, `explode`, `instances`) between the previous completed and next upcoming `scroll("id")` chapters — **zero dead zones**.
+- **Floating HUD header, auto-synced chapter counter & micro-polish**:
+  - `header (floating: true)` emits a centered glass-pill HUD island (`position: fixed`, `border-radius: 999px`).
+  - `updateHeaderTheme` automatically tracks `data-active-sec`, `data-active-idx`, `.is-active` / `aria-current="true"` on nav links, and updates every `chapter` node (`<span data-sc-chapter>01 / 06</span>`) with **zero JS**.
+  - Added `section (divider: diagonal | chevron | wave)` CSS transitions, `scroll_cue "Scroll"` breathing indicator, and opt-in `meta { cursor: true }` magnetic ring cursor (auto-disabled on touch & reduced-motion).
+
 ## v1.8.0 — 2026-12-24
 - **True energy-conserving PBR & baked studio softbox environment (`uEnvTex`)**:
   - Replaced analytical 6-panel `sampleEnv` with a single-fetch **256×128 baked high-contrast studio softbox texture** (dark hall `#090E18` + 4 vertical strip lamps + overhead dome) generated once at startup — crisp metallic reflections with lower per-pixel GPU cost.

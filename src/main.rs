@@ -637,7 +637,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.8.0 — universal AI-native web language (baked HDR softbox PBR, Bishop ribbon tubes, GPU cream lerp, smooth trio spread, occlusion cull + zero-dep 2D web)\n\n\
+        "maxel v1.9.0 — universal AI-native web language (onlyHero instances, capMap lid stamps, op:splash/blob, cross-chapter motion blend, floating HUD + chapter sync, section dividers + zero-dep 2D web)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1834,6 +1834,15 @@ page "/" {
         assert!(stage.contains("uCreamCol"));
         assert!(stage.contains("sSpread"));
         assert!(stage.contains("isOccluded"));
+        assert!(stage.contains("onlyHero"));
+        assert!(stage.contains("capMapUrl"));
+        assert!(stage.contains("uCapTex"));
+        assert!(stage.contains("isSplash"));
+        assert!(stage.contains("blob"));
+        assert!(stage.contains("heroInstIdx"));
+        assert!(js.contains("gapBlend"));
+        assert!(js.contains("data-active-sec"));
+        assert!(js.contains("data-sc-chapter"));
         assert!(stage.contains("frames.push"));
         assert!(stage.contains("litho"));
         assert!(stage.contains("paper"));

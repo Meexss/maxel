@@ -50,6 +50,9 @@ struct ShapeSpec {
     radius: f64,
     coils: f64,
     orbit: f64,
+    only_hero: bool,
+    cap_map_url: Option<String>,
+    ribbon_width: f64,
 }
 
 struct ShaderSpec {
@@ -535,6 +538,18 @@ impl<'a> Codegen<'a> {
                     _ => "2",
                 };
                 sdecls.push(format!("z-index:{layer_z}"));
+                match self.prop(node, "divider") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "diagonal" => {
+                        sdecls.push("clip-path:polygon(0 4vw,100% 0,100% 100%,0 100%);margin-top:-4vw".to_string());
+                    }
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "chevron" => {
+                        sdecls.push("clip-path:polygon(0 0,50% 3.5vw,100% 0,100% 100%,0 100%);margin-top:-3.5vw".to_string());
+                    }
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "wave" => {
+                        sdecls.push("border-radius:56px 56px 0 0;margin-top:-36px".to_string());
+                    }
+                    _ => {}
+                }
                 if self.prop(node, "maxWidth").is_none() && !is_full {
                     sdecls.push("max-width:1180px".to_string());
                 } else if is_full && self.prop(node, "maxWidth").is_none() {
@@ -575,11 +590,36 @@ impl<'a> Codegen<'a> {
                     "flex-wrap:wrap".to_string(),
                     "z-index:40".to_string(),
                 ];
-                match self.prop(node, "sticky") {
-                    Some(Expr::Ident(s)) if s == "top" => hdecls.push("position:sticky;top:0".to_string()),
-                    Some(Expr::Ident(s)) if s == "bottom" => hdecls.push("position:sticky;bottom:0".to_string()),
-                    Some(Expr::Bool(true)) => hdecls.push("position:sticky;top:0".to_string()),
-                    _ => {}
+                let is_floating = matches!(self.prop(node, "floating"), Some(Expr::Bool(true)));
+                if is_floating {
+                    hdecls.clear();
+                    hdecls.extend([
+                        "position:fixed".to_string(),
+                        "top:16px".to_string(),
+                        "left:50%".to_string(),
+                        "transform:translateX(-50%)".to_string(),
+                        "width:auto".to_string(),
+                        "max-width:min(94vw,980px)".to_string(),
+                        "display:inline-flex".to_string(),
+                        "flex-direction:row".to_string(),
+                        "align-items:center".to_string(),
+                        "justify-content:center".to_string(),
+                        "gap:14px".to_string(),
+                        "padding:8px 18px".to_string(),
+                        "border-radius:999px".to_string(),
+                        "background:rgba(7,16,32,.66)".to_string(),
+                        "border:1px solid rgba(255,255,255,.16)".to_string(),
+                        "backdrop-filter:blur(14px)".to_string(),
+                        "-webkit-backdrop-filter:blur(14px)".to_string(),
+                        "z-index:50".to_string(),
+                    ]);
+                } else {
+                    match self.prop(node, "sticky") {
+                        Some(Expr::Ident(s)) if s == "top" => hdecls.push("position:sticky;top:0".to_string()),
+                        Some(Expr::Ident(s)) if s == "bottom" => hdecls.push("position:sticky;bottom:0".to_string()),
+                        Some(Expr::Bool(true)) => hdecls.push("position:sticky;top:0".to_string()),
+                        _ => {}
+                    }
                 }
                 hdecls.extend(decls);
                 let body = self.render_children(node);
@@ -834,6 +874,33 @@ impl<'a> Codegen<'a> {
                     ".{cls}{{width:100%;display:flex;flex-direction:column;gap:16px}}.{cls} .sc-tab-bar{{display:flex;flex-wrap:wrap;gap:{gap};padding:5px;border-radius:12px;background:{tbg};border:1px solid {tbd};width:fit-content}}.{cls} .sc-tab-btn{{border:0;background:transparent;color:{tfg};font:600 14px/1.2 inherit;padding:9px 16px;border-radius:9px;cursor:pointer;transition:background .16s,color .16s}}.{cls} .sc-tab-btn[aria-selected=true]{{background:{tabg};color:{tact};box-shadow:0 1px 4px rgba(0,0,0,.12)}}.{cls} .sc-tab-panel{{display:flex;flex-direction:column;gap:14px}}"
                 ));
                 format!("<div class=\"{cls} sc-tabs\" data-sc-tabs=\"1\"{data_id_attr}{mot}><div class=\"sc-tab-bar\" role=\"tablist\">{btns}</div><div class=\"sc-tab-panels\">{panels}</div></div>")
+            }
+            "chapter" => {
+                let mut cdecls = vec![
+                    "font:700 12px/1 ui-monospace,SFMono-Regular,Consolas,monospace".to_string(),
+                    "letter-spacing:.12em".to_string(),
+                    "opacity:.86".to_string(),
+                    "white-space:nowrap".to_string(),
+                ];
+                cdecls.extend(decls);
+                self.css_rules.push(format!(".{cls}{{{}}}", cdecls.join(";")));
+                format!("<span class=\"{cls} sc-chapter\" data-sc-chapter=\"1\">01 / 01</span>")
+            }
+            "scroll_cue" => {
+                let lbl = html_escape(node.label.as_deref().unwrap_or("Scroll"));
+                let mut sdecls = vec![
+                    "display:inline-flex".to_string(),
+                    "flex-direction:column".to_string(),
+                    "align-items:center".to_string(),
+                    "gap:8px".to_string(),
+                    "font:600 11px/1 inherit".to_string(),
+                    "letter-spacing:.18em".to_string(),
+                    "text-transform:uppercase".to_string(),
+                    "opacity:.82".to_string(),
+                ];
+                sdecls.extend(decls);
+                self.css_rules.push(format!(".{cls}{{{}}}", sdecls.join(";")));
+                format!("<div class=\"{cls} sc-scroll-cue\" aria-hidden=\"true\"><span>{lbl}</span><i class=\"sc-cue-line\"></i></div>")
             }
             "theme_toggle" => {
                 let lbl = html_escape(node.label.as_deref().unwrap_or("Toggle color theme"));
@@ -1962,7 +2029,14 @@ impl<'a> Codegen<'a> {
                                     let radius = self.prop(sub, "radius").and_then(expr_num).unwrap_or(0.11);
                                     let coils = self.prop(sub, "coils").and_then(expr_num).unwrap_or(2.0);
                                     let orbit = self.prop(sub, "orbit").and_then(expr_num).unwrap_or(0.92);
-                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, radial, material, opacity, color_expr, follow, map_url, rough_map_url, bump_map_url, bump_scale, radius, coils, orbit });
+                                    let only_hero = matches!(self.prop(sub, "onlyHero"), Some(Expr::Bool(true)))
+                                        || matches!(self.prop(sub, "perInstance"), Some(Expr::Bool(false)));
+                                    let cap_map_url = self.prop(sub, "capMap").or_else(|| self.prop(sub, "lidMap")).and_then(|e| match e {
+                                        Expr::Str(s) => Some(self.resolve_asset(s)),
+                                        _ => None,
+                                    });
+                                    let ribbon_width = self.prop(sub, "width").and_then(expr_num).unwrap_or(if op == "splash" { 1.85 } else { 1.05 });
+                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, radial, material, opacity, color_expr, follow, map_url, rough_map_url, bump_map_url, bump_scale, radius, coils, orbit, only_hero, cap_map_url, ribbon_width });
                                 }
                             }
                         }
@@ -2912,6 +2986,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     let base_url = meta_str(program, "url").map(|u| u.trim_end_matches('/'));
     let (_an_enabled, an_cfg_json) = build_analytics_cfg(program);
     let smooth_scroll_js = if meta_bool(program, "smooth") { "true" } else { "false" };
+    let cursor_js = if meta_bool(program, "cursor") { "true" } else { "false" };
 
     let mut cg = Codegen::new(program, lang.to_string());
     let bg = cg.theme_get("bg", "#07090F");
@@ -3566,7 +3641,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       const revEls = Array.from(el.querySelectorAll("[data-sc-reveal-at]")).map((ch) => ({{ el: ch, at: parseFloat(ch.getAttribute("data-sc-reveal-at") || "0") }}));
       return {{ el, id: el.id, top: r.top + docY, height: r.height, track, maxShift, revEls, lastP: -1 }};
     }});
-    secCache = Array.from(document.querySelectorAll("section[id]")).map((el) => {{
+    secCache = Array.from(document.querySelectorAll("section[id], [data-sc-pin=\"1\"][id]")).map((el) => {{
       const r = el.getBoundingClientRect();
       return {{ id: el.id, top: r.top + docY, height: r.height, hdrTheme: el.getAttribute("data-sc-hdr-theme") || "" }};
     }});
@@ -3612,15 +3687,37 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
   }};
   const updateHeaderTheme = () => {{
     const hdr = document.querySelector("header");
-    if (!hdr) return;
     let active = "";
-    const probeY = window.scrollY + Math.min(80, hdr.offsetHeight || 64);
-    for (const s of secCache) {{
-      if (!s.hdrTheme) continue;
-      if (probeY >= s.top && probeY < s.top + s.height) active = s.hdrTheme;
+    const vh = Math.max(1, window.innerHeight);
+    const probeY = window.scrollY + (hdr ? Math.min(80, hdr.offsetHeight || 64) : 64);
+    const midY = window.scrollY + vh * 0.42;
+    let activeIdx = 0;
+    let activeSecId = "";
+    for (let i = 0; i < secCache.length; i++) {{
+      const s = secCache[i];
+      if (s.hdrTheme && probeY >= s.top && probeY < s.top + s.height) active = s.hdrTheme;
+      if (midY >= s.top) {{ activeIdx = i; activeSecId = s.id; }}
     }}
-    if (active) hdr.setAttribute("data-hdr-theme", active);
-    else hdr.removeAttribute("data-hdr-theme");
+    if (hdr) {{
+      if (active) hdr.setAttribute("data-hdr-theme", active);
+      else hdr.removeAttribute("data-hdr-theme");
+      if (activeSecId) {{
+        hdr.setAttribute("data-active-sec", activeSecId);
+        hdr.setAttribute("data-active-idx", String(activeIdx + 1).padStart(2, "0"));
+      }}
+    }}
+    if (activeSecId) document.body.setAttribute("data-active-sec", activeSecId);
+    const total = Math.max(1, secCache.length);
+    const chapText = `${{String(activeIdx + 1).padStart(2, "0")}} / ${{String(total).padStart(2, "0")}}`;
+    document.querySelectorAll("[data-sc-chapter]").forEach((el) => {{ el.textContent = chapText; }});
+    if (activeSecId) {{
+      document.querySelectorAll("header a[href^=\"#\"], nav a[href^=\"#\"]").forEach((a) => {{
+        const match = a.getAttribute("href") === `#${{activeSecId}}`;
+        a.classList.toggle("is-active", match);
+        if (match) a.setAttribute("aria-current", "true");
+        else a.removeAttribute("aria-current");
+      }});
+    }}
   }};
   let scrollDirty = false;
   const runScrollWork = () => {{
@@ -3776,20 +3873,63 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         arr.push(s);
       }}
       for (const [targetName, list] of perTarget.entries()) {{
-        let chosen = null;
+        let vals;
         if (list.length === 1) {{
-          chosen = list[0];
+          vals = sampleMotion(list[0].m, list[0].t);
         }} else {{
-          // Priority: 1) active scroll section (0 < t < 1), 2) playing non-scroll, 3) last completed scroll (t >= 1), 4) first timeline
+          // Priority: 1) active scroll section (0 < t < 1), 2) playing non-scroll, 3) smooth gap blend between neighboring scroll chapters!
           const activeScroll = list.filter((x) => x.m.trigger === "scroll" && x.t > 0.001 && x.t < 0.999);
           const playingOther = list.filter((x) => x.m.trigger !== "scroll" && (x.playing || x.m.trigger === "pointer"));
-          const doneScroll = list.filter((x) => x.m.trigger === "scroll" && x.t >= 0.999);
-          if (activeScroll.length) chosen = activeScroll[activeScroll.length - 1];
-          else if (playingOther.length) chosen = playingOther[playingOther.length - 1];
-          else if (doneScroll.length) chosen = doneScroll[doneScroll.length - 1];
-          else chosen = list[0];
+          if (activeScroll.length) {{
+            let chosen = activeScroll[0];
+            if (activeScroll.length > 1) {{
+              const vh = Math.max(1, window.innerHeight);
+              const mid = window.scrollY + vh * 0.5;
+              let bestD = Infinity;
+              for (const cand of activeScroll) {{
+                const sc = secCache.find((q) => q.id === cand.m.scrollSection);
+                if (!sc) continue;
+                const d = (mid >= sc.top && mid <= sc.top + sc.height) ? 0 : Math.abs((sc.top + sc.height * 0.5) - mid);
+                if (d < bestD) {{ bestD = d; chosen = cand; }}
+              }}
+            }}
+            vals = sampleMotion(chosen.m, chosen.t);
+          }} else if (playingOther.length) {{
+            const chosen = playingOther[playingOther.length - 1];
+            vals = sampleMotion(chosen.m, chosen.t);
+          }} else {{
+            const scrollList = list.filter((x) => x.m.trigger === "scroll" && x.m.scrollSection);
+            let prev = null, next = null;
+            for (const x of scrollList) {{
+              if (x.t >= 0.999) prev = x;
+              else if (!next && x.t <= 0.001) next = x;
+            }}
+            if (prev && next) {{
+              const sp = secCache.find((sc) => sc.id === prev.m.scrollSection);
+              const sn = secCache.find((sc) => sc.id === next.m.scrollSection);
+              const vh = Math.max(1, window.innerHeight);
+              if (sp && sn && sn.top > sp.top) {{
+                const startY = sp.top + sp.height * (sp.top < vh * 0.95 ? 1.0 : 0.75);
+                const endY = Math.max(startY + 1, sn.top - vh * 0.5);
+                const u = Math.min(1, Math.max(0, (window.scrollY - startY) / (endY - startY)));
+                const gapBlend = u * u * (3 - 2 * u);
+                const vp = sampleMotion(prev.m, 1);
+                const vn = sampleMotion(next.m, 0);
+                vals = {{ ...vp }};
+                for (const k of Object.keys(vn)) {{
+                  if (typeof vn[k] === "number" && typeof vp[k] === "number") vals[k] = vp[k] + (vn[k] - vp[k]) * gapBlend;
+                  else if (vals[k] === undefined) vals[k] = vn[k];
+                }}
+              }} else {{
+                vals = sampleMotion(prev.m, 1);
+              }}
+            }} else if (prev) {{
+              vals = sampleMotion(prev.m, 1);
+            }} else {{
+              vals = sampleMotion(list[0].m, list[0].t);
+            }}
+          }}
         }}
-        const vals = sampleMotion(chosen.m, chosen.t);
         motionTargets[targetName] = vals;
         const els = resolveDomTargets(targetName);
         for (const el of els) {{
@@ -3802,6 +3942,20 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       }}
     }};
     window.__MAXEL_TICK__(tickMotions);
+  }}
+  // Optional lightweight magnetic ring cursor (meta {{ cursor: true }}, auto-off on touch / reduced-motion)
+  if ({cursor_js} && !reduced && !("ontouchstart" in window)) {{
+    const cur = document.createElement("div");
+    cur.className = "sc-cursor";
+    document.body.appendChild(cur);
+    let cx = -100, cy = -100, tx = -100, ty = -100, hov = false;
+    window.addEventListener("pointermove", (e) => {{ tx = e.clientX; ty = e.clientY; hov = !!e.target.closest("a,button,[role=tab],input,select"); }}, {{ passive: true }});
+    const tickCur = () => {{
+      cx += (tx - cx) * 0.22; cy += (ty - cy) * 0.22;
+      cur.style.transform = `translate3d(${{(cx - 14).toFixed(1)}}px,${{(cy - 14).toFixed(1)}}px,0) scale(${{hov ? 1.55 : 1}})`;
+      requestAnimationFrame(tickCur);
+    }};
+    requestAnimationFrame(tickCur);
   }}
   // Sync accordion aria-expanded for screen readers & automated checks
   document.querySelectorAll("details.sc-acc").forEach((det) => {{
@@ -4094,7 +4248,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     };
     let theme_switch_css = "html[data-maxel-theme=dark],html[data-maxel-theme=dark] body{background:#0B1120!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header,html[data-maxel-theme=dark] footer{background:rgba(15,23,42,.92)!important;border-color:rgba(148,163,184,.22)!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header p,html[data-maxel-theme=dark] header a:not(.sc-link-btn),html[data-maxel-theme=dark] footer p,html[data-maxel-theme=dark] footer a:not(.sc-link-btn){color:#F1F5F9!important}html[data-maxel-theme=dark] article,html[data-maxel-theme=dark] .sc-prose,html[data-maxel-theme=dark] .sc-prose p,html[data-maxel-theme=dark] .sc-prose li,html[data-maxel-theme=dark] .sc-prose h1,html[data-maxel-theme=dark] .sc-prose h2,html[data-maxel-theme=dark] .sc-prose h3,html[data-maxel-theme=dark] .sc-prose h4{color:#E2E8F0!important}html[data-maxel-theme=dark] article:not(.sc-prose){background:#111A2E!important;border-color:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] article:not(.sc-prose) h1,html[data-maxel-theme=dark] article:not(.sc-prose) h2,html[data-maxel-theme=dark] article:not(.sc-prose) h3,html[data-maxel-theme=dark] article:not(.sc-prose) h4,html[data-maxel-theme=dark] article:not(.sc-prose) h5,html[data-maxel-theme=dark] article:not(.sc-prose) h6{color:#F1F5F9!important}html[data-maxel-theme=dark] article:not(.sc-prose) p{color:#CBD5E1!important}html[data-maxel-theme=dark] hr{border-color:rgba(148,163,184,.22)!important;background:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] .sc-prose code{background:rgba(148,163,184,.18)!important;color:#E2E8F0!important}html[data-maxel-theme=dark] .sc-prose blockquote{background:rgba(30,41,59,.7)!important;color:#CBD5E1!important}html[data-maxel-theme=dark] .sc-theme-toggle{background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.22)!important;color:#F8FAFC!important}html[data-maxel-theme=light],html[data-maxel-theme=light] body{background:#FFFFFF!important;color:#0F172A!important}html[data-maxel-theme=light] header,html[data-maxel-theme=light] footer{background:rgba(255,255,255,.94)!important;border-color:#E2E8F0!important;color:#0F172A!important}.sc-for-empty{grid-column:1/-1;padding:28px 20px;text-align:center;border:1px dashed rgba(100,116,139,.4);border-radius:14px;color:#64748B;font-size:14.5px}.sc-for-skel{height:110px;border-radius:14px;background:linear-gradient(90deg,rgba(148,163,184,.14),rgba(148,163,184,.28),rgba(148,163,184,.14));background-size:200% 100%;animation:scSkel 1.2s ease-in-out infinite}@keyframes scSkel{from{background-position:200% 0}to{background-position:-200% 0}}";
     let ui3d_css = format!(
-        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}[data-sc-reveal-at]{{opacity:0;transform:translateY(22px) scale(.97);transition:opacity .48s ease,transform .56s cubic-bezier(.22,1,.36,1)}}[data-sc-reveal-at].sc-pin-on{{opacity:1;transform:none}}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}html.sc-js [data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}html.sc-js [data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}html.sc-js [data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}.sc-cue-line{{width:1.5px;height:36px;background:linear-gradient(to bottom,currentColor,transparent);animation:scCue 1.8s ease-in-out infinite}}@keyframes scCue{{0%,100%{{transform:scaleY(.65);opacity:.45}}50%{{transform:scaleY(1);opacity:1}}}}header a.is-active,nav a.is-active{{opacity:1!important;background:rgba(255,255,255,.16);border-radius:999px}}.sc-cursor{{position:fixed;top:0;left:0;width:28px;height:28px;border-radius:999px;border:1.5px solid rgba(255,255,255,.72);mix-blend-mode:difference;pointer-events:none;z-index:9999;will-change:transform;transition:border-color .18s}}[data-sc-reveal-at]{{opacity:0;transform:translateY(22px) scale(.97);transition:opacity .48s ease,transform .56s cubic-bezier(.22,1,.36,1)}}[data-sc-reveal-at].sc-pin-on{{opacity:1;transform:none}}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}html.sc-js [data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}html.sc-js [data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}html.sc-js [data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
 [data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
 [data-sc-enter].sc-entered{{opacity:1}}\
 [data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\
@@ -4267,10 +4421,11 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
                         let mu = sh.map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
                         let rmu = sh.rough_map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
                         let bmu = sh.bump_map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
+                        let cmu = sh.cap_map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
                         format!(
-                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},radial:{},material:\"{}\",opacity:{},color:{col},follow:{fw},mapUrl:{mu},roughMapUrl:{rmu},bumpMapUrl:{bmu},bumpScale:{},radius:{},coils:{},orbit:{}}}",
+                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},radial:{},material:\"{}\",opacity:{},color:{col},follow:{fw},mapUrl:{mu},roughMapUrl:{rmu},bumpMapUrl:{bmu},capMapUrl:{cmu},onlyHero:{},ribbonWidth:{},bumpScale:{},radius:{},coils:{},orbit:{}}}",
                             json_escape(&sh.name), json_escape(&sh.op), sh.segments, sh.subdiv, sh.bevel,
-                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, sh.radial, json_escape(&sh.material), sh.opacity, sh.bump_scale, sh.radius, sh.coils, sh.orbit
+                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, sh.radial, json_escape(&sh.material), sh.opacity, sh.only_hero, sh.ribbon_width, sh.bump_scale, sh.radius, sh.coils, sh.orbit
                         )
                     })
                     .collect::<Vec<_>>()
@@ -4660,8 +4815,11 @@ __STAGES__
     return uv;
   }
   // Procedural 3D flat ribbon (Bishop parallel-transport frame, rounded end caps, zero twist/kink!)
-  function pushTubeSpiral(pos,nrm,col,mat,ox,oy,oz,orbitR,tubeR,coils,height,segsU,segsV,color,m,uv) {
+  function pushTubeSpiral(pos,nrm,col,mat,ox,oy,oz,orbitR,tubeR,coils,height,segsU,segsV,color,m,uv,ribbonW) {
     const sU = Math.max(36, segsU || 84), sV = Math.max(10, segsV || 16);
+    const wMul = Math.max(0.55, ribbonW || 1.05);
+    const thMul = ribbonW && ribbonW > 1.3 ? 0.50 : 0.62;
+    const isSplash = ribbonW && ribbonW > 1.3;
     const centerAt = (u) => {
       const a = u * Math.PI * 2 * coils;
       const r = orbitR + Math.sin(u * Math.PI * 3.0) * (tubeR * 0.72);
@@ -4693,11 +4851,13 @@ __STAGES__
     for (let i = 0; i < sU; i++) {
       const u0 = i / sU, u1 = (i + 1) / sU;
       const f0 = frames[i], f1 = frames[i + 1];
+      const waveW = isSplash ? (1.0 + 0.34 * Math.sin(u0 * Math.PI * 5.0)) : 1.0;
+      const waveW1 = isSplash ? (1.0 + 0.34 * Math.sin(u1 * Math.PI * 5.0)) : 1.0;
       const sc0 = 0.22 + rScaleAt(u0) * 0.78;
       const sc1 = 0.22 + rScaleAt(u1) * 0.78;
-      // Plush glossy condensed-milk ribbon cross-section (smooth, thick, rounded ends)
-      const w0 = tubeR * 1.05 * sc0, th0 = tubeR * 0.62 * sc0;
-      const w1 = tubeR * 1.05 * sc1, th1 = tubeR * 0.62 * sc1;
+      // Plush glossy condensed-milk / splash ribbon cross-section
+      const w0 = tubeR * wMul * waveW * sc0, th0 = tubeR * thMul * sc0;
+      const w1 = tubeR * wMul * waveW1 * sc1, th1 = tubeR * thMul * sc1;
       for (let j = 0; j < sV; j++) {
         const v0 = j / sV, v1 = (j + 1) / sV;
         const a0 = v0 * Math.PI * 2, a1 = v1 * Math.PI * 2;
@@ -4727,8 +4887,8 @@ __STAGES__
         else pushTriSmooth(pos,nrm,col,mat,p1,p0,tip,tn,tn,tn,color,m,uv,[0.5,0.5],[0.5,0.5],[0.5,0.5]);
       }
     };
-    addCap(frames[0], tubeR * 1.05 * 0.22, tubeR * 0.62 * 0.22, -1);
-    addCap(frames[sU], tubeR * 1.05 * 0.22, tubeR * 0.62 * 0.22, 1);
+    addCap(frames[0], tubeR * wMul * 0.22, tubeR * thMul * 0.22, -1);
+    addCap(frames[sU], tubeR * wMul * 0.22, tubeR * thMul * 0.22, 1);
   }
   function pushSphere(pos,nrm,col,mat,ox,oy,oz,radius,segs,color,m,uv) {
     const sg = Math.max(10, Math.min(36, segs || 18));
@@ -4755,10 +4915,19 @@ __STAGES__
       const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (hasMap ? [1.0, 1.0, 1.0] : (sh.material === "cream" ? [0.98, 0.94, 0.84] : sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : sh.material === "glass" ? [0.62, 0.88, 1.0] : paintRgb));
       if (sh.op === "lathe") {
         pushLathe(pos, nrm, col, mat, sh.profile, sh.segments, sh.subdiv, sh.pos[0], sh.pos[1], sh.pos[2], sc, m, uv);
-      } else if (sh.op === "tube" || sh.op === "swirl") {
-        pushTubeSpiral(pos, nrm, col, mat, sh.pos[0], sh.pos[1], sh.pos[2], sh.orbit ?? 0.92, sh.radius ?? 0.11, sh.coils ?? 2.0, sh.size[1] > 0.1 ? sh.size[1] : 1.15, sh.segments, 14, sc, m, uv);
-      } else if (sh.op === "sphere" || sh.op === "drop") {
+      } else if (sh.op === "tube" || sh.op === "swirl" || sh.op === "splash") {
+        pushTubeSpiral(pos, nrm, col, mat, sh.pos[0], sh.pos[1], sh.pos[2], sh.orbit ?? 0.92, sh.radius ?? 0.11, sh.coils ?? 2.0, sh.size[1] > 0.1 ? sh.size[1] : 1.15, sh.segments, 14, sc, m, uv, sh.ribbonWidth ?? (sh.op === "splash" ? 1.85 : 1.05));
+      } else if (sh.op === "sphere" || sh.op === "drop" || sh.op === "blob") {
         pushSphere(pos, nrm, col, mat, sh.pos[0], sh.pos[1], sh.pos[2], sh.radius ?? 0.09, Math.min(24, sh.segments), sc, m, uv);
+        if (sh.op === "blob") {
+          for (let i = 0; i < pos.length; i += 3) {
+            const dx = pos[i] - sh.pos[0], dy = pos[i+1] - sh.pos[1], dz = pos[i+2] - sh.pos[2];
+            const wob = 1.0 + 0.18 * Math.sin(dx * 24.0 + dy * 18.0) * Math.cos(dz * 22.0);
+            pos[i] = sh.pos[0] + dx * wob * 1.18;
+            pos[i+1] = sh.pos[1] + dy * wob * 0.82;
+            pos[i+2] = sh.pos[2] + dz * wob * 1.08;
+          }
+        }
       } else if (sh.op === "extrude") {
         pushExtrudeProfile(pos, nrm, col, mat, sh.profile, sh.size[0] * 0.5, sc, m, sc, m, 0.08, 0.55, sh.bevel, sh.subdiv);
       } else {
@@ -4783,6 +4952,8 @@ __STAGES__
         mapUrl: sh.mapUrl || null,
         roughMapUrl: sh.roughMapUrl || null,
         bumpMapUrl: sh.bumpMapUrl || null,
+        capMapUrl: sh.capMapUrl || null,
+        onlyHero: !!sh.onlyHero,
         bumpScale: sh.bumpScale ?? 0.65,
         count: nv,
         opacity,
@@ -5190,6 +5361,7 @@ __STAGES__
     uniform float uIsFloor; uniform float uIsCar; uniform float uFloorMode; uniform float uLightsOn; uniform float uGrade; uniform float uEnvMode;
     uniform float uOpacity; uniform float uHoverGlow; uniform float uUseFbo;
     uniform sampler2D uEnvTex; uniform vec3 uCreamCol; uniform float uHasCreamCol;
+    uniform sampler2D uCapTex; uniform float uHasCapTex;
     uniform sampler2D uBaseTex; uniform float uHasBaseTex;
     uniform sampler2D uMRTex; uniform float uHasMRTex;
     uniform sampler2D uNrmTex; uniform float uHasNrmTex; uniform float uNrmScale;
@@ -5239,6 +5411,12 @@ __STAGES__
       }
       float metal = uUsePartMat > 0.5 && uPartMat.x >= 0.0 ? uPartMat.x : vMat.x;
       float rough = uUsePartMat > 0.5 && uPartMat.y >= 0.0 ? uPartMat.y : vMat.y;
+      if (uHasCapTex > 0.5 && abs(N.y) > 0.80) {
+        vec4 capS = texture(uCapTex, vUv);
+        baseCol = mix(baseCol, capS.rgb, capS.a);
+        metal *= (1.0 - capS.a * 0.92);
+        rough = mix(rough, 0.58, capS.a);
+      }
       if (uHasMRTex > 0.5) {
         vec2 mr = texture(uMRTex, vUv).bg;
         metal *= mr.x; rough *= mr.y;
@@ -5833,7 +6011,9 @@ __STAGES__
       bindTexUnit(2, "uNrmTex", fallbackNormal);
       bindTexUnit(3, "uEmTex", fallbackWhite);
       bindTexUnit(4, "uEnvTex", envTex);
+      bindTexUnit(5, "uCapTex", fallbackWhite);
       gl.uniform1f(uLoc(pScene, "uHasBaseTex"), 0.0);
+      gl.uniform1f(uLoc(pScene, "uHasCapTex"), 0.0);
       gl.uniform1f(uLoc(pScene, "uHasMRTex"), 0.0);
       gl.uniform1f(uLoc(pScene, "uHasNrmTex"), 0.0);
       gl.uniform1f(uLoc(pScene, "uNrmScale"), 1.0);
@@ -5983,19 +6163,24 @@ __STAGES__
           const bRec = loadShapeTex(pt.mapUrl, fallbackWhite, true);
           const rRec = loadShapeTex(pt.roughMapUrl, fallbackWhite, false);
           const nRec = loadShapeTex(pt.bumpMapUrl, fallbackNormal, false);
+          const cRec = loadShapeTex(pt.capMapUrl, fallbackWhite, true);
           bindTexUnit(0, "uBaseTex", bRec && bRec.ready ? bRec.tex : fallbackWhite);
           bindTexUnit(1, "uMRTex", rRec && rRec.ready ? rRec.tex : fallbackWhite);
           bindTexUnit(2, "uNrmTex", nRec && nRec.ready ? nRec.tex : fallbackNormal);
+          bindTexUnit(5, "uCapTex", cRec && cRec.ready ? cRec.tex : fallbackWhite);
           gl.uniform1f(uLoc(pScene, "uHasBaseTex"), bRec && bRec.ready ? 1.0 : 0.0);
           gl.uniform1f(uLoc(pScene, "uHasMRTex"), rRec && rRec.ready ? 1.0 : 0.0);
           gl.uniform1f(uLoc(pScene, "uHasNrmTex"), nRec && nRec.ready ? 1.0 : 0.0);
+          gl.uniform1f(uLoc(pScene, "uHasCapTex"), cRec && cRec.ready ? 1.0 : 0.0);
           gl.uniform1f(uLoc(pScene, "uNrmScale"), pt.bumpScale ?? 0.65);
         };
-        for (const instXf of instOffsets) {
-          const drawXf = mat4MulScene(stageXf, instXf);
+        const heroInstIdx = Math.floor((instOffsets.length - 1) * 0.5);
+        for (let k = 0; k < instOffsets.length; k++) {
+          const drawXf = mat4MulScene(stageXf, instOffsets[k]);
+          const isHeroInst = k === heroInstIdx;
           for (let i = 0; i < assemblyParts.length; i++) {
             const pt = assemblyParts[i];
-            if (pt.isGlass) continue;
+            if (pt.isGlass || (pt.onlyHero && !isHeroInst)) continue;
             const off = exOffsets[i];
             const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
             bindShapeMaps(pt);
