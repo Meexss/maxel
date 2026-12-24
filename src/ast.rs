@@ -22,6 +22,7 @@ pub struct Program {
     pub uses: Vec<UseDecl>,
     pub meta: Vec<Prop>,
     pub theme: Vec<Prop>,
+    pub analytics: Vec<Prop>,
     pub pages: Vec<Page>,
 }
 
@@ -30,6 +31,22 @@ pub struct FetchDecl {
     pub name: String,
     pub url: String,
     pub limit: Option<usize>,
+    pub method: String,
+    pub headers: Vec<Prop>,
+    pub query: Vec<Prop>,
+    pub timeout_ms: Option<u64>,
+    pub cache: bool,
+    pub _span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ApiDecl {
+    pub name: String,
+    pub url: String,
+    pub method: String,
+    pub headers: Vec<Prop>,
+    pub timeout_ms: Option<u64>,
+    pub retries: u32,
     pub _span: Span,
 }
 
@@ -39,6 +56,7 @@ pub struct Page {
     pub props: Vec<Prop>,
     pub states: Vec<StateDecl>,
     pub fetches: Vec<FetchDecl>,
+    pub apis: Vec<ApiDecl>,
     pub nodes: Vec<Node>,
     pub _span: Span,
 }
@@ -58,6 +76,8 @@ pub struct Node {
     pub props: Vec<Prop>,
     pub on_click: Vec<Stmt>,
     pub on_submit: Vec<Stmt>,
+    pub on_success: Vec<Stmt>,
+    pub on_error: Vec<Stmt>,
     pub on_close: Vec<Stmt>,
     pub children: Vec<Node>,
     pub span: Span,

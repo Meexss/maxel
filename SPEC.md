@@ -1,4 +1,4 @@
-# Maxel Language Specification (v0.13)
+# Maxel Language Specification (v0.14)
 
 Maxel is a single-file declarative **universal web language** designed for maximum readability by both humans and AI agents. It supports ordinary 2D websites, light/editorial/corporate themes, one-line library imports (`use "bootstrap"`, `use "lucide"`, `use "chart.js"`, CDN/local files), native CSS `class:` pass-through, forms, SEO, multi-page routing — **plus an optional 3D & Blender `.glb` module (0 bytes emitted when unused).**
 
@@ -9,7 +9,8 @@ It compiles with **zero external Rust dependencies** to a static `dist/` folder:
 0. `use "<library-or-url>"` (optional, repeatable) — built-ins: `"bootstrap"`, `"bootstrap-icons"`, `"tailwind"`, `"lucide"`, `"chart.js"`, `"htmx"`, `"alpine"`, `"leaflet"`, or any `.css`/`.js` CDN/local URL (supports `(integrity: "sha384-...")`).
 1. `meta { title: "...", lang: "en" | "ru", description: "...", url: "https://...", image: "...", favicon: "...", fonts: "Inter:400,600,800" }` — emits OpenGraph, Twitter Card, canonical URL, favicon, Google Fonts `<link>`, and `sitemap.xml` when `url` is present.
 2. `theme { preset: "light" | "minimal" | "corporate" | "editorial" | "bootstrap" | "dark", key: value }` — typed tokens referenced as `theme.<key>`. Any key overrides the preset.
-3. `page "/route" (title: "...", description: "...") { ... }` — multiple `page` blocks compile to static directories (`/` → `index.html`, `/privacy` → `privacy/index.html`, `/404` → `404.html`) with per-page SEO metadata and relative links.
+3. `analytics { storage: true, endpoint: "/api/collect", vitals: true, scroll: true, errors: true, forms: true, api: true, outbound: true, respectDnt: true, overlay: true }` — optional built-in first-party analytics (0 cookies, 0 GTM, `Ctrl+Shift+A` / `?maxel-stats` live inspector, JSON/CSV export).
+4. `page "/route" (title: "...", description: "...") { ... }` — multiple `page` blocks compile to static directories (`/` → `index.html`, `/privacy` → `privacy/index.html`, `/404` → `404.html`) with per-page SEO metadata and relative links.
 
 ## State & Events
 
@@ -31,7 +32,11 @@ on click {
 
 Conditional expressions & comparisons: `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, `!`, ternary `cond ? a : b`, and reactive `show: expr` on any node (e.g. `card (show: count >= 2 && ok) { ... }`).
 
-Forms: `form (action: "https://formspree.io/...", on submit { sent = true }) { input "Email" (type: email, required: true, bind: email) button "Send" (type: submit) }`.
+Forms: `form (action: "https://api.example.com/leads", method: "POST", format: "json", reset: true, state: lead, track: "lead_form", on success { sent += 1 }, on error { err = true }) { input "Email" (type: email, name: "email", required: true) button "Send" (type: submit) }`.
+
+API & Data:
+- `fetch users from "assets/users.json" (limit: 10, method: "GET", headers: { "Accept": "application/json" }, query: { ... }, timeout: 8000, cache: true)` → auto states `users`, `users_loading`, `users_error`, `users_status`, `users_ms`.
+- `api ping "https://api.example.com/health" (method: "GET", retries: 1, timeout: 5000)` → callable via `button "Ping" (call: ping)` or `window.__MAXEL__.api.call("ping", payload)`.
 
 ## Nodes
 
@@ -49,9 +54,10 @@ Forms: `form (action: "https://formspree.io/...", on submit { sent = true }) { i
 | `swatch (...)` | Color picker bound to state | `state`, `colors: ("#...", ...)` |
 | `file "..." (...)` | `.glb` model picker | `accept: ".glb"` |
 | `modal "Title" (...) { ... }` | ARIA dialog modal (`Esc` / backdrop / `×` close) | `show`, `on close { ... }` |
+| `drawer "Title" (...) { ... }` | Slide-over ARIA panel (`Esc` / backdrop / `×` close) | `side: left \| right`, `width`, `show`, `on close { ... }` |
 | `tabs (...) { tab "..." { ... } }` | ARIA `tablist` / `tabpanel` switcher | `gap`; `tab`: `active: true` |
 | `toast "Message" (...)` | Fixed bottom-right status notification | `variant: info \| success \| warning \| danger`, `show` |
-| `for u in users (...) { ... }` | XSS-safe repeating list bound to `fetch` JSON | `cols`, `gap`; interpolate `{u.field}` |
+| `for u in users (...) { ... }` | XSS-safe repeating list bound to `fetch` JSON | `cols`, `gap`, `search: query`, `sort: sort_by`; interpolate `{u.field}` |
 | `icon "<name>" (...)` | Lucide icon (`use "lucide"`) or Bootstrap Icon (`use "bootstrap-icons"`) | `size`, `color`, `class` |
 | `chart (...)` | Responsive Chart.js graph (`use "chart.js"`) | `type: bar \| line \| doughnut \| pie`, `labels: (...)`, `data: (...)`, `label`, `color`, `height` |
 | `alert "Message" (...)` | Accessible `<div role="alert">` banner | `variant: info \| success \| warning \| danger`, `show`, `class` |

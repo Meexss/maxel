@@ -69,10 +69,11 @@ impl Parser {
         let mut uses = Vec::new();
         let mut meta = Vec::new();
         let mut theme = Vec::new();
+        let mut analytics = Vec::new();
         let mut pages = Vec::new();
 
         while !matches!(self.peek().kind, TokenKind::Eof) {
-            let (kw, span) = self.expect_ident("Expected top-level block: `use`, `meta`, `theme`, or `page`.")?;
+            let (kw, span) = self.expect_ident("Expected top-level block: `use`, `meta`, `theme`, `analytics`, or `page`.")?;
             match kw.as_str() {
                 "use" => {
                     let source = match self.bump().kind {
@@ -106,6 +107,11 @@ impl Parser {
                     theme.extend(self.parse_prop_block(TokenKind::RBrace)?);
                     self.expect(&TokenKind::RBrace, "Close `theme` block with `}`.")?;
                 }
+                "analytics" => {
+                    self.expect(&TokenKind::LBrace, "Open `analytics { ... }` block with `{`.")?;
+                    analytics.extend(self.parse_prop_block(TokenKind::RBrace)?);
+                    self.expect(&TokenKind::RBrace, "Close `analytics` block with `}`.")?;
+                }
                 "page" => {
                     let route = match self.bump().kind {
                         TokenKind::Str(s) => s,
@@ -126,21 +132,21 @@ impl Parser {
                         Vec::new()
                     };
                     self.expect(&TokenKind::LBrace, "Open `page` block with `{`.")?;
-                    let (states, fetches, nodes) = self.parse_page_body()?;
+                    let (states, fetches, apis, nodes) = self.parse_page_body()?;
                     self.expect(&TokenKind::RBrace, "Close `page` block with `}`.")?;
-                    pages.push(Page { route, props, states, fetches, nodes, _span: span });
+                    pages.push(Page { route, props, states, fetches, apis, nodes, _span: span });
                 }
                 other => {
                     return Err(ParseError {
                         message: format!("Unknown top-level block `{other}`"),
                         span,
-                        fix_hint: "Top-level blocks must be `use`, `meta`, `theme`, or `page`.".into(),
+                        fix_hint: "Top-level blocks must be `use`, `meta`, `theme`, `analytics`, or `page`.".into(),
                     });
                 }
             }
         }
 
-        Ok(Program { uses, meta, theme, pages })
+        Ok(Program { uses, meta, theme, analytics, pages })
     }
 
     fn parse_prop_block(&mut self, closing: TokenKind) -> Result<Vec<Prop>, ParseError> {
@@ -148,7 +154,14 @@ impl Parser {
         while std::mem::discriminant(&self.peek().kind) != std::mem::discriminant(&closing)
             && !matches!(self.peek().kind, TokenKind::Eof)
         {
-            let (name, span) = self.expect_ident("Expected property name before `:`.")?;
+            let (name, span) = match &self.peek().kind {
+                TokenKind::Str(s) => {
+                    let s = s.clone();
+                    let sp = self.bump().span;
+                    (s, sp)
+                }
+                _ => self.expect_ident("Expected property name before `:`.")?,
+            };
             self.expect(&TokenKind::Colon, "Separate property name and value with `:`.")?;
             let value = self.parse_prop_value(&closing)?;
             props.push(Prop { name, value, span });
@@ -178,9 +191,10 @@ impl Parser {
         Ok(first)
     }
 
-    fn parse_page_body(&mut self) -> Result<(Vec<StateDecl>, Vec<FetchDecl>, Vec<Node>), ParseError> {
+    fn parse_page_body(&mut self) -> Result<(Vec<StateDecl>, Vec<FetchDecl>, Vec<ApiDecl>, Vec<Node>), ParseError> {
         let mut states = Vec::new();
         let mut fetches = Vec::new();
+        let mut apis = Vec::new();
         let mut nodes = Vec::new();
         while !matches!(self.peek().kind, TokenKind::RBrace | TokenKind::Eof) {
             if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "state") {
@@ -217,24 +231,71 @@ impl Parser {
                     }
                 };
                 let mut limit = None;
+                let mut method = "GET".to_string();
+                let mut headers = Vec::new();
+                let mut query = Vec::new();
+                let mut timeout_ms = None;
+                let mut cache = false;
                 if matches!(self.peek().kind, TokenKind::LParen) {
                     self.bump();
                     let ps = self.parse_prop_block(TokenKind::RParen)?;
                     self.expect(&TokenKind::RParen, "Close `fetch` options with `)`.")?;
                     for p in ps {
-                        if p.name == "limit" {
-                            if let Expr::Number(n, _) = p.value {
-                                limit = Some(n.max(1.0) as usize);
-                            }
+                        match p.name.as_str() {
+                            "limit" => if let Expr::Number(n, _) = p.value { limit = Some(n.max(1.0) as usize); },
+                            "method" => match p.value {
+                                Expr::Str(s) | Expr::Ident(s) => method = s.to_uppercase(),
+                                _ => {}
+                            },
+                            "headers" => if let Expr::Object(hs) = p.value { headers = hs; },
+                            "query" => if let Expr::Object(qs) = p.value { query = qs; },
+                            "timeout" => if let Expr::Number(n, _) = p.value { timeout_ms = Some(n.max(100.0) as u64); },
+                            "cache" => if let Expr::Bool(b) = p.value { cache = b; },
+                            _ => {}
                         }
                     }
                 }
-                fetches.push(FetchDecl { name, url, limit, _span: f_tok.span });
+                fetches.push(FetchDecl { name, url, limit, method, headers, query, timeout_ms, cache, _span: f_tok.span });
+            } else if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "api") {
+                let a_tok = self.bump();
+                let (name, _) = self.expect_ident("Provide a name after `api`, e.g. `api sendLead \"https://...\"`.")?;
+                let url = match self.bump().kind {
+                    TokenKind::Str(s) => s,
+                    other => {
+                        return Err(ParseError {
+                            message: format!("Expected endpoint URL string after `api {name}`, found {:?}", other),
+                            span: a_tok.span,
+                            fix_hint: "Write `api sendLead \"https://api.example.com/leads\" (method: \"POST\")`.".into(),
+                        });
+                    }
+                };
+                let mut method = "POST".to_string();
+                let mut headers = Vec::new();
+                let mut timeout_ms = Some(10000u64);
+                let mut retries = 0u32;
+                if matches!(self.peek().kind, TokenKind::LParen) {
+                    self.bump();
+                    let ps = self.parse_prop_block(TokenKind::RParen)?;
+                    self.expect(&TokenKind::RParen, "Close `api` options with `)`.")?;
+                    for p in ps {
+                        match p.name.as_str() {
+                            "method" => match p.value {
+                                Expr::Str(s) | Expr::Ident(s) => method = s.to_uppercase(),
+                                _ => {}
+                            },
+                            "headers" => if let Expr::Object(hs) = p.value { headers = hs; },
+                            "timeout" => if let Expr::Number(n, _) = p.value { timeout_ms = Some(n.max(100.0) as u64); },
+                            "retries" => if let Expr::Number(n, _) = p.value { retries = n.clamp(0.0, 5.0) as u32; },
+                            _ => {}
+                        }
+                    }
+                }
+                apis.push(ApiDecl { name, url, method, headers, timeout_ms, retries, _span: a_tok.span });
             } else {
                 nodes.push(self.parse_node()?);
             }
         }
-        Ok((states, fetches, nodes))
+        Ok((states, fetches, apis, nodes))
     }
 
     fn parse_node(&mut self) -> Result<Node, ParseError> {
@@ -270,6 +331,8 @@ impl Parser {
         let mut props = Vec::new();
         let mut on_click = Vec::new();
         let mut on_submit = Vec::new();
+        let mut on_success = Vec::new();
+        let mut on_error = Vec::new();
         let mut on_close = Vec::new();
 
         // Optional `each item in users { ... }` / `for item in users { ... }`
@@ -295,19 +358,23 @@ impl Parser {
                 while !matches!(self.peek().kind, TokenKind::RParen | TokenKind::Eof) {
                     if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "on") {
                         self.bump();
-                        let (ev, ev_span) = self.expect_ident("Expected event name after `on`, e.g. `on click { ... }`, `on submit { ... }`, or `on close { ... }`.")?;
-                        if ev != "click" && ev != "submit" && ev != "close" {
+                        let (ev, ev_span) = self.expect_ident("Expected event name after `on`, e.g. `on click { ... }`, `on submit { ... }`, `on success { ... }`, `on error { ... }`, or `on close { ... }`.")?;
+                        if !matches!(ev.as_str(), "click" | "submit" | "success" | "error" | "close") {
                             return Err(ParseError {
                                 message: format!("Unsupported event `{ev}`"),
                                 span: ev_span,
-                                fix_hint: "Use `on click { ... }`, `on submit { ... }`, or `on close { ... }`.".into(),
+                                fix_hint: "Use `on click`, `on submit`, `on success`, `on error`, or `on close`.".into(),
                             });
                         }
                         self.expect(&TokenKind::LBrace, "Open event handler with `{`.")?;
                         let stmts = self.parse_stmts()?;
-                        if ev == "click" { on_click.extend(stmts); }
-                        else if ev == "submit" { on_submit.extend(stmts); }
-                        else { on_close.extend(stmts); }
+                        match ev.as_str() {
+                            "click" => on_click.extend(stmts),
+                            "submit" => on_submit.extend(stmts),
+                            "success" => on_success.extend(stmts),
+                            "error" => on_error.extend(stmts),
+                            _ => on_close.extend(stmts),
+                        }
                         self.expect(&TokenKind::RBrace, "Close event handler with `}`.")?;
                         self.eat_comma();
                     } else {
@@ -336,7 +403,7 @@ impl Parser {
             self.expect(&TokenKind::RBrace, "Close node block with `}`.")?;
         }
 
-        Ok(Node { kind, label, props, on_click, on_submit, on_close, children, span })
+        Ok(Node { kind, label, props, on_click, on_submit, on_success, on_error, on_close, children, span })
     }
 
     fn parse_stmts(&mut self) -> Result<Vec<Stmt>, ParseError> {

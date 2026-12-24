@@ -47,6 +47,7 @@ jobs:
           "$BIN" check examples/bootstrap.maxel --json
           "$BIN" check examples/dashboard.maxel --json
           "$BIN" check examples/app.maxel --json
+          "$BIN" check examples/crm.maxel --json
           "$BIN" build examples/showroom.maxel -o dist
           "$BIN" build examples/watch.maxel -o dist_watch
           "$BIN" build examples/ui3d.maxel -o dist_ui3d
@@ -60,3 +61,4 @@ jobs:
           "$BIN" build examples/bootstrap.maxel -o dist_bootstrap
           "$BIN" build examples/dashboard.maxel -o dist_dashboard
           "$BIN" build examples/app.maxel -o dist_app
+          "$BIN" build examples/crm.maxel -o dist_crm

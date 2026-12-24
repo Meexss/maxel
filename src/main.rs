@@ -419,7 +419,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v0.13.0 — universal AI-native web language (Bootstrap/Chart.js/Lucide, tabs/modal/toast, fetch/for/persist + optional 3D)\n\n\
+        "maxel v0.14.0 — universal AI-native web language (API/forms, zero-GTM analytics, drawer, search/sort, Bootstrap/Chart.js/Lucide + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -952,6 +952,74 @@ mod tests {
         let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
         assert_eq!(stats.stage_bytes, 0);
         assert_eq!(stats.stage_count, 0);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn supports_v14_api_forms_analytics_drawer_search_sort() {
+        let src = r#"
+            meta { title: "Hub" }
+            theme { preset: "light" }
+            analytics {
+              storage: true
+              vitals: true
+              scroll: true
+              errors: true
+              forms: true
+              api: true
+              overlay: true
+            }
+            page "/" {
+              state query = ""
+              state sort_by = "name"
+              state drawer_open = false
+              state sent = 0 persist
+              fetch users from "assets/users.json" (limit: 4, method: "GET", headers: { "Accept": "application/json" }, timeout: 5000)
+              api ping "assets/users.json" (method: "GET", retries: 1)
+              section main {
+                input "Search" (type: search, bind: query)
+                button "Ping" (call: ping, track: "ping_btn")
+                button "Stats" (analytics: open)
+                for u in users (cols: 2, search: query, sort: sort_by) {
+                  card { text "{u.name}" }
+                }
+                table (cols: ("Name", "Role"), sortable: true, search: query) {
+                  tr ("Elena", "Product")
+                  tr ("Alexei", "Systems")
+                }
+                form (action: "mock:/api/leads", method: "POST", format: "json", reset: true, state: lead, on success { sent += 1 }) {
+                  input "Email" (type: email, name: "email", required: true)
+                  button "Send" (type: submit)
+                }
+              }
+              drawer "New Lead" (side: right, width: 400, show: drawer_open, on close { drawer_open = false }) {
+                text "Inside drawer"
+              }
+            }
+        "#;
+        let tokens = lexer::tokenize(src).unwrap();
+        let prog = parser::Parser::new(tokens).parse_program().unwrap();
+        let diags = checker::check_program(&prog);
+        let errors: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+        let tmp = env::temp_dir().join("maxel_test_v14");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).unwrap();
+        assert_eq!(stats.stage_bytes, 0);
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        assert!(html.contains("data-sc-dialog=\"drawer\""));
+        assert!(html.contains("data-sc-search=\"query\""));
+        assert!(html.contains("data-sc-sort=\"sort_by\""));
+        assert!(html.contains("data-sc-table-sort=\"1\""));
+        assert!(html.contains("data-sc-table-search=\"query\""));
+        assert!(html.contains("data-sc-track=\"ping_btn\""));
+        assert!(js.contains("const AN_CFG = {\"enabled\":true"));
+        assert!(js.contains("openAnalytics"));
+        assert!(js.contains("callApi("));
+        assert!(js.contains("reloadFetch("));
+        assert!(js.contains("api: apiHelper"));
+        assert!(js.contains("exportCsv"));
         let _ = fs::remove_dir_all(&tmp);
     }
 }

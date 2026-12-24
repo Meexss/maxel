@@ -25,7 +25,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         "section", "header", "nav", "footer", "divider", "link",
         "row", "stack", "grid", "card", "heading", "text", "badge", "button",
         "list", "item", "accordion", "video", "form", "icon", "chart", "alert",
-        "modal", "tabs", "tab", "toast", "for", "each",
+        "modal", "drawer", "tabs", "tab", "toast", "for", "each",
         "stage", "mini3d", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
         "motion", "at",
@@ -44,7 +44,20 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
             owned_fetch_names.push(f.name.clone());
             owned_fetch_names.push(format!("{}_loading", f.name));
             owned_fetch_names.push(format!("{}_error", f.name));
+            owned_fetch_names.push(format!("{}_status", f.name));
+            owned_fetch_names.push(format!("{}_ms", f.name));
         }
+        for a in &page.apis {
+            owned_fetch_names.push(a.name.clone());
+            owned_fetch_names.push(format!("{}_loading", a.name));
+            owned_fetch_names.push(format!("{}_error", a.name));
+            owned_fetch_names.push(format!("{}_status", a.name));
+            owned_fetch_names.push(format!("{}_ok", a.name));
+            owned_fetch_names.push(format!("{}_data", a.name));
+            owned_fetch_names.push(format!("{}_ms", a.name));
+        }
+        // Register optional form state prefix (e.g. `form (state: lead, ...)` -> lead_loading, lead_ok, lead_error, lead_status)
+        collect_form_state_names(&page.nodes, &mut owned_fetch_names);
         for st in &page.states {
             if !states.insert(st.name.as_str()) {
                 diags.push(Diagnostic {
@@ -177,7 +190,7 @@ fn check_node(
         check_expr(&p.value, theme_keys, states, p.span.line, p.span.col, diags);
     }
 
-    for stmt in node.on_click.iter().chain(node.on_submit.iter()).chain(node.on_close.iter()) {
+    for stmt in node.on_click.iter().chain(node.on_submit.iter()).chain(node.on_success.iter()).chain(node.on_error.iter()).chain(node.on_close.iter()) {
         if !states.contains(stmt.target.as_str()) {
             diags.push(Diagnostic {
                 severity: "error",
@@ -245,6 +258,8 @@ fn check_expr(
                 "evenly", "transparent", "zoom", "shrink", "follow", "ring", "core", "prism", "orb", "capsule",
                 "bar", "line", "doughnut", "pie", "info", "success", "warning", "danger",
                 "light", "minimal", "corporate", "editorial", "bootstrap", "dark",
+                "json", "GET", "POST", "PUT", "PATCH", "DELETE", "get", "post", "put", "patch", "delete",
+                "open", "asc", "desc", "lead", "stats",
             ];
             if !states.contains(id.as_str()) && !reserved.contains(&id.as_str()) {
                 diags.push(Diagnostic {
@@ -278,5 +293,24 @@ fn check_expr(
             check_expr(else_expr, theme_keys, states, line, col, diags);
         }
         _ => {}
+    }
+}
+
+fn collect_form_state_names(nodes: &[Node], out: &mut Vec<String>) {
+    for n in nodes {
+        if n.kind == "form" {
+            if let Some(p) = n.props.iter().find(|p| p.name == "state") {
+                if let Expr::Ident(s) | Expr::Str(s) = &p.value {
+                    out.push(format!("{s}_loading"));
+                    out.push(format!("{s}_error"));
+                    out.push(format!("{s}_ok"));
+                    out.push(format!("{s}_status"));
+                    out.push(format!("{s}_ms"));
+                }
+            }
+        }
+        if !n.children.is_empty() {
+            collect_form_state_names(&n.children, out);
+        }
     }
 }

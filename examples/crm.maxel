@@ -1,0 +1,140 @@
+use "lucide"
+
+meta {
+  title: "Maxel Hub — API, Forms & Zero-GTM Analytics"
+  lang: "en"
+  description: "Universal AI-native web app demonstrating REST API calls, real JSON forms, built-in zero-cookie analytics, drawer panels, and live search/sort."
+  fonts: "Inter:400,500,600,700,800"
+}
+
+theme {
+  preset: "light"
+}
+
+analytics {
+  storage: true
+  vitals: true
+  scroll: true
+  errors: true
+  forms: true
+  api: true
+  outbound: true
+  respectDnt: true
+  overlay: true
+}
+
+page "/" (title: "Maxel Hub — API, Forms & Analytics") {
+  state query = ""
+  state sort_by = "name"
+  state drawer_open = false
+  state toast_open = false
+  state toast_msg = "Action completed"
+  state leads_sent = 0 persist
+
+  fetch users from "assets/users.json" (
+    limit: 4,
+    method: "GET",
+    headers: { "Accept": "application/json" },
+    timeout: 8000
+  )
+
+  api ping "assets/users.json" (
+    method: "GET",
+    timeout: 5000,
+    retries: 1
+  )
+
+  header (sticky: top, blur: 14, bg: rgba(255, 255, 255, 0.9), border: #E2E8F0, pad: (14, 24), justify: between) {
+    row (gap: 10, align: center) {
+      icon "activity" (size: 20, color: theme.accent)
+      text "Maxel Hub" (weight: 800, size: 17, color: theme.fg)
+      badge "v0.14 · 0 COOKIES" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+    }
+    row (gap: 10, align: center) {
+      badge "Leads: {leads_sent}" (bg: #ECFDF5, color: #047857, radius: 999)
+      button "Analytics" (bg: #F1F5F9, color: theme.fg, border: #CBD5E1, pad: (8, 14), radius: 10, analytics: open, track: "open_analytics_btn")
+      button "New Lead" (bg: theme.accent, color: #FFFFFF, pad: (8, 16), radius: 10, track: "open_lead_drawer", on click { drawer_open = true })
+    }
+  }
+
+  section main (pad: 32..48, gap: 22, maxWidth: 1120) {
+    stack (gap: 8) {
+      heading "API, Forms & Built-in Analytics" (level: 1, size: 32..44, weight: 800, color: theme.fg)
+      text "Connect any REST API or webhook, validate and submit JSON forms, search/sort data live, and inspect Web Vitals & events without Google Tag Manager." (color: theme.muted, size: 16..18, maxWidth: 74ch)
+    }
+
+    row (gap: 12, wrap: true, align: end, justify: start) {
+      stack (grow: 2, minWidth: 220) {
+        input "Search team & table" (type: search, placeholder: "Type name, role, city...", bind: query)
+      }
+      stack (grow: 1, minWidth: 180) {
+        select "Sort cards" (bind: sort_by, options: ("name", "-name", "city", "role"))
+      }
+      button "Refresh API" (bg: #FFFFFF, color: theme.fg, border: #CBD5E1, pad: (11, 16), radius: 12, refresh: users, track: "refresh_api")
+      button "Ping Endpoint" (bg: #0F172A, color: #FFFFFF, pad: (11, 16), radius: 12, call: ping, track: "ping_api")
+    }
+
+    alert "API status: HTTP {users_status} ({users_ms} ms) — Ping: HTTP {ping_status} ({ping_ms} ms). Press Ctrl+Shift+A or click Analytics to open the live zero-GTM inspector." (variant: info)
+
+    tabs (gap: 6) {
+      tab "Live Directory" (active: true) {
+        for u in users (cols: 2, gap: 16, search: query, sort: sort_by) {
+          card (pad: 20, gap: 8, radius: 14, bg: #FFFFFF, border: #E2E8F0) {
+            badge "{u.role}" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+            heading "{u.name}" (level: 3, size: 20, weight: 700, color: theme.fg)
+            text "{u.email}" (size: 14, color: theme.muted)
+            text "{u.city}" (size: 13.5, weight: 600, color: #0F766E)
+          }
+        }
+      }
+
+      tab "Sortable Table" {
+        table (cols: ("Member", "Team", "Latency", "Status"), sortable: true, search: query) {
+          tr ("Elena Smirnova", "Product", "42 ms", "Active")
+          tr ("Alexei Morozov", "Systems", "18 ms", "Active")
+          tr ("Sofia Lindqvist", "Design", "65 ms", "Active")
+          tr ("Marcus Chen", "AI Core", "29 ms", "Review")
+        }
+      }
+
+      tab "Analytics & Forms" {
+        grid (cols: 2, gap: 16) {
+          card (pad: 20, gap: 12, radius: 14, bg: #FFFFFF, border: #E2E8F0) {
+            heading "Built-in Analytics Engine" (level: 3, size: 18, weight: 700)
+            text "Tracks pageviews, UTM tags, clicks, tabs, drawers, scroll depth (25/50/75/100%), Core Web Vitals (FCP/LCP/CLS), API latency, and JS errors with zero cookies." (size: 14, color: theme.muted)
+            row (gap: 10, wrap: true) {
+              button "Open Inspector" (bg: theme.accent, color: #FFFFFF, pad: (9, 14), radius: 10, analytics: open, track: "inspector_tab_open")
+            }
+          }
+          card (pad: 20, gap: 12, radius: 14, bg: #FFFFFF, border: #E2E8F0) {
+            heading "Quick Webhook Form" (level: 3, size: 18, weight: 700)
+            form (action: "mock:/api/leads", method: "POST", format: "json", reset: true, state: lead, track: "quick_lead_form", gap: 10, on success { leads_sent += 1 toast_msg = "Lead sent (HTTP 200)" toast_open = true }) {
+              input "Email" (type: email, name: "email", required: true, placeholder: "you@company.com")
+              button "Send JSON" (type: submit, bg: #0F766E, color: #FFFFFF, pad: (10, 16), radius: 10)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  drawer "Submit New Lead" (side: right, width: 400, show: drawer_open, on close { drawer_open = false }) {
+    text "Posts JSON payload to any REST API, Formspree, webhook, or local mock endpoint. Automatic status, latency, and analytics tracking included." (size: 14, color: theme.muted)
+    form (action: "mock:/api/leads", method: "POST", format: "json", reset: true, state: lead, track: "drawer_lead_form", gap: 12, on success { leads_sent += 1 drawer_open = false toast_msg = "Lead saved to API!" toast_open = true }) {
+      input "Full Name" (name: "name", required: true, placeholder: "Jane Doe")
+      input "Work Email" (type: email, name: "email", required: true, placeholder: "jane@acme.com")
+      select "Priority" (name: "priority", options: ("Normal", "High", "Enterprise"))
+      textarea "Message" (name: "message", rows: 3, placeholder: "Tell us about your project...")
+      row (gap: 10, justify: end) {
+        button "Cancel" (bg: #F1F5F9, color: theme.fg, pad: (10, 14), radius: 10, on click { drawer_open = false })
+        button "Send Lead" (type: submit, bg: theme.accent, color: #FFFFFF, pad: (10, 18), radius: 10)
+      }
+    }
+  }
+
+  toast "{toast_msg}" (variant: success, show: toast_open)
+
+  footer (pad: 24, border: #E2E8F0) {
+    text "Maxel © 2026 Maksim Pavlov — Pure 2D API, Form & Zero-GTM Analytics Demo (0 B WebGL)" (size: 13, color: theme.muted)
+  }
+}

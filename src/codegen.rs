@@ -93,10 +93,25 @@ struct MotionSpec {
     frames: Vec<MotionKeyframe>,
 }
 
+struct FormSpec {
+    id: String,
+    action: String,
+    method: String,
+    format: String,
+    headers_json: String,
+    reset: bool,
+    state_prefix: Option<String>,
+    track_name: Option<String>,
+    body_js: String,
+    success_js: String,
+    error_js: String,
+}
+
 struct Codegen<'a> {
     theme: HashMap<String, String>,
     states: Vec<(String, String)>,
     state_names: std::collections::HashSet<String>,
+    for_sources: Vec<String>,
     rel_prefix: String,
     lang: String,
     next_id: usize,
@@ -105,7 +120,7 @@ struct Codegen<'a> {
     mini3d_count: usize,
     css_rules: Vec<String>,
     handlers: Vec<(String, String)>,
-    submit_handlers: Vec<(String, String, String)>,
+    submit_handlers: Vec<FormSpec>,
     close_handlers: Vec<(String, String)>,
     for_alias: Option<String>,
     bindings: Vec<Binding>,
@@ -174,6 +189,7 @@ impl<'a> Codegen<'a> {
             theme,
             states: Vec::new(),
             state_names: std::collections::HashSet::new(),
+            for_sources: Vec::new(),
             rel_prefix: String::new(),
             lang,
             next_id: 0,
@@ -526,8 +542,12 @@ impl<'a> Codegen<'a> {
                     let id = self.ensure_id(&mut data_id_attr);
                     self.bindings.push(Binding { id, attr: "text", expr });
                 }
+                let track_attr = match self.prop(node, "track") {
+                    Some(Expr::Str(s)) | Some(Expr::Ident(s)) => format!(" data-sc-track=\"{}\"", html_escape(s)),
+                    _ => String::new(),
+                };
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", ldecls.join(";")));
-                format!("<a class=\"{cls}\" href=\"{}\"{target_attr}{data_id_attr}{mot}>{html_text}</a>", html_escape(&href))
+                format!("<a class=\"{cls}\" href=\"{}\"{target_attr}{track_attr}{data_id_attr}{mot}>{html_text}</a>", html_escape(&href))
             }
             "list" => {
                 let mot = self.motion_attrs(node);
@@ -618,7 +638,40 @@ impl<'a> Codegen<'a> {
                 self.css_rules.push(format!(
                     ".{cls}{{position:fixed;inset:0;z-index:940;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.56);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}}.{cls} .sc-modal-box{{width:min(540px,94vw);max-height:88vh;overflow:auto;border-radius:18px;background:{mbg};color:{mfg};border:1px solid {mbd};padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 24px 64px rgba(0,0,0,.35)}}.{cls} .sc-modal-hd{{display:flex;align-items:center;justify-content:space-between;gap:12px}}.{cls} .sc-modal-hd h3{{margin:0;font-size:20px;font-weight:800}}.{cls} .sc-modal-x{{border:1px solid {mbd};background:transparent;color:{mfg};width:32px;height:32px;border-radius:9px;font-size:20px;line-height:1;display:grid;place-items:center;cursor:pointer}}"
                 ));
-                format!("<div class=\"{cls} sc-modal-ov\" role=\"dialog\" aria-modal=\"true\"{data_id_attr}{mot}><div class=\"sc-modal-box\"><div class=\"sc-modal-hd\"><h3>{title}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</div></div>")
+                format!("<div class=\"{cls} sc-modal-ov\" role=\"dialog\" aria-modal=\"true\" data-sc-dialog=\"modal\" data-sc-label=\"{title}\"{data_id_attr}{mot}><div class=\"sc-modal-box\"><div class=\"sc-modal-hd\"><h3>{title}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</div></div>")
+            }
+            "drawer" => {
+                let mot = self.motion_attrs(node);
+                let title = html_escape(node.label.as_deref().unwrap_or("Panel"));
+                let side = match self.prop(node, "side") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "left" => "left",
+                    _ => "right",
+                };
+                let width = self.prop(node, "width").and_then(expr_num).unwrap_or(390.0).clamp(260.0, 680.0).round() as i32;
+                let mid = self.ensure_id(&mut data_id_attr);
+                let close_js = if !node.on_close.is_empty() {
+                    self.stmts_to_js(&node.on_close)
+                } else {
+                    match self.prop(node, "show") {
+                        Some(Expr::Ident(st)) => format!("S.{st} = false;"),
+                        _ => String::new(),
+                    }
+                };
+                if !close_js.is_empty() {
+                    self.close_handlers.push((mid.clone(), close_js));
+                }
+                let body = self.render_children(node);
+                let (mbg, mbd, mfg) = if self.is_light() {
+                    ("#FFFFFF", "#E2E8F0", "#0F172A")
+                } else {
+                    ("#0F1626", "rgba(255,255,255,0.14)", "#F5F8FF")
+                };
+                let justify = if side == "left" { "flex-start" } else { "flex-end" };
+                let border_side = if side == "left" { format!("border-right:1px solid {mbd}") } else { format!("border-left:1px solid {mbd}") };
+                self.css_rules.push(format!(
+                    ".{cls}{{position:fixed;inset:0;z-index:945;display:flex;justify-content:{justify};background:rgba(15,23,42,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}}.{cls} .sc-drawer-box{{width:min({width}px,92vw);height:100%;overflow:auto;background:{mbg};color:{mfg};{border_side};padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 24px 64px rgba(0,0,0,.32)}}.{cls} .sc-modal-hd{{display:flex;align-items:center;justify-content:space-between;gap:12px}}.{cls} .sc-modal-hd h3{{margin:0;font-size:20px;font-weight:800}}.{cls} .sc-modal-x{{border:1px solid {mbd};background:transparent;color:{mfg};width:32px;height:32px;border-radius:9px;font-size:20px;line-height:1;display:grid;place-items:center;cursor:pointer}}"
+                ));
+                format!("<div class=\"{cls} sc-drawer-ov\" role=\"dialog\" aria-modal=\"true\" data-sc-dialog=\"drawer\" data-sc-label=\"{title}\"{data_id_attr}{mot}><aside class=\"sc-drawer-box\"><div class=\"sc-modal-hd\"><h3>{title}</h3><button type=\"button\" class=\"sc-modal-x\" data-sc-modal-close=\"{mid}\" aria-label=\"Close\">×</button></div>{body}</aside></div>")
             }
             "tabs" => {
                 let mot = self.motion_attrs(node);
@@ -682,6 +735,17 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.clone(),
                     _ => "items".into(),
                 };
+                if !self.for_sources.contains(&list_name) {
+                    self.for_sources.push(list_name.clone());
+                }
+                let search_attr = match self.prop(node, "search") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => format!(" data-sc-search=\"{}\"", html_escape(s)),
+                    _ => String::new(),
+                };
+                let sort_attr = match self.prop(node, "sort") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => format!(" data-sc-sort=\"{}\"", html_escape(s)),
+                    _ => String::new(),
+                };
                 let cols = self.prop(node, "cols").map(|e| self.css_val(e, "")).unwrap_or_else(|| "3".into());
                 let gap = self.prop(node, "gap").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "16px".into());
                 let prev_alias = self.for_alias.replace(alias.clone());
@@ -691,7 +755,7 @@ impl<'a> Codegen<'a> {
                     ".{cls}{{display:grid;width:100%;gap:{gap};grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}}@media(min-width:960px){{.{cls}{{grid-template-columns:repeat({cols},minmax(0,1fr))}}}}"
                 ));
                 format!(
-                    "<div class=\"{cls}\" data-sc-for=\"{}\" data-sc-as=\"{}\"{data_id_attr}><template>{tpl_html}</template></div>",
+                    "<div class=\"{cls}\" data-sc-for=\"{}\" data-sc-as=\"{}\"{search_attr}{sort_attr}{data_id_attr}><template>{tpl_html}</template></div>",
                     html_escape(&list_name), html_escape(&alias)
                 )
             }
@@ -826,15 +890,50 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Str(s)) => s.clone(),
                     _ => String::new(),
                 };
+                let method = match self.prop(node, "method") {
+                    Some(Expr::Str(s)) | Some(Expr::Ident(s)) => s.to_uppercase(),
+                    _ => "POST".into(),
+                };
+                let format = match self.prop(node, "format") {
+                    Some(Expr::Str(s)) | Some(Expr::Ident(s)) if s.eq_ignore_ascii_case("json") => "json".into(),
+                    _ => "form".into(),
+                };
+                let headers_json = match self.prop(node, "headers") {
+                    Some(Expr::Object(ps)) => props_to_json_obj(ps),
+                    _ => "{}".into(),
+                };
+                let reset = matches!(self.prop(node, "reset"), Some(Expr::Bool(true)));
+                let state_prefix = match self.prop(node, "state") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => Some(s.clone()),
+                    _ => None,
+                };
+                let track_name = match self.prop(node, "track") {
+                    Some(Expr::Str(s)) | Some(Expr::Ident(s)) => Some(s.clone()),
+                    _ => None,
+                };
                 let action_attr = if !action.is_empty() {
                     format!(" action=\"{}\"", html_escape(&action))
                 } else {
                     String::new()
                 };
-                if !node.on_submit.is_empty() || !action.is_empty() {
+                if !node.on_submit.is_empty() || !node.on_success.is_empty() || !node.on_error.is_empty() || !action.is_empty() || state_prefix.is_some() {
                     let id = self.ensure_id(&mut data_id_attr);
                     let body_js = self.stmts_to_js(&node.on_submit);
-                    self.submit_handlers.push((id, action, body_js));
+                    let success_js = self.stmts_to_js(&node.on_success);
+                    let error_js = self.stmts_to_js(&node.on_error);
+                    self.submit_handlers.push(FormSpec {
+                        id,
+                        action,
+                        method,
+                        format,
+                        headers_json,
+                        reset,
+                        state_prefix,
+                        track_name,
+                        body_js,
+                        success_js,
+                        error_js,
+                    });
                 }
                 let mut fdecls = vec!["display:flex".to_string(), "flex-direction:column".to_string(), "width:100%".to_string()];
                 fdecls.extend(decls);
@@ -1048,6 +1147,14 @@ impl<'a> Codegen<'a> {
                     _ => "".into(),
                 };
                 let label_html = node.label.as_deref().map(|l| format!("<span class=\"sc-in-label\">{}</span>", html_escape(l))).unwrap_or_default();
+                let name_attr = match self.prop(node, "name") {
+                    Some(Expr::Str(s)) | Some(Expr::Ident(s)) => format!(" name=\"{}\"", html_escape(s)),
+                    _ => match self.prop(node, "bind") {
+                        Some(Expr::Ident(st)) => format!(" name=\"{st}\""),
+                        _ => String::new(),
+                    },
+                };
+                let req_attr = if matches!(self.prop(node, "required"), Some(Expr::Bool(true))) { " required" } else { "" };
                 let bind_attr = match self.prop(node, "bind") {
                     Some(Expr::Ident(st)) => format!(" data-sc-bind=\"{st}\""),
                     _ => String::new(),
@@ -1064,13 +1171,20 @@ impl<'a> Codegen<'a> {
                 self.css_rules.push(format!(
                     ".{cls}{{display:flex;flex-direction:column;gap:8px;width:100%;{xf}}}.{cls}:focus-within{{transform:perspective(950px) rotateX(0deg) rotateY(0deg) translateZ(16px)}}.{cls} .sc-ta{{width:100%;padding:12px 14px;border-radius:{radius};border:1px solid {tbd};background:{bg};color:{fg};font:500 14.5px/1.45 inherit;outline:none;resize:vertical;{wall}}}.{cls} .sc-ta:focus{{border-color:{accent}}}"
                 ));
-                format!("<label class=\"{cls}\"{attr3d}{mot}>{label_html}<textarea class=\"sc-ta\" rows=\"{rows}\" placeholder=\"{placeholder}\"{bind_attr}></textarea></label>")
+                format!("<label class=\"{cls}\"{attr3d}{mot}>{label_html}<textarea class=\"sc-ta\" rows=\"{rows}\" placeholder=\"{placeholder}\"{name_attr}{req_attr}{bind_attr}></textarea></label>")
             }
             "select" => {
                 let is3d = self.is_3d(node);
                 let depth = self.depth_px(node, 12);
                 let tilt = self.tilt_deg(node, 7.0);
                 let label_html = node.label.as_deref().map(|l| format!("<span class=\"sc-in-label\">{}</span>", html_escape(l))).unwrap_or_default();
+                let name_attr = match self.prop(node, "name") {
+                    Some(Expr::Str(s)) | Some(Expr::Ident(s)) => format!(" name=\"{}\"", html_escape(s)),
+                    _ => match self.prop(node, "bind") {
+                        Some(Expr::Ident(st)) => format!(" name=\"{st}\""),
+                        _ => String::new(),
+                    },
+                };
                 let bind_attr = match self.prop(node, "bind") {
                     Some(Expr::Ident(st)) => format!(" data-sc-bind=\"{st}\""),
                     _ => String::new(),
@@ -1089,18 +1203,20 @@ impl<'a> Codegen<'a> {
                         .join(""),
                     _ => String::new(),
                 };
-                let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| "rgba(15,22,36,0.95)".into());
+                let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| if self.is_light() { "#FFFFFF".into() } else { "rgba(15,22,36,0.95)".into() });
                 let fg = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("fg", "#F4F7FC"));
                 let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
-                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "14px".into());
+                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "12px".into());
+                let sbd = if self.is_light() { "#CBD5E1" } else { "rgba(255,255,255,.16)" };
+                let (obg, ofg) = if self.is_light() { ("#FFFFFF", "#0F172A") } else { ("#0F1626", "#F5F8FF") };
                 let mot = self.motion_attrs(node);
                 let wall = if is3d { format!("box-shadow:{};", make_slab_extrusion(depth, "#0a1626", &accent)) } else { String::new() };
                 let attr3d = if is3d { format!(" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"") } else { String::new() };
                 let xf = if is3d { "transform-style:preserve-3d;transform:perspective(950px) rotateX(var(--rx,4deg)) rotateY(var(--ry,-4deg));transition:transform .28s cubic-bezier(.2,1.3,.3,1);will-change:transform" } else { "" };
                 self.css_rules.push(format!(
-                    ".{cls}{{display:flex;flex-direction:column;gap:8px;width:100%;{xf}}}.{cls} .sc-sel{{width:100%;padding:15px 16px;border-radius:{radius};border:1px solid rgba(255,255,255,.16);background:{bg};color:{fg};font:600 15px/1.2 inherit;outline:none;cursor:pointer;{wall}}}.{cls} .sc-sel:focus{{border-color:{accent}}}.{cls} option{{background:#0f1626;color:#f5f8ff}}"
+                    ".{cls}{{display:flex;flex-direction:column;gap:6px;width:100%;{xf}}}.{cls} .sc-sel{{width:100%;padding:11px 14px;border-radius:{radius};border:1px solid {sbd};background:{bg};color:{fg};font:500 14.5px/1.3 inherit;outline:none;cursor:pointer;{wall}}}.{cls} .sc-sel:focus{{border-color:{accent}}}.{cls} option{{background:{obg};color:{ofg}}}"
                 ));
-                format!("<label class=\"{cls}\"{attr3d}{mot}>{label_html}<select class=\"sc-sel\"{bind_attr}>{opts_html}</select></label>")
+                format!("<label class=\"{cls}\"{attr3d}{mot}>{label_html}<select class=\"sc-sel\"{name_attr}{bind_attr}>{opts_html}</select></label>")
             }
             "toggle" => {
                 let is3d = self.is_3d(node);
@@ -1178,8 +1294,25 @@ impl<'a> Codegen<'a> {
                         .collect(),
                     _ => Vec::new(),
                 };
+                let sortable = matches!(self.prop(node, "sortable"), Some(Expr::Bool(true)));
+                let search_attr = match self.prop(node, "search") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => format!(" data-sc-table-search=\"{}\"", html_escape(s)),
+                    _ => String::new(),
+                };
+                let sort_attr = if sortable { " data-sc-table-sort=\"1\"" } else { "" };
                 let thead = if !cols.is_empty() {
-                    let ths = cols.iter().map(|c| format!("<th>{c}</th>")).collect::<Vec<_>>().join("");
+                    let ths = cols
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, c)| {
+                            if sortable {
+                                format!("<th data-sc-sort-col=\"{idx}\" aria-sort=\"none\" class=\"sc-th-sort\">{c} <span class=\"sc-sort-ind\">↕</span></th>")
+                            } else {
+                                format!("<th>{c}</th>")
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join("");
                     format!("<thead><tr>{ths}</tr></thead>")
                 } else {
                     String::new()
@@ -1249,9 +1382,10 @@ impl<'a> Codegen<'a> {
                         ("rgba(13,19,32,.75)", "rgba(255,255,255,.12)", "#93A0B8", "rgba(255,255,255,.06)")
                     };
                     self.css_rules.push(format!(
-                        ".{cls}{{width:100%;overflow-x:auto;border-radius:14px;border:1px solid {tbd};background:{tbg}}}.{cls} table{{width:100%;border-collapse:collapse}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid {ttd}}}.{cls} tbody tr:last-child td{{border-bottom:0}}.{cls} th{{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:{thc};font-weight:700}}"
+                        ".{cls}{{width:100%;overflow-x:auto;border-radius:14px;border:1px solid {tbd};background:{tbg}}}.{cls} table{{width:100%;border-collapse:collapse}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid {ttd}}}.{cls} tbody tr:last-child td{{border-bottom:0}}.{cls} th{{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:{thc};font-weight:700}}.{cls} .sc-th-sort{{cursor:pointer;user-select:none;white-space:nowrap}}.{cls} .sc-sort-ind{{opacity:.45;font-size:10px;margin-left:4px}}.{cls} th[aria-sort=ascending] .sc-sort-ind,.{cls} th[aria-sort=descending] .sc-sort-ind{{opacity:1;color:{}}}",
+                        self.theme_get("accent", "#2563EB")
                     ));
-                    format!("<div class=\"{cls}\"{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
+                    format!("<div class=\"{cls}\"{sort_attr}{search_attr}{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
                 }
             }
             "text" => {
@@ -1328,11 +1462,27 @@ impl<'a> Codegen<'a> {
                     decls.push(format!("transform:translateY(-2px);box-shadow:{wall};transition:transform .14s cubic-bezier(.2,1.4,.3,1),box-shadow .14s ease"));
                     extra_css.push_str(&format!(".{cls}:hover{{transform:translateY(-4px)}}.{cls}:active{{transform:translateY({}px);box-shadow:0 2px 6px rgba(0,0,0,.4)}}", (depth / 2).max(2)));
                 }
-                if !node.on_click.is_empty() {
+                let refresh_js = match self.prop(node, "refresh") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => format!("reloadFetch(\"{}\"); ", json_escape(s)),
+                    _ => String::new(),
+                };
+                let analytics_js = match self.prop(node, "analytics") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "open" => "openAnalytics(); ".to_string(),
+                    _ => String::new(),
+                };
+                let call_js = match self.prop(node, "call") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => format!("callApi(\"{}\"); ", json_escape(s)),
+                    _ => String::new(),
+                };
+                if !node.on_click.is_empty() || !refresh_js.is_empty() || !analytics_js.is_empty() || !call_js.is_empty() {
                     let id = self.ensure_id(&mut data_id_attr);
-                    let body = self.stmts_to_js(&node.on_click);
+                    let body = format!("{refresh_js}{call_js}{analytics_js}{}", self.stmts_to_js(&node.on_click));
                     self.handlers.push((id, body));
                 }
+                let track_attr = match self.prop(node, "track") {
+                    Some(Expr::Str(s)) | Some(Expr::Ident(s)) => format!(" data-sc-track=\"{}\"", html_escape(s)),
+                    _ => String::new(),
+                };
                 let (html_text, maybe_bind) = self.render_text(node.label.as_deref().unwrap_or("Button"));
                 if let Some((_bid, expr)) = maybe_bind {
                     let id = self.ensure_id(&mut data_id_attr);
@@ -1344,7 +1494,7 @@ impl<'a> Codegen<'a> {
                     _ => "button",
                 };
                 self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", decls.join(";")));
-                format!("<button type=\"{btn_type}\" class=\"{cls}\"{data_id_attr}>{html_text}</button>")
+                format!("<button type=\"{btn_type}\" class=\"{cls}\"{track_attr}{data_id_attr}>{html_text}</button>")
             }
             "stage" => {
                 let stage_id = self.fresh_id("stage");
@@ -1989,6 +2139,75 @@ fn build_head_extra(program: &Program, title: &str, desc: &str, page_route: &str
     out
 }
 
+fn props_to_json_obj(props: &[Prop]) -> String {
+    let items: Vec<String> = props
+        .iter()
+        .map(|p| {
+            let v = match &p.value {
+                Expr::Str(s) => format!("\"{}\"", json_escape(s)),
+                Expr::Number(n, _) => fmt_num(*n),
+                Expr::Bool(b) => b.to_string(),
+                Expr::Ident(s) => format!("\"{}\"", json_escape(s)),
+                _ => "\"\"".into(),
+            };
+            format!("\"{}\":{v}", json_escape(&p.name))
+        })
+        .collect();
+    format!("{{{}}}", items.join(","))
+}
+
+fn collect_form_prefixes(nodes: &[Node], out: &mut Vec<String>) {
+    for n in nodes {
+        if n.kind == "form" {
+            if let Some(p) = n.props.iter().find(|p| p.name == "state") {
+                if let Expr::Ident(s) | Expr::Str(s) = &p.value {
+                    if !out.contains(s) {
+                        out.push(s.clone());
+                    }
+                }
+            }
+        }
+        if !n.children.is_empty() {
+            collect_form_prefixes(&n.children, out);
+        }
+    }
+}
+
+fn build_analytics_cfg(program: &Program) -> (bool, String) {
+    let enabled = !program.analytics.is_empty();
+    let get_bool = |k: &str, d: bool| -> bool {
+        program
+            .analytics
+            .iter()
+            .find(|p| p.name == k)
+            .and_then(|p| if let Expr::Bool(b) = p.value { Some(b) } else { None })
+            .unwrap_or(d)
+    };
+    let get_str = |k: &str| -> String {
+        program
+            .analytics
+            .iter()
+            .find(|p| p.name == k)
+            .and_then(|p| if let Expr::Str(s) = &p.value { Some(s.clone()) } else { None })
+            .unwrap_or_default()
+    };
+    let cfg = format!(
+        "{{\"enabled\":{enabled},\"storage\":{},\"endpoint\":\"{}\",\"console\":{},\"vitals\":{},\"scroll\":{},\"errors\":{},\"forms\":{},\"api\":{},\"outbound\":{},\"respectDnt\":{},\"overlay\":{}}}",
+        get_bool("storage", enabled),
+        json_escape(&get_str("endpoint")),
+        get_bool("console", false),
+        get_bool("vitals", enabled),
+        get_bool("scroll", enabled),
+        get_bool("errors", enabled),
+        get_bool("forms", enabled),
+        get_bool("api", enabled),
+        get_bool("outbound", enabled),
+        get_bool("respectDnt", true),
+        get_bool("overlay", enabled)
+    );
+    (enabled, cfg)
+}
+
 pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &str) -> Result<BuildStats, String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create output dir: {e}"))?;
     if program.pages.is_empty() {
@@ -1998,6 +2217,7 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     let lang = meta_str(program, "lang").unwrap_or("en");
     let desc = meta_str(program, "description").unwrap_or("");
     let base_url = meta_str(program, "url").map(|u| u.trim_end_matches('/'));
+    let (_an_enabled, an_cfg_json) = build_analytics_cfg(program);
 
     let mut cg = Codegen::new(program, lang.to_string());
     let bg = cg.theme_get("bg", "#07090F");
@@ -2012,6 +2232,7 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     for page in &program.pages {
         cg.states.clear();
         cg.state_names.clear();
+        cg.for_sources.clear();
         cg.handlers.clear();
         cg.submit_handlers.clear();
         cg.close_handlers.clear();
@@ -2031,6 +2252,25 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
             cg.state_names.insert(f.name.clone());
             cg.state_names.insert(format!("{}_loading", f.name));
             cg.state_names.insert(format!("{}_error", f.name));
+            cg.state_names.insert(format!("{}_status", f.name));
+            cg.state_names.insert(format!("{}_ms", f.name));
+        }
+        for a in &page.apis {
+            cg.state_names.insert(format!("{}_loading", a.name));
+            cg.state_names.insert(format!("{}_error", a.name));
+            cg.state_names.insert(format!("{}_status", a.name));
+            cg.state_names.insert(format!("{}_ok", a.name));
+            cg.state_names.insert(format!("{}_data", a.name));
+            cg.state_names.insert(format!("{}_ms", a.name));
+        }
+        let mut form_prefixes = Vec::new();
+        collect_form_prefixes(&page.nodes, &mut form_prefixes);
+        for fp in &form_prefixes {
+            cg.state_names.insert(format!("{fp}_loading"));
+            cg.state_names.insert(format!("{fp}_error"));
+            cg.state_names.insert(format!("{fp}_ok"));
+            cg.state_names.insert(format!("{fp}_status"));
+            cg.state_names.insert(format!("{fp}_ms"));
         }
         for st in &page.states {
             let init = cg.expr_to_js(&st.init, false);
@@ -2040,6 +2280,23 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
             cg.states.push((f.name.clone(), "[]".into()));
             cg.states.push((format!("{}_loading", f.name), "true".into()));
             cg.states.push((format!("{}_error", f.name), "\"\"".into()));
+            cg.states.push((format!("{}_status", f.name), "0".into()));
+            cg.states.push((format!("{}_ms", f.name), "0".into()));
+        }
+        for a in &page.apis {
+            cg.states.push((format!("{}_loading", a.name), "false".into()));
+            cg.states.push((format!("{}_error", a.name), "\"\"".into()));
+            cg.states.push((format!("{}_status", a.name), "0".into()));
+            cg.states.push((format!("{}_ok", a.name), "false".into()));
+            cg.states.push((format!("{}_data", a.name), "\"\"".into()));
+            cg.states.push((format!("{}_ms", a.name), "0".into()));
+        }
+        for fp in &form_prefixes {
+            cg.states.push((format!("{fp}_loading"), "false".into()));
+            cg.states.push((format!("{fp}_error"), "\"\"".into()));
+            cg.states.push((format!("{fp}_ok"), "false".into()));
+            cg.states.push((format!("{fp}_status"), "0".into()));
+            cg.states.push((format!("{fp}_ms"), "0".into()));
         }
 
         let persist_js = persist_keys
@@ -2047,22 +2304,56 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
             .map(|k| format!("\"{}\"", json_escape(k)))
             .collect::<Vec<_>>()
             .join(",");
-        let fetch_js = page
+        let fetches_cfg_js = page
             .fetches
             .iter()
             .map(|f| {
-                let lim = f.limit.map(|n| n.to_string()).unwrap_or_else(|| "0".into());
+                let lim = f.limit.unwrap_or(0);
                 let resolved = cg.resolve_asset(&f.url);
+                let tmo = f.timeout_ms.unwrap_or(10000);
                 format!(
-                    "  loadFetch(\"{}\", \"{}\", {lim});",
+                    "\"{}\":{{\"url\":\"{}\",\"limit\":{lim},\"method\":\"{}\",\"headers\":{},\"query\":{},\"timeout\":{tmo},\"cache\":{}}}",
                     json_escape(&f.name),
-                    json_escape(&resolved)
+                    json_escape(&resolved),
+                    json_escape(&f.method),
+                    props_to_json_obj(&f.headers),
+                    props_to_json_obj(&f.query),
+                    f.cache
                 )
             })
+            .collect::<Vec<_>>()
+            .join(",");
+        let apis_cfg_js = page
+            .apis
+            .iter()
+            .map(|a| {
+                let resolved = cg.resolve_asset(&a.url);
+                let tmo = a.timeout_ms.unwrap_or(10000);
+                format!(
+                    "\"{}\":{{\"url\":\"{}\",\"method\":\"{}\",\"headers\":{},\"timeout\":{tmo},\"retries\":{}}}",
+                    json_escape(&a.name),
+                    json_escape(&resolved),
+                    json_escape(&a.method),
+                    props_to_json_obj(&a.headers),
+                    a.retries
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let fetch_js = page
+            .fetches
+            .iter()
+            .map(|f| format!("  reloadFetch(\"{}\");", json_escape(&f.name)))
             .collect::<Vec<_>>()
             .join("\n");
 
         let body_html: String = page.nodes.iter().map(|n| cg.render_node(n)).collect::<Vec<_>>().join("\n");
+        let for_sources_js = cg
+            .for_sources
+            .iter()
+            .map(|s| format!("\"{}\"", json_escape(s)))
+            .collect::<Vec<_>>()
+            .join(",");
         let state_init = cg.states.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join(",");
         let bindings_js = cg
             .bindings
@@ -2107,23 +2398,22 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
         let submit_js = cg
             .submit_handlers
             .iter()
-            .map(|(id, action, body)| {
-                let act_esc = json_escape(action);
-                if action.starts_with("http://") || action.starts_with("https://") || action.starts_with("/api") {
-                    format!(
-                        "  onSubmit(\"{id}\", \"{act_esc}\", () => {{ {body} update(); }});"
-                    )
-                } else {
-                    format!(
-                        "  onSubmit(\"{id}\", \"\", () => {{ {body} update(); }});"
-                    )
-                }
+            .map(|fs| {
+                let act_esc = json_escape(&fs.action);
+                let meth_esc = json_escape(&fs.method);
+                let fmt_esc = json_escape(&fs.format);
+                let pfx = fs.state_prefix.as_deref().map(json_escape).unwrap_or_default();
+                let trk = fs.track_name.as_deref().map(json_escape).unwrap_or_default();
+                format!(
+                    "  onSubmit(\"{}\", {{\"action\":\"{act_esc}\",\"method\":\"{meth_esc}\",\"format\":\"{fmt_esc}\",\"headers\":{},\"reset\":{},\"state\":\"{pfx}\",\"track\":\"{trk}\"}}, () => {{ {} update(); }}, () => {{ {} update(); }}, () => {{ {} update(); }});",
+                    fs.id, fs.headers_json, fs.reset, fs.body_js, fs.success_js, fs.error_js
+                )
             })
             .collect::<Vec<_>>()
             .join("\n");
 
         let js = format!(
-            r#"(() => {{
+            r##"(() => {{
   const S = {{{state_init}}};
   const SIG = {{ scroll: 0, px: 0, py: 0 }};
   const subs = [];
@@ -2133,21 +2423,61 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
   const setColor = (id, v) => {{ const e = q(id); if (e) e.style.color = v; }};
   const setShow = (id, v) => {{ const e = q(id); if (e) e.hidden = !Boolean(v); }};
   const on = (id, fn) => {{ const e = q(id); if (e) e.addEventListener("click", fn); }};
-  const onSubmit = (id, action, fn) => {{
+  const onSubmit = (id, cfg, onSub, onOk, onErr) => {{
     const e = q(id);
     if (!e) return;
     e.addEventListener("submit", async (ev) => {{
       ev.preventDefault();
-      if (action) {{
-        try {{
-          const res = await fetch(action, {{ method: "POST", body: new FormData(e), headers: {{ "Accept": "application/json" }} }});
-          if (!res.ok) {{ console.warn("[Maxel] Form POST returned", res.status); return; }}
-        }} catch (err) {{
-          console.warn("[Maxel] Form POST failed:", err);
-          return;
+      if (e.checkValidity && !e.checkValidity()) {{ e.reportValidity && e.reportValidity(); return; }}
+      const pfx = cfg.state || "";
+      const trk = cfg.track || e.getAttribute("data-sc-track") || (cfg.action ? "form_submit" : "form_local");
+      const btns = Array.from(e.querySelectorAll("button[type=submit],input[type=submit]"));
+      const t0 = performance.now();
+      if (pfx) {{ S[pfx + "_loading"] = true; S[pfx + "_error"] = ""; S[pfx + "_ok"] = false; S[pfx + "_status"] = 0; }}
+      btns.forEach((b) => {{ b.disabled = true; b.dataset.scBusy = "1"; }});
+      track("form_submit", {{ form: trk, method: cfg.method || "POST", action: cfg.action || "local" }});
+      update();
+      onSub && onSub();
+      try {{
+        if (cfg.action && !cfg.action.startsWith("mock:")) {{
+          const fd = new FormData(e);
+          const isJson = cfg.format === "json";
+          const hdrs = Object.assign({{ "Accept": "application/json" }}, cfg.headers || {{}});
+          let body;
+          if (isJson) {{
+            hdrs["Content-Type"] = "application/json";
+            const obj = {{}};
+            fd.forEach((v, k) => {{ obj[k] = v; }});
+            body = JSON.stringify(obj);
+          }} else {{
+            body = fd;
+          }}
+          const res = await fetch(cfg.action, {{ method: cfg.method || "POST", body, headers: hdrs }});
+          const ms = Math.round(performance.now() - t0);
+          if (pfx) {{ S[pfx + "_status"] = res.status; S[pfx + "_ms"] = ms; }}
+          if (AN_CFG.api) track("api_call", {{ name: trk, method: cfg.method || "POST", status: res.status, ms }});
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          if (pfx) {{ S[pfx + "_ok"] = true; }}
+          track("form_success", {{ form: trk, status: res.status, ms }});
+          if (cfg.reset) e.reset();
+          onOk && onOk();
+        }} else {{
+          const ms = Math.round(performance.now() - t0);
+          if (pfx) {{ S[pfx + "_status"] = 200; S[pfx + "_ok"] = true; S[pfx + "_ms"] = ms; }}
+          track("form_success", {{ form: trk, status: 200, ms, mock: true }});
+          if (cfg.reset) e.reset();
+          onOk && onOk();
         }}
+      }} catch (err) {{
+        const msg = String(err && err.message || err);
+        if (pfx) {{ S[pfx + "_error"] = msg; S[pfx + "_ok"] = false; S[pfx + "_ms"] = Math.round(performance.now() - t0); }}
+        track("form_error", {{ form: trk, error: msg }});
+        onErr && onErr();
+      }} finally {{
+        if (pfx) S[pfx + "_loading"] = false;
+        btns.forEach((b) => {{ b.disabled = false; delete b.dataset.scBusy; }});
+        update();
       }}
-      fn();
     }});
   }};
   function updateSwatches() {{
@@ -2295,11 +2625,33 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
       for (const k of PERSIST) localStorage.setItem(persistKey(k), JSON.stringify(S[k]));
     }} catch (_) {{}}
   }};
+  const FOR_SOURCES = [{for_sources_js}];
+  const FETCHES = {{{fetches_cfg_js}}};
+  const APIS = {{{apis_cfg_js}}};
   const renderFor = (name) => {{
-    const items = Array.isArray(S[name]) ? S[name] : [];
+    const raw = Array.isArray(S[name]) ? S[name] : [];
     document.querySelectorAll(`[data-sc-for="${{name}}"]`).forEach((host) => {{
       const tpl = host.querySelector("template");
       if (!tpl) return;
+      let items = raw.slice();
+      const sKey = host.getAttribute("data-sc-search");
+      if (sKey && S[sKey]) {{
+        const q = String(S[sKey]).trim().toLowerCase();
+        if (q) items = items.filter((it) => Object.values(it || {{}}).some((v) => String(v ?? "").toLowerCase().includes(q)));
+      }}
+      const oKey = host.getAttribute("data-sc-sort");
+      if (oKey && S[oKey]) {{
+        const spec = String(S[oKey]).trim();
+        const desc = spec.startsWith("-");
+        const fld = desc ? spec.slice(1) : spec;
+        if (fld) items.sort((a, b) => {{
+          const va = a && a[fld] !== undefined ? a[fld] : "";
+          const vb = b && b[fld] !== undefined ? b[fld] : "";
+          const na = Number(va), nb = Number(vb);
+          const cmp = Number.isFinite(na) && Number.isFinite(nb) && va !== "" && vb !== "" ? na - nb : String(va).localeCompare(String(vb));
+          return desc ? -cmp : cmp;
+        }});
+      }}
       Array.from(host.children).forEach((ch) => {{ if (ch.tagName !== "TEMPLATE") ch.remove(); }});
       for (const item of items) {{
         const frag = tpl.content.cloneNode(true);
@@ -2312,28 +2664,139 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
       }}
     }});
   }};
-  const loadFetch = async (name, url, limit) => {{
-    S[name + "_loading"] = true; S[name + "_error"] = "";
+  const filterTables = () => {{
+    document.querySelectorAll("[data-sc-table-search]").forEach((wrap) => {{
+      const k = wrap.getAttribute("data-sc-table-search");
+      const q = String(S[k] ?? "").trim().toLowerCase();
+      wrap.querySelectorAll("tbody tr").forEach((tr) => {{
+        tr.hidden = Boolean(q && !tr.textContent.toLowerCase().includes(q));
+      }});
+    }});
+  }};
+  document.querySelectorAll("[data-sc-table-sort]").forEach((wrap) => {{
+    const ths = Array.from(wrap.querySelectorAll("th[data-sc-sort-col]"));
+    const tbody = wrap.querySelector("tbody");
+    if (!tbody) return;
+    ths.forEach((th) => th.addEventListener("click", () => {{
+      const idx = Number(th.getAttribute("data-sc-sort-col"));
+      const cur = th.getAttribute("aria-sort");
+      const next = cur === "ascending" ? "descending" : "ascending";
+      ths.forEach((x) => {{ x.setAttribute("aria-sort", "none"); const ind = x.querySelector(".sc-sort-ind"); if (ind) ind.textContent = "↕"; }});
+      th.setAttribute("aria-sort", next);
+      const ind = th.querySelector(".sc-sort-ind"); if (ind) ind.textContent = next === "ascending" ? "▲" : "▼";
+      const rows = Array.from(tbody.querySelectorAll("tr"));
+      rows.sort((a, b) => {{
+        const ta = (a.children[idx]?.textContent || "").trim();
+        const tb = (b.children[idx]?.textContent || "").trim();
+        const na = Number(ta.replace(/[^0-9.-]/g, "")), nb = Number(tb.replace(/[^0-9.-]/g, ""));
+        const c = ta !== "" && tb !== "" && Number.isFinite(na) && Number.isFinite(nb) && /[0-9]/.test(ta) && /[0-9]/.test(tb) ? na - nb : ta.localeCompare(tb);
+        return next === "ascending" ? c : -c;
+      }});
+      rows.forEach((r) => tbody.appendChild(r));
+      track("table_sort", {{ col: idx, dir: next }});
+    }}));
+  }});
+  const buildUrl = (url, query) => {{
+    if (!query || !Object.keys(query).length) return url;
+    const sep = url.includes("?") ? "&" : "?";
+    return url + sep + new URLSearchParams(query).toString();
+  }};
+  const fetchWithTimeout = async (url, opts, timeoutMs) => {{
+    const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const t = ac && timeoutMs > 0 ? setTimeout(() => ac.abort(), timeoutMs) : null;
     try {{
-      const res = await fetch(url);
+      return await fetch(url, ac ? Object.assign({{}}, opts, {{ signal: ac.signal }}) : opts);
+    }} finally {{ if (t) clearTimeout(t); }}
+  }};
+  const reloadFetch = async (name) => {{
+    const cfg = FETCHES[name];
+    if (!cfg) return;
+    const fullUrl = buildUrl(cfg.url, cfg.query);
+    if (cfg.cache) {{
+      try {{
+        const cached = sessionStorage.getItem("maxel:cache:" + fullUrl);
+        if (cached) {{
+          S[name] = JSON.parse(cached); S[name + "_loading"] = false; S[name + "_status"] = 200;
+          renderFor(name); update(); return S[name];
+        }}
+      }} catch (_) {{}}
+    }}
+    S[name + "_loading"] = true; S[name + "_error"] = "";
+    const t0 = performance.now();
+    try {{
+      const res = await fetchWithTimeout(fullUrl, {{ method: cfg.method || "GET", headers: cfg.headers || {{}} }}, cfg.timeout || 10000);
+      const ms = Math.round(performance.now() - t0);
+      S[name + "_status"] = res.status; S[name + "_ms"] = ms;
+      if (AN_CFG.api) track("api_call", {{ name, method: cfg.method || "GET", status: res.status, ms }});
       if (!res.ok) throw new Error("HTTP " + res.status);
       let data = await res.json();
-      if (Array.isArray(data) && limit > 0) data = data.slice(0, limit);
+      if (Array.isArray(data) && cfg.limit > 0) data = data.slice(0, cfg.limit);
       S[name] = Array.isArray(data) ? data : [data];
+      if (cfg.cache) {{ try {{ sessionStorage.setItem("maxel:cache:" + fullUrl, JSON.stringify(S[name])); }} catch (_) {{}} }}
+      return S[name];
     }} catch (err) {{
-      S[name + "_error"] = String(err.message || err);
+      S[name + "_error"] = String(err && err.message || err);
+      S[name + "_ms"] = Math.round(performance.now() - t0);
+      if (AN_CFG.api) track("api_error", {{ name, error: S[name + "_error"] }});
     }} finally {{
       S[name + "_loading"] = false;
       renderFor(name);
       update();
     }}
   }};
+  const callApi = async (name, payload, extraOpts) => {{
+    const cfg = APIS[name];
+    if (!cfg) return null;
+    S[name + "_loading"] = true; S[name + "_error"] = ""; S[name + "_ok"] = false;
+    const t0 = performance.now();
+    const tries = (cfg.retries || 0) + 1;
+    let lastErr = null;
+    for (let i = 0; i < tries; i++) {{
+      try {{
+        const headers = Object.assign({{ "Accept": "application/json" }}, cfg.headers || {{}}, (extraOpts && extraOpts.headers) || {{}});
+        const method = (extraOpts && extraOpts.method) || cfg.method || "POST";
+        const opts = {{ method, headers }};
+        if (payload !== undefined && method !== "GET" && method !== "HEAD") {{
+          headers["Content-Type"] = headers["Content-Type"] || "application/json";
+          opts.body = typeof payload === "string" ? payload : JSON.stringify(payload);
+        }}
+        const res = await fetchWithTimeout(cfg.url, opts, cfg.timeout || 10000);
+        const ms = Math.round(performance.now() - t0);
+        const txt = await res.text();
+        S[name + "_status"] = res.status; S[name + "_ms"] = ms; S[name + "_data"] = txt.slice(0, 400); S[name + "_ok"] = res.ok;
+        if (AN_CFG.api) track("api_call", {{ name, method, status: res.status, ms }});
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        S[name + "_loading"] = false; update();
+        try {{ return JSON.parse(txt); }} catch (_) {{ return txt; }}
+      }} catch (err) {{ lastErr = err; }}
+    }}
+    S[name + "_error"] = String(lastErr && lastErr.message || lastErr);
+    S[name + "_ms"] = Math.round(performance.now() - t0);
+    S[name + "_loading"] = false;
+    if (AN_CFG.api) track("api_error", {{ name, error: S[name + "_error"] }});
+    update();
+    return null;
+  }};
+  const apiHelper = {{
+    call: callApi,
+    reload: reloadFetch,
+    get: (u, o) => fetchWithTimeout(u, Object.assign({{ method: "GET" }}, o), (o && o.timeout) || 10000).then((r) => r.json()),
+    post: (u, d, o) => fetchWithTimeout(u, Object.assign({{ method: "POST", headers: {{ "Content-Type": "application/json" }}, body: JSON.stringify(d) }}, o), (o && o.timeout) || 10000).then((r) => r.json()),
+    put: (u, d, o) => fetchWithTimeout(u, Object.assign({{ method: "PUT", headers: {{ "Content-Type": "application/json" }}, body: JSON.stringify(d) }}, o), (o && o.timeout) || 10000).then((r) => r.json()),
+    patch: (u, d, o) => fetchWithTimeout(u, Object.assign({{ method: "PATCH", headers: {{ "Content-Type": "application/json" }}, body: JSON.stringify(d) }}, o), (o && o.timeout) || 10000).then((r) => r.json()),
+    delete: (u, o) => fetchWithTimeout(u, Object.assign({{ method: "DELETE" }}, o), (o && o.timeout) || 10000).then((r) => r.json()),
+  }};
   const onModalClose = (id, fn) => {{
     const ov = q(id);
     if (!ov) return;
-    ov.querySelectorAll(`[data-sc-modal-close="${{id}}"]`).forEach((b) => b.addEventListener("click", fn));
-    ov.addEventListener("click", (e) => {{ if (e.target === ov) fn(); }});
-    window.addEventListener("keydown", (e) => {{ if (e.key === "Escape" && !ov.hidden) fn(); }});
+    const closeFn = () => {{
+      const kind = ov.getAttribute("data-sc-dialog") || "modal";
+      track(kind + "_close", {{ label: ov.getAttribute("data-sc-label") || "" }});
+      fn();
+    }};
+    ov.querySelectorAll(`[data-sc-modal-close="${{id}}"]`).forEach((b) => b.addEventListener("click", closeFn));
+    ov.addEventListener("click", (e) => {{ if (e.target === ov) closeFn(); }});
+    window.addEventListener("keydown", (e) => {{ if (e.key === "Escape" && !ov.hidden) closeFn(); }});
   }};
   document.querySelectorAll("[data-sc-tabs]").forEach((wrap) => {{
     const btns = Array.from(wrap.querySelectorAll("[data-sc-tab-idx]"));
@@ -2342,10 +2805,13 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
       const idx = b.getAttribute("data-sc-tab-idx");
       btns.forEach((x) => x.setAttribute("aria-selected", x === b ? "true" : "false"));
       panels.forEach((p) => p.hidden = p.getAttribute("data-sc-panel-idx") !== idx);
+      track("tab_change", {{ tab: (b.textContent || "").trim(), idx: Number(idx) }});
     }}));
   }});
   function update() {{
 {bindings_js}
+    for (const src of FOR_SOURCES) renderFor(src);
+    filterTables();
     updateSwatches();
     savePersist();
     for (const fn of subs) fn(S, SIG);
@@ -2449,14 +2915,137 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     sum.setAttribute("aria-expanded", det.open ? "true" : "false");
     det.addEventListener("toggle", () => sum.setAttribute("aria-expanded", det.open ? "true" : "false"));
   }});
-  // Built-in local analytics bus (0 external trackers; emits CustomEvent("maxel:event") for GA4/GTM/Pixel)
-  const analyticsEvents = [];
+  // Built-in first-party Analytics & Telemetry (0 cookies, 0 GTM, optional beacon endpoint + live inspector)
+  const AN_CFG = {an_cfg_json};
+  const AN_KEY = "maxel:analytics:v1";
+  const dntOn = AN_CFG.respectDnt && (navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true);
+  const anStore = (() => {{
+    if (!AN_CFG.storage || dntOn) return {{ pageviews: 0, errors: 0, maxScroll: 0, vitals: {{}}, counts: {{}}, apiMs: [], events: [] }};
+    try {{
+      const raw = JSON.parse(localStorage.getItem(AN_KEY) || "null");
+      if (raw && typeof raw === "object") return Object.assign({{ pageviews: 0, errors: 0, maxScroll: 0, vitals: {{}}, counts: {{}}, apiMs: [], events: [] }}, raw);
+    }} catch (_) {{}}
+    return {{ pageviews: 0, errors: 0, maxScroll: 0, vitals: {{}}, counts: {{}}, apiMs: [], events: [] }};
+  }})();
+  const analyticsEvents = anStore.events;
+  const saveAn = () => {{ if (AN_CFG.storage && !dntOn) {{ try {{ localStorage.setItem(AN_KEY, JSON.stringify(anStore)); }} catch (_) {{}} }} }};
+  const sendBeaconEv = (ev) => {{
+    if (!AN_CFG.endpoint || dntOn) return;
+    const payload = JSON.stringify(ev);
+    try {{
+      if (navigator.sendBeacon) {{
+        const ok = navigator.sendBeacon(AN_CFG.endpoint, new Blob([payload], {{ type: "application/json" }}));
+        if (ok) return;
+      }}
+      fetch(AN_CFG.endpoint, {{ method: "POST", body: payload, headers: {{ "Content-Type": "application/json" }}, keepalive: true }}).catch(() => {{}});
+    }} catch (_) {{}}
+  }};
   const track = (name, data = {{}}) => {{
-    const ev = {{ name, data, ts: Date.now() }};
+    const ev = {{ name, data, path: location.pathname, ts: Date.now() }};
     analyticsEvents.push(ev);
     if (analyticsEvents.length > 200) analyticsEvents.shift();
+    anStore.counts[name] = (anStore.counts[name] || 0) + 1;
+    if (name === "pageview") anStore.pageviews += 1;
+    if (name === "js_error" || name === "api_error" || name === "form_error") anStore.errors += 1;
+    if (name === "api_call" && typeof data.ms === "number") {{
+      anStore.apiMs.push(data.ms);
+      if (anStore.apiMs.length > 80) anStore.apiMs.shift();
+    }}
+    if (name === "vital" && data.metric) anStore.vitals[data.metric] = data.value;
+    if (name === "scroll_depth" && data.pct > (anStore.maxScroll || 0)) anStore.maxScroll = data.pct;
+    saveAn();
+    if (AN_CFG.console) console.info("[Maxel Analytics]", name, data);
+    if (AN_CFG.enabled) sendBeaconEv(ev);
     try {{ window.dispatchEvent(new CustomEvent("maxel:event", {{ detail: ev }})); }} catch (_) {{}}
   }};
+  const getStats = () => {{
+    const avgMs = anStore.apiMs.length ? Math.round(anStore.apiMs.reduce((a, b) => a + b, 0) / anStore.apiMs.length) : 0;
+    const topEvents = Object.entries(anStore.counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    return {{ pageviews: anStore.pageviews, totalEvents: analyticsEvents.length, errors: anStore.errors, avgApiMs: avgMs, maxScroll: anStore.maxScroll || 0, vitals: anStore.vitals, topEvents, events: analyticsEvents }};
+  }};
+  const exportCsv = () => {{
+    const rows = [["timestamp","event","path","data"]].concat(analyticsEvents.map((e) => [new Date(e.ts).toISOString(), e.name, e.path, JSON.stringify(e.data || {{}}).replace(/"/g, '""')]));
+    return rows.map((r) => r.map((c) => `"${{c}}"`).join(",")).join("\n");
+  }};
+  const openAnalytics = () => {{
+    let ov = document.getElementById("maxel-an-ov");
+    if (ov) {{ ov.remove(); }}
+    ov = document.createElement("div");
+    ov.id = "maxel-an-ov";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-label", "Maxel Analytics Inspector");
+    ov.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:990;width:min(420px,calc(100vw - 36px));max-height:78vh;overflow:auto;background:#0f172a;color:#f1f5f9;border:1px solid rgba(148,163,184,.3);border-radius:16px;padding:18px;font:500 13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 24px 64px rgba(0,0,0,.45)";
+    const renderOv = () => {{
+      const st = getStats();
+      const vit = Object.entries(st.vitals).map(([k, v]) => `<span style="background:rgba(56,189,248,.16);color:#7dd3fc;padding:3px 8px;border-radius:6px;font-weight:700">${{k}}: ${{v}}</span>`).join(" ") || "<span style='color:#94a3b8'>Collecting…</span>";
+      const maxC = Math.max(1, ...(st.topEvents.map((x) => x[1])));
+      const bars = st.topEvents.map(([k, v]) => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1">${{k}}</span><div style="flex:1;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden"><div style="width:${{Math.round((v/maxC)*100)}}%;height:100%;background:#3b82f6"></div></div><b style="width:28px;text-align:right">${{v}}</b></div>`).join("");
+      const feed = st.events.slice(-8).reverse().map((e) => `<div style="padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;gap:8px"><span style="color:#93c5fd;font-weight:600">${{e.name}}</span><span style="color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${{JSON.stringify(e.data||{{}})}}</span></div>`).join("");
+      ov.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:15px">Maxel Analytics (0 cookies)</b><button type="button" id="mx-an-x" style="background:transparent;border:1px solid rgba(255,255,255,.2);color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:16px">×</button></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">
+          <div style="background:rgba(255,255,255,.06);padding:8px;border-radius:10px"><div style="color:#94a3b8;font-size:10px">VIEWS</div><b style="font-size:17px">${{st.pageviews}}</b></div>
+          <div style="background:rgba(255,255,255,.06);padding:8px;border-radius:10px"><div style="color:#94a3b8;font-size:10px">EVENTS</div><b style="font-size:17px">${{st.totalEvents}}</b></div>
+          <div style="background:rgba(255,255,255,.06);padding:8px;border-radius:10px"><div style="color:#94a3b8;font-size:10px">API MS</div><b style="font-size:17px">${{st.avgApiMs}}</b></div>
+          <div style="background:rgba(255,255,255,.06);padding:8px;border-radius:10px"><div style="color:#94a3b8;font-size:10px">SCROLL</div><b style="font-size:17px">${{st.maxScroll}}%</b></div>
+        </div>
+        <div style="margin-bottom:12px"><div style="color:#94a3b8;font-size:10px;margin-bottom:5px;letter-spacing:.06em">WEB VITALS</div><div style="display:flex;flex-wrap:wrap;gap:6px">${{vit}}</div></div>
+        <div style="margin-bottom:12px"><div style="color:#94a3b8;font-size:10px;margin-bottom:4px;letter-spacing:.06em">TOP EVENTS</div>${{bars}}</div>
+        <div style="margin-bottom:12px"><div style="color:#94a3b8;font-size:10px;margin-bottom:4px;letter-spacing:.06em">LIVE FEED</div>${{feed}}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" id="mx-an-json" style="background:#2563eb;color:#fff;border:0;padding:6px 10px;border-radius:8px;font-weight:700;cursor:pointer">Export JSON</button>
+          <button type="button" id="mx-an-csv" style="background:#0f766e;color:#fff;border:0;padding:6px 10px;border-radius:8px;font-weight:700;cursor:pointer">Export CSV</button>
+          <button type="button" id="mx-an-clr" style="background:rgba(244,63,94,.2);color:#fda4af;border:1px solid rgba(244,63,94,.35);padding:6px 10px;border-radius:8px;font-weight:700;cursor:pointer">Clear</button>
+        </div>`;
+      const dl = (name, text, mime) => {{ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {{ type: mime }})); a.download = name; a.click(); }};
+      ov.querySelector("#mx-an-x").onclick = () => ov.remove();
+      ov.querySelector("#mx-an-json").onclick = () => dl("maxel-analytics.json", JSON.stringify(getStats(), null, 2), "application/json");
+      ov.querySelector("#mx-an-csv").onclick = () => dl("maxel-analytics.csv", exportCsv(), "text/csv");
+      ov.querySelector("#mx-an-clr").onclick = () => {{ analyticsEvents.length = 0; anStore.counts = {{}}; anStore.pageviews = 0; anStore.errors = 0; anStore.apiMs = []; anStore.maxScroll = 0; saveAn(); renderOv(); }};
+    }};
+    renderOv();
+    document.body.appendChild(ov);
+  }};
+  if (AN_CFG.enabled) {{
+    const sp = new URLSearchParams(location.search);
+    const utm = {{}};
+    for (const k of ["utm_source","utm_medium","utm_campaign","utm_term","utm_content"]) if (sp.get(k)) utm[k] = sp.get(k);
+    track("pageview", Object.assign({{ title: document.title, ref: document.referrer || "", w: window.innerWidth, h: window.innerHeight, lang: navigator.language || "" }}, utm));
+    document.addEventListener("click", (e) => {{
+      const tr = e.target.closest && e.target.closest("[data-sc-track]");
+      if (tr) track(tr.getAttribute("data-sc-track"), {{ text: (tr.textContent || "").trim().slice(0, 40) }});
+      if (AN_CFG.outbound) {{
+        const a = e.target.closest && e.target.closest("a[href^='http']");
+        if (a && a.origin !== location.origin) track("outbound_click", {{ url: a.href }});
+      }}
+    }});
+    if (AN_CFG.scroll) {{
+      const seen = new Set();
+      window.addEventListener("scroll", () => {{
+        const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const pct = Math.min(100, Math.round((window.scrollY / max) * 100));
+        for (const m of [25, 50, 75, 100]) if (pct >= m && !seen.has(m)) {{ seen.add(m); track("scroll_depth", {{ pct: m }}); }}
+      }}, {{ passive: true }});
+    }}
+    if (AN_CFG.errors) {{
+      window.addEventListener("error", (e) => track("js_error", {{ msg: String(e.message || "").slice(0, 120) }}));
+      window.addEventListener("unhandledrejection", (e) => track("js_error", {{ msg: String(e.reason || "").slice(0, 120) }}));
+    }}
+    if (AN_CFG.vitals && typeof PerformanceObserver !== "undefined") {{
+      const obs = (type, cb) => {{ try {{ const po = new PerformanceObserver((l) => cb(l.getEntries())); po.observe({{ type, buffered: true }}); }} catch (_) {{}} }};
+      obs("paint", (es) => {{ for (const e of es) if (e.name === "first-contentful-paint") track("vital", {{ metric: "FCP", value: Math.round(e.startTime) + "ms" }}); }});
+      obs("largest-contentful-paint", (es) => {{ const e = es[es.length - 1]; if (e) track("vital", {{ metric: "LCP", value: Math.round(e.startTime) + "ms" }}); }});
+      let cls = 0;
+      obs("layout-shift", (es) => {{ for (const e of es) if (!e.hadRecentInput) cls += e.value; track("vital", {{ metric: "CLS", value: cls.toFixed(3) }}); }});
+    }}
+    const startTs = Date.now();
+    document.addEventListener("visibilitychange", () => {{
+      if (document.visibilityState === "hidden") track("time_on_page", {{ sec: Math.round((Date.now() - startTs) / 1000) }});
+    }});
+    if (AN_CFG.overlay) {{
+      window.addEventListener("keydown", (e) => {{ if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a") {{ e.preventDefault(); openAnalytics(); }} }});
+      if (sp.has("maxel-stats")) setTimeout(openAnalytics, 180);
+    }}
+  }}
   // Track hover duration on 3D product cards
   document.querySelectorAll("[data-sc-3d=\"card\"]").forEach((card) => {{
     let enterTs = 0;
@@ -2476,10 +3065,10 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     if (typeof S.depth === "number") {{ S.depth = n; document.querySelectorAll("[data-sc-depth-slider]").forEach((el) => el.value = String(n)); }}
     track("depth_change", {{ depth: n }});
   }};
-  window.__MAXEL__ = {{ state: S, signals: SIG, motion: motionApi, analytics: {{ events: analyticsEvents, track }}, setDepth, subscribe: (fn) => subs.push(fn), refresh: update }};
+  window.__MAXEL__ = {{ state: S, signals: SIG, motion: motionApi, api: apiHelper, analytics: {{ events: analyticsEvents, track, stats: getStats, open: openAnalytics, exportCsv }}, setDepth, subscribe: (fn) => subs.push(fn), refresh: update }};
   update();
 }})();
-"#
+"##
         );
 
         let page_title = page.props.iter().find(|p| p.name == "title").and_then(|p| if let Expr::Str(s) = &p.value { Some(s.clone()) } else { None }).unwrap_or_else(|| title.to_string());

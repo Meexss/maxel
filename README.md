@@ -4,7 +4,7 @@
 
 > One `.maxel` file → one zero-dependency Rust compiler → clean static `dist/` ready for any browser and any host. No `node_modules`. **0 bytes of 3D** unless you ask for it.
 
-**[Workspace App (v0.13)](https://meexss.github.io/maxel/app/)** · **[Blog (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Dashboard](https://meexss.github.io/maxel/dashboard/)** · **[Libraries (`use`)](docs/libraries.md)** · **[Guide](docs/guide.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Optional 3D Store](https://meexss.github.io/maxel/shop3d/)**
+**[Hub (v0.14)](https://meexss.github.io/maxel/crm/)** · **[Workspace (v0.13)](https://meexss.github.io/maxel/app/)** · **[Blog (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Dashboard](https://meexss.github.io/maxel/dashboard/)** · **[API & Analytics](docs/api-analytics.md)** · **[Libraries (`use`)](docs/libraries.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Optional 3D Store](https://meexss.github.io/maxel/shop3d/)**
 
 ---
 
@@ -15,6 +15,7 @@ Building even a simple modern website forces both humans and AI agents to juggle
 **Maxel** replaces that friction with one compact, readable declarative language:
 
 - **For everyday web projects** — clean light/editorial/corporate themes (`theme { preset: "light" }`), semantic landmarks (`header`, `nav`, `footer`, `accordion`, `form`, `table`), SEO meta & `sitemap.xml`, and multi-page static routing.
+- **For full web apps & APIs (v0.14)** — declarative `fetch`/`api` with retries & latency tracking, JSON `form` submission (`on success` / `on error`), slide-over `drawer`, live `search` & `sort` on lists/tables, and a **built-in zero-GTM analytics engine** (`analytics { ... }`, `Ctrl+Shift+A` / `?maxel-stats` live inspector, Web Vitals, JSON/CSV export).
 - **For existing libraries** — drop in **Bootstrap 5, Tailwind CSS, Lucide Icons, Bootstrap Icons, Chart.js, HTMX, Alpine.js, Leaflet**, or any CDN/local stylesheet with one line (`use "bootstrap"`), and pass native classes directly (`class: "btn btn-primary"`).
 - **For AI agents & vibecoders** — the entire spec fits in ~2 pages (`SPEC.md`), compiles in ~3–6 ms, and outputs structured JSON errors (`maxel check --json`) and SEO stats (`maxel stats`).
 - **Optional 3D & Blender module** — when you *do* want interactive 3D UI, WebGL2 PBR scenes, `mini3d` product cards, or Blender `.glb` import, it's built in. When you don't, **0 bytes** of 3D runtime are emitted.
