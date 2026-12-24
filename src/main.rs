@@ -637,7 +637,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.9.0 — universal AI-native web language (onlyHero instances, capMap lid stamps, op:splash/blob, cross-chapter motion blend, floating HUD + chapter sync, section dividers + zero-dep 2D web)\n\n\
+        "maxel v1.10.0 — universal AI-native web language (theme-aware minimal/striped/cards tables, ::before dividers, --sc-accent, compact sections, zero #5EEAD4 hardcode + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1338,8 +1338,8 @@ mod tests {
         assert!(html.contains("data-sc-depth-slider=\"1\""));
         assert!(css.contains("--sc-depth"));
         assert!(css.contains("calc(1px * var(--sc-depth,1))"));
-        assert!(css.contains("translateZ(calc(52px"));
-        assert!(css.contains("scale(calc(1 - 0.16"));
+        assert!(css.contains("translateZ(calc(34px"));
+        assert!(css.contains("scale(calc(1 - 0.10"));
         assert!(js.contains("setDepth"));
         assert!(js.contains("openExpand"));
         assert!(js.contains("trigger\":\"pointer\""));
@@ -1843,6 +1843,8 @@ page "/" {
         assert!(js.contains("gapBlend"));
         assert!(js.contains("data-active-sec"));
         assert!(js.contains("data-sc-chapter"));
+        assert!(css.contains("--sc-accent:"));
+        assert!(!css.contains(".sc-exp-btn:hover{background:#5EEAD4"));
         assert!(stage.contains("frames.push"));
         assert!(stage.contains("litho"));
         assert!(stage.contains("paper"));
@@ -1880,6 +1882,57 @@ page "/" {
         assert!(shader.contains("shVisible"));
         assert!(!shader.contains("anyVisible"));
         assert!(!shader.contains("uModel"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn v110_theme_aware_table_and_before_divider() {
+        let src = r##"
+meta { title: "v1.10 Table & Divider" }
+theme { preset: "dark", bg: #06152B, fg: #F8FAFC, accent: #0B3E9A }
+page "/" {
+  section process (theme: "light", divider: diagonal, compact: true, bg: #FFF7E6, maxHeight: 860) {
+    heading "Specifications" (level: 2, color: #0B3E9A)
+    table (cols: ("Metric", "Value", "Note"), variant: "minimal") {
+      tr ("Fat", "8,5%", "GOST 31703-2012")
+      tr ("Weight", "380 г", "Tin can")
+      tr ("Energy", "320 ккал", "Per 100 g")
+    }
+  }
+  section spec3d (theme: "light", bg: #FFFFFF) {
+    table (mode: 3d, cols: ("Item", "Value"), bg: #FFFDF8, color: #0F172A, radius: 14, pad: 12) {
+      tr ("Sugar", "43,5%")
+    }
+  }
+}
+"##;
+        let tokens = lexer::tokenize(src).expect("lex v1.10");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse v1.10");
+        let diags = checker::check_program(&prog);
+        let errs: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errs.is_empty(), "expected 0 errors, got: {errs:#?}");
+        let tmp = env::temp_dir().join("maxel_test_v110");
+        let _ = fs::remove_dir_all(&tmp);
+        codegen::build_to_dir(&prog, &tmp).expect("build v1.10");
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let css = fs::read_to_string(tmp.join("app.css")).unwrap();
+        assert!(html.contains("data-sc-table-variant=\"minimal\""));
+        assert!(html.contains("class=\"sc-num\">8,5%</td>"));
+        assert!(html.contains("class=\"sc-num\">380 г</td>"));
+        assert!(html.contains("class=\"sc-num\">320 ккал</td>"));
+        assert!(css.contains("tabular-nums"));
+        assert!(css.contains("::before{content:'';position:absolute;left:0;right:0;top:0;height:4vw"));
+        assert!(!css.contains("margin-top:-4vw"));
+        assert!(css.contains("max-height:860px"));
+        assert!(css.contains("--sc-accent:#0B3E9A"));
+        assert!(css.contains("background:#FFFDF8;color:#0F172A"));
+        assert!(!css.contains("#5EEAD4"));
+        assert!(!css.contains("rgba(94,234,212"));
+        assert!(!css.contains("#EAF0FA"));
+        assert!(!css.contains("#0D1320"));
+        assert!(!css.contains("#93A0B8"));
+        // 2D minimal table has 0 sc-cell-in wrappers; only the 1 cell in spec3d table should have it
+        assert_eq!(html.matches("sc-cell-in").count(), 2);
         let _ = fs::remove_dir_all(&tmp);
     }
 }

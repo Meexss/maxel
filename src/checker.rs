@@ -306,7 +306,7 @@ fn check_expr(
                 "check", "star", "bolt", "shield", "dot", "blank", "self", "submit", "button",
                 "evenly", "transparent", "zoom", "shrink", "follow", "ring", "core", "prism", "orb", "capsule", "can", "lid", "bottle", "box", "swirl", "ribbon", "clip-up", "clip-circle", "fade", "clean", "extruded", "softbox", "full", "none", "behind", "back", "front", "top", "diagonal", "wave", "chevron",
                 "bar", "line", "doughnut", "pie", "info", "success", "warning", "danger",
-                "light", "minimal", "corporate", "editorial", "bootstrap", "dark",
+                "light", "minimal", "corporate", "editorial", "bootstrap", "dark", "striped", "cards",
                 "json", "GET", "POST", "PUT", "PATCH", "DELETE", "get", "post", "put", "patch", "delete",
                 "open", "asc", "desc",
             ];

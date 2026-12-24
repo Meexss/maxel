@@ -2,6 +2,16 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.10.0 — 2026-12-24
+- **Theme-aware `table` overhaul (`variant: "minimal" | "striped" | "cards"`)**:
+  - **2D tables default to `minimal`**: transparent background, clean `1px solid` horizontal dividers, `tabular-nums`, automatic right-aligned numeric cells (`sc-num`), soft full-row hover highlight — and **3× fewer DOM nodes** (no `.sc-cell-in` / `.sc-cell-tx` wrappers in 2D mode).
+  - **Zero dark/neon hardcodes**: removed `#0D1320`, `#EAF0FA`, `#93A0B8`, `#fff`, and `#5EEAD4` from both 2D and 3D tables; tables now honor `bg`, `color`, `border`, `radius`, `pad` props directly and automatically flip to crisp dark-on-light inside `section (theme: "light")`.
+- **Global `--sc-accent` (zero hardcoded `#5EEAD4`)**:
+  - Emits `--sc-accent` from `theme.accent` on `:root` and replaces hardcoded neon `#5EEAD4` / `rgba(94,234,212,...)` across `.sc-exp-btn`, `.sc-expanded-card`, `.sc-exp-close`, `image (mode: 3d)`, `table (mode: 3d)`, `body` radial glow, `<maxel-product>`, and WebGL fallback UI.
+- **Non-overlapping `::before` section dividers & compact rhythm**:
+  - `section (divider: diagonal | chevron | wave)` now renders via `::before` (`transform: translateY(-99%)`) instead of negative `margin-top` / `clip-path` on the section itself — never clips content or buttons from the preceding section.
+  - Added `section (compact: true)` and `section (maxHeight: N)` for crisp single-viewport editorial cadence (`~760–860px`).
+
 ## v1.9.0 — 2026-12-24
 - **Hero-only instance decorations (`onlyHero: true` / `perInstance: false`)**:
   - Mark `shape` nodes (ribbons, droplets, splashes, halos) with `onlyHero: true` so multi-instance scenes (`instances: 3` or `5`) render the decorative elements **only on the center hero object**, keeping flanking instances razor-clean with zero overlapping ribbon clutter.

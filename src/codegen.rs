@@ -540,15 +540,21 @@ impl<'a> Codegen<'a> {
                 sdecls.push(format!("z-index:{layer_z}"));
                 match self.prop(node, "divider") {
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "diagonal" => {
-                        sdecls.push("clip-path:polygon(0 4vw,100% 0,100% 100%,0 100%);margin-top:-4vw".to_string());
+                        extra_css.push_str(&format!(".{cls}::before{{content:'';position:absolute;left:0;right:0;top:0;height:4vw;background:inherit;clip-path:polygon(0 100%,100% 0,100% 100%);transform:translateY(-99%);pointer-events:none;z-index:0}}"));
                     }
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "chevron" => {
-                        sdecls.push("clip-path:polygon(0 0,50% 3.5vw,100% 0,100% 100%,0 100%);margin-top:-3.5vw".to_string());
+                        extra_css.push_str(&format!(".{cls}::before{{content:'';position:absolute;left:0;right:0;top:0;height:3.5vw;background:inherit;clip-path:polygon(0 0,50% 100%,100% 0,100% 100%,0 100%);transform:translateY(-99%);pointer-events:none;z-index:0}}"));
                     }
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "wave" => {
-                        sdecls.push("border-radius:56px 56px 0 0;margin-top:-36px".to_string());
+                        extra_css.push_str(&format!(".{cls}::before{{content:'';position:absolute;left:0;right:0;top:0;height:36px;background:inherit;border-radius:48px 48px 0 0;transform:translateY(-99%);pointer-events:none;z-index:0}}"));
                     }
                     _ => {}
+                }
+                if matches!(self.prop(node, "compact"), Some(Expr::Bool(true))) {
+                    sdecls.push("padding-block:clamp(24px,3vw,42px);gap:clamp(14px,1.6vw,22px)".to_string());
+                }
+                if let Some(mh) = self.prop(node, "maxHeight") {
+                    sdecls.push(format!("max-height:{}", self.css_val(mh, "px")));
                 }
                 if self.prop(node, "maxWidth").is_none() && !is_full {
                     sdecls.push("max-width:1180px".to_string());
@@ -1557,7 +1563,7 @@ impl<'a> Codegen<'a> {
                     };
                     let par_attr = if depth_fx { " data-sc-depth-img=\"1\"" } else { "" };
                     self.css_rules.push(format!(
-                        ".{cls}{{position:relative;width:100%;{max_w}aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;transform-style:preserve-3d;transform:perspective(1000px) rotateX(calc(var(--rx,6deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-8deg) * var(--sc-depth,1)));box-shadow:{wall},0 0 42px rgba(94,234,212,.16);border:1px solid rgba(255,255,255,.22);transition:transform .28s cubic-bezier(.2,1.25,.3,1);will-change:transform}}.{cls}:hover{{transform:perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(calc(34px * var(--sc-depth,1))) scale(calc(1 + 0.05 * var(--sc-depth,1)))}}{par_css}.{cls}::after{{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--lgx,var(--gx,35%)) var(--lgy,var(--gy,25%)),rgba(255,255,255,.32),transparent 52%);mix-blend-mode:screen}}"
+                        ".{cls}{{position:relative;width:100%;{max_w}aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;transform-style:preserve-3d;transform:perspective(1000px) rotateX(calc(var(--rx,6deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-8deg) * var(--sc-depth,1)));box-shadow:{wall},0 0 42px color-mix(in srgb, {accent} 18%, transparent);border:1px solid rgba(255,255,255,.22);transition:transform .28s cubic-bezier(.2,1.25,.3,1);will-change:transform}}.{cls}:hover{{transform:perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(calc(34px * var(--sc-depth,1))) scale(calc(1 + 0.05 * var(--sc-depth,1)))}}{par_css}.{cls}::after{{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--lgx,var(--gx,35%)) var(--lgy,var(--gy,25%)),rgba(255,255,255,.32),transparent 52%);mix-blend-mode:screen}}"
                     ));
                     format!("<figure class=\"{cls}\" style=\"margin:0\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{par_attr}{data_id_attr}{mot}><img src=\"{src}\" alt=\"{alt}\"></figure>")
                 } else {
@@ -1568,13 +1574,29 @@ impl<'a> Codegen<'a> {
             "table" => {
                 let is3d = self.is_3d(node);
                 let depth = self.depth_px(node, 14);
-                let tilt = self.tilt_deg(node, 6.0);
+                let tilt = self.tilt_deg(node, 5.0);
                 let cell_mode = match self.prop(node, "cell") {
                     Some(Expr::Ident(s)) => s.as_str(),
                     Some(Expr::Str(s)) => s.as_str(),
                     _ => "zoom",
                 };
-                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
+                let variant = match self.prop(node, "variant") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.as_str(),
+                    _ => "minimal",
+                };
+                let default_accent = if self.is_light() { "#2563EB" } else { "#60A5FA" };
+                let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", default_accent));
+                let custom_bg = self.prop(node, "bg").map(|e| self.css_val(e, ""));
+                let custom_fg = self.prop(node, "color").map(|e| self.css_val(e, ""));
+                let custom_bd = self.prop(node, "border").map(|e| self.css_val(e, ""));
+                let custom_rad = self.prop(node, "radius").map(|e| self.css_val(e, "px"));
+                let custom_pad = self.prop(node, "pad").map(|e| self.css_val(e, "px"));
+                let is_metric_str = |s: &str| -> bool {
+                    let t = s.trim();
+                    if t.is_empty() || t.len() > 14 { return false; }
+                    let first_digit = t.chars().next().map(|c| c.is_ascii_digit() || c == '$' || c == '€' || c == '₽' || c == '+' || c == '-').unwrap_or(false);
+                    first_digit && (t.ends_with('%') || t.ends_with('г') || t.ends_with("кг") || t.ends_with("ккал") || t.ends_with("ms") || t.ends_with("s") || t.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '.' | ' ' | '$' | '€' | '₽' | '+' | '-')))
+                };
                 let cols: Vec<String> = match self.prop(node, "cols") {
                     Some(Expr::Tuple(items)) | Some(Expr::List(items)) => items
                         .iter()
@@ -1591,13 +1613,37 @@ impl<'a> Codegen<'a> {
                     _ => String::new(),
                 };
                 let sort_attr = if sortable { " data-sc-table-sort=\"1\"" } else { "" };
+                let num_cols: Vec<bool> = (0..cols.len())
+                    .map(|cidx| {
+                        let mut seen = 0usize;
+                        let mut all_num = true;
+                        for ch in &node.children {
+                            if ch.kind == "tr" {
+                                if let Some(p) = ch.props.get(cidx) {
+                                    let s = match &p.value {
+                                        Expr::Str(s) => s.clone(),
+                                        other => self.css_val(other, ""),
+                                    };
+                                    if !s.trim().is_empty() {
+                                        seen += 1;
+                                        if !is_metric_str(&s) { all_num = false; }
+                                    }
+                                }
+                            }
+                        }
+                        seen > 0 && all_num
+                    })
+                    .collect();
                 let thead = if !cols.is_empty() {
                     let ths = cols
                         .iter()
                         .enumerate()
                         .map(|(idx, c)| {
+                            let nc = if num_cols.get(idx).copied().unwrap_or(false) { " sc-num" } else { "" };
                             if sortable {
-                                format!("<th data-sc-sort-col=\"{idx}\" aria-sort=\"none\" class=\"sc-th-sort\">{c} <span class=\"sc-sort-ind\">↕</span></th>")
+                                format!("<th data-sc-sort-col=\"{idx}\" aria-sort=\"none\" class=\"sc-th-sort{nc}\">{c} <span class=\"sc-sort-ind\">↕</span></th>")
+                            } else if !nc.is_empty() {
+                                format!("<th class=\"sc-num\">{c}</th>")
                             } else {
                                 format!("<th>{c}</th>")
                             }
@@ -1612,72 +1658,100 @@ impl<'a> Codegen<'a> {
                 for ch in &node.children {
                     if ch.kind == "tr" {
                         let mut tds = String::new();
-                        for p in &ch.props {
-                            let val = match &p.value {
+                        for (cidx, p) in ch.props.iter().enumerate() {
+                            let (_raw_txt, inner_html) = match &p.value {
                                 Expr::Str(s) => {
                                     let (t, mb) = self.render_text(s);
                                     if let Some((id, expr)) = mb {
                                         self.bindings.push(Binding { id: id.clone(), attr: "text", expr });
-                                        format!("<span class=\"sc-cell-tx\" data-sc-id=\"{id}\">{t}</span>")
+                                        (s.clone(), format!("<span data-sc-id=\"{id}\">{t}</span>"))
                                     } else {
-                                        format!("<span class=\"sc-cell-tx\">{t}</span>")
+                                        (s.clone(), t)
                                     }
                                 }
-                                other => format!("<span class=\"sc-cell-tx\">{}</span>", html_escape(&self.css_val(other, ""))),
+                                other => {
+                                    let v = self.css_val(other, "");
+                                    (v.clone(), html_escape(&v))
+                                }
                             };
+                            let num_cls = if num_cols.get(cidx).copied().unwrap_or(false) { " class=\"sc-num\"" } else { "" };
                             if is3d {
-                                tds.push_str(&format!("<td data-sc-cell=\"1\"><div class=\"sc-cell-in\">{val}</div></td>"));
+                                tds.push_str(&format!("<td data-sc-cell=\"1\"{num_cls}><div class=\"sc-cell-in\"><span class=\"sc-cell-tx\">{inner_html}</span></div></td>"));
                             } else {
-                                tds.push_str(&format!("<td>{val}</td>"));
+                                tds.push_str(&format!("<td{num_cls}>{inner_html}</td>"));
                             }
                         }
                         rows_html.push_str(&format!("<tr>{tds}</tr>"));
                     }
                 }
+                let light_pal = self.is_light();
+                let (def_bg, def_cell_bg, def_bd, def_th, def_fg, def_row_hov, def_wall) = if light_pal {
+                    ("rgba(255,255,255,.88)", "rgba(15,23,42,.03)", "rgba(15,23,42,.12)", "#475569", "#0F172A", "rgba(15,23,42,.04)", "#CBD5E1")
+                } else {
+                    ("rgba(15,23,42,.82)", "rgba(255,255,255,.04)", "rgba(255,255,255,.12)", "#CBD5E1", "#F1F5F9", "rgba(255,255,255,.05)", "#0a1422")
+                };
+                let tbg = custom_bg.as_deref().unwrap_or(def_bg);
+                let tfg = custom_fg.as_deref().unwrap_or(def_fg);
+                let tbd = custom_bd.as_deref().unwrap_or(def_bd);
+                let trad = custom_rad.as_deref().unwrap_or(if is3d { "18px" } else { "14px" });
+                let tpad = custom_pad.as_deref().unwrap_or(if is3d { "13px 15px" } else { "14px 18px" });
+                let mot = self.motion_attrs(node);
                 if is3d {
-                    let wall = make_slab_extrusion(depth, "#0a1422", &accent);
+                    let wall = make_slab_extrusion(depth, def_wall, &accent);
                     let cell_hover_xf = match cell_mode {
-                        "shrink" => "perspective(900px) translateZ(calc(-30px * var(--sc-depth,1))) scale(calc(1 - 0.16 * var(--sc-depth,1)))",
-                        "float" => "perspective(900px) translateZ(calc(32px * var(--sc-depth,1))) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(calc(1 + 0.06 * var(--sc-depth,1)))",
-                        _ => "perspective(900px) translateZ(calc(52px * var(--sc-depth,1))) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(calc(1 + 0.18 * var(--sc-depth,1)))",
+                        "shrink" => "perspective(900px) translateZ(calc(-24px * var(--sc-depth,1))) scale(calc(1 - 0.10 * var(--sc-depth,1)))",
+                        "float" => "perspective(900px) translateZ(calc(24px * var(--sc-depth,1))) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(calc(1 + 0.04 * var(--sc-depth,1)))",
+                        _ => "perspective(900px) translateZ(calc(34px * var(--sc-depth,1))) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(calc(1 + 0.08 * var(--sc-depth,1)))",
                     };
-                    let cell_hover_visual = match cell_mode {
-                        "shrink" => format!("background:rgba(4,7,14,.96);border-color:{accent};box-shadow:inset 0 10px 24px rgba(0,0,0,.85),0 0 0 1px rgba(129,140,248,.45)"),
-                        _ => format!("background:rgba(18,32,48,.98);border-color:{accent};box-shadow:0 24px 52px rgba(0,0,0,.68),0 0 30px rgba(94,234,212,.32)"),
-                    };
+                    let cell_bg = custom_bg.as_deref().unwrap_or(def_cell_bg);
+                    let cell_hover_visual = format!(
+                        "background:{tbg};border-color:{accent};box-shadow:0 16px 36px rgba(15,23,42,.18),0 0 24px color-mix(in srgb, {accent} 28%, transparent)"
+                    );
                     let tx_hover_xf = match cell_mode {
-                        "shrink" => "translateZ(calc(-10px * var(--sc-depth,1))) scale(0.86)",
-                        _ => "translateZ(calc(24px * var(--sc-depth,1))) scale(1.08)",
+                        "shrink" => "translateZ(calc(-8px * var(--sc-depth,1))) scale(0.92)",
+                        _ => "translateZ(calc(14px * var(--sc-depth,1))) scale(1.04)",
                     };
                     self.css_rules.push(format!(
-                        ".{cls}{{width:100%;border-radius:22px;background:rgba(13,19,32,.88);border:1px solid rgba(255,255,255,.14);padding:12px;transform-style:preserve-3d;transform:perspective(1200px) rotateX(calc(var(--rx,4deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-3deg) * var(--sc-depth,1)));box-shadow:{wall};will-change:transform;transition:transform .28s cubic-bezier(.2,1.25,.3,1)}}\
-.{cls} table{{width:100%;border-collapse:separate;border-spacing:8px 10px;transform-style:preserve-3d}}\
-.{cls} th{{text-align:left;padding:10px 14px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#93A0B8;font-weight:700}}\
+                        ".{cls}{{width:100%;border-radius:{trad};background:{tbg};color:{tfg};border:1px solid {tbd};padding:12px;transform-style:preserve-3d;transform:perspective(1200px) rotateX(calc(var(--rx,3deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-2deg) * var(--sc-depth,1)));box-shadow:{wall};will-change:transform;transition:transform .28s cubic-bezier(.2,1.25,.3,1)}}\
+.{cls} table{{width:100%;border-collapse:separate;border-spacing:6px 8px;transform-style:preserve-3d;background:transparent}}\
+.{cls} th{{text-align:left;padding:10px 14px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:{def_th};font-weight:700}}\
 .{cls} .sc-th-sort{{cursor:pointer;user-select:none;white-space:nowrap}}.{cls} .sc-sort-ind{{opacity:.5;font-size:10px;margin-left:4px}}.{cls} th[aria-sort=ascending] .sc-sort-ind,.{cls} th[aria-sort=descending] .sc-sort-ind{{opacity:1;color:{accent}}}\
-.{cls} tbody tr{{transform-style:preserve-3d}}\
+.{cls} tbody tr{{transform-style:preserve-3d;background:transparent}}\
 .{cls} td{{position:relative;padding:0;background:transparent;border:0;transform-style:preserve-3d;cursor:default}}\
-.{cls} td .sc-cell-in{{padding:15px 16px;font-size:14.5px;color:#EAF0FA;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);transform-style:preserve-3d;transform-origin:center center;transition:transform .28s cubic-bezier(.18,1.35,.32,1),background .2s ease,box-shadow .26s ease,border-color .2s ease;will-change:transform}}\
-.{cls} td .sc-cell-tx{{display:inline-block;transition:transform .28s cubic-bezier(.18,1.35,.32,1),color .2s ease,opacity .2s ease;transform-origin:left center}}\
+.{cls} th.sc-num,.{cls} td.sc-num .sc-cell-in{{text-align:right;font-variant-numeric:tabular-nums}}\
+.{cls} td .sc-cell-in{{padding:{tpad};font-size:14.5px;color:{tfg};border-radius:12px;background:{cell_bg};border:1px solid {tbd};transform-style:preserve-3d;transform-origin:center center;transition:transform .26s cubic-bezier(.18,1.3,.32,1),background .2s ease,box-shadow .24s ease,border-color .2s ease;will-change:transform}}\
+.{cls} td .sc-cell-tx{{display:inline-block;transition:transform .26s cubic-bezier(.18,1.3,.32,1),color .2s ease;transform-origin:center center}}\
 .{cls} td:hover{{z-index:18}}\
 .{cls} td:hover .sc-cell-in{{transform:{cell_hover_xf};{cell_hover_visual}}}\
-.{cls} td:hover .sc-cell-tx{{transform:{tx_hover_xf};color:#fff}}\
-.{cls} td:first-child .sc-cell-in{{font-weight:700;color:#fff}}\
-.{cls} td:last-child .sc-cell-in{{color:{accent};font-weight:700}}"
+.{cls} td:hover .sc-cell-tx{{transform:{tx_hover_xf};color:{tfg}}}\
+.{cls} td:first-child .sc-cell-in{{font-weight:700;color:{tfg}}}\
+.{cls} td:last-child .sc-cell-in{{color:{accent};font-weight:600}}\
+[data-sc-hdr-theme=light] .{cls}{{background:rgba(255,255,255,.92);color:#0F172A;border-color:rgba(15,23,42,.12)}}[data-sc-hdr-theme=light] .{cls} th{{color:#475569}}[data-sc-hdr-theme=light] .{cls} td .sc-cell-in,[data-sc-hdr-theme=light] .{cls} td:first-child .sc-cell-in{{color:#0F172A;background:rgba(15,23,42,.03);border-color:rgba(15,23,42,.09)}}"
                     ));
-                    let mot = self.motion_attrs(node);
                     format!("<div class=\"{cls}\" data-sc-3d=\"slab\" data-sc-tilt=\"{tilt}\"{sort_attr}{search_attr}{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
                 } else {
-                    let mot = self.motion_attrs(node);
-                    let (tbg, tbd, thbg, thc, ttd, tfc) = if self.is_light() {
-                        ("#FFFFFF", "#E2E8F0", "#F8FAFC", "#475569", "#F1F5F9", "#0F172A")
-                    } else {
-                        ("rgba(13,19,32,.86)", "rgba(255,255,255,.14)", "rgba(15,23,42,.92)", "#CBD5E1", "rgba(255,255,255,.08)", "#F1F5F9")
+                    let (wrap_bg, wrap_bd, wrap_rad, th_bg, stripe_css) = match variant {
+                        "cards" => (tbg, format!("1px solid {tbd}"), trad, def_row_hov, String::new()),
+                        "striped" => (tbg, format!("1px solid {tbd}"), trad, def_row_hov, format!(".{cls} tbody tr:nth-child(even){{background:{def_row_hov}}}")),
+                        _ => (custom_bg.as_deref().unwrap_or("transparent"), "0".to_string(), "0", "transparent", String::new()),
                     };
+                    let th_bd = if variant == "minimal" { format!("border-bottom:1.5px solid {tbd};") } else { format!("border-bottom:1px solid {tbd};") };
                     self.css_rules.push(format!(
-                        ".{cls}{{width:100%;overflow-x:auto;border-radius:14px;border:1px solid {tbd};background:{tbg};color:{tfc}}}.{cls} table{{width:100%;border-collapse:collapse;background:transparent}}.{cls} thead{{background:{thbg}}}.{cls} tbody tr{{background:transparent}}.{cls} th,.{cls} td{{text-align:left;padding:12px 16px;border-bottom:1px solid {ttd};background:transparent;color:{tfc}}}.{cls} tbody tr:last-child td{{border-bottom:0}}.{cls} th{{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:{thc};font-weight:700}}.{cls} .sc-th-sort{{cursor:pointer;user-select:none;white-space:nowrap}}.{cls} .sc-sort-ind{{opacity:.45;font-size:10px;margin-left:4px}}.{cls} th[aria-sort=ascending] .sc-sort-ind,.{cls} th[aria-sort=descending] .sc-sort-ind{{opacity:1;color:{}}}",
-                        self.theme_get("accent", "#2563EB")
+                        ".{cls}{{width:100%;overflow-x:auto;border-radius:{wrap_rad};border:{wrap_bd};background:{wrap_bg};color:{tfg}}}\
+.{cls} table{{width:100%;border-collapse:collapse;background:transparent}}\
+.{cls} thead{{background:{th_bg}}}\
+.{cls} tbody tr{{background:transparent;transition:background .15s ease}}\
+.{cls} tbody tr:hover{{background:{def_row_hov}}}\
+{stripe_css}\
+.{cls} th,.{cls} td{{text-align:left;padding:{tpad};border-bottom:1px solid {tbd};background:transparent;color:{tfg};font-size:15px;font-variant-numeric:tabular-nums}}\
+.{cls} tbody tr:last-child td{{border-bottom:0}}\
+.{cls} th{{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:{def_th};font-weight:700;{th_bd}}}\
+.{cls} th.sc-num,.{cls} td.sc-num{{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}}\
+.{cls} td:first-child{{font-weight:600}}\
+.{cls} .sc-th-sort{{cursor:pointer;user-select:none;white-space:nowrap}}.{cls} .sc-sort-ind{{opacity:.45;font-size:10px;margin-left:4px}}.{cls} th[aria-sort=ascending] .sc-sort-ind,.{cls} th[aria-sort=descending] .sc-sort-ind{{opacity:1;color:{accent}}}\
+[data-sc-hdr-theme=light] .{cls}{{color:#0F172A;border-color:rgba(15,23,42,.12)}}[data-sc-hdr-theme=light] .{cls} th{{color:#475569;border-color:rgba(15,23,42,.16)}}[data-sc-hdr-theme=light] .{cls} td{{color:#0F172A;border-color:rgba(15,23,42,.10)}}[data-sc-hdr-theme=light] .{cls} tbody tr:hover{{background:rgba(15,23,42,.04)}}"
                     ));
-                    format!("<div class=\"{cls}\"{sort_attr}{search_attr}{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
+                    format!("<div class=\"{cls}\" data-sc-table-variant=\"{variant}\"{sort_attr}{search_attr}{data_id_attr}{mot}><table>{thead}<tbody>{rows_html}</tbody></table></div>")
                 }
             }
             "text" => {
@@ -4240,15 +4314,16 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         ""
     };
 
+    let theme_accent = cg.theme_get("accent", if cg.is_light() { "#2563EB" } else { "#60A5FA" });
     let acc_body_col = if cg.is_light() { "#475569" } else { "#a8b4cb" };
     let body_bg_css = if cg.is_light() {
         format!("background:{bg};")
     } else {
-        format!("background:radial-gradient(ellipse 80% 55% at 50% -10%,rgba(94,234,212,.14),transparent 65%),{bg};")
+        format!("background:radial-gradient(ellipse 80% 55% at 50% -10%,color-mix(in srgb, {theme_accent} 16%, transparent),transparent 65%),{bg};")
     };
     let theme_switch_css = "html[data-maxel-theme=dark],html[data-maxel-theme=dark] body{background:#0B1120!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header,html[data-maxel-theme=dark] footer{background:rgba(15,23,42,.92)!important;border-color:rgba(148,163,184,.22)!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header p,html[data-maxel-theme=dark] header a:not(.sc-link-btn),html[data-maxel-theme=dark] footer p,html[data-maxel-theme=dark] footer a:not(.sc-link-btn){color:#F1F5F9!important}html[data-maxel-theme=dark] article,html[data-maxel-theme=dark] .sc-prose,html[data-maxel-theme=dark] .sc-prose p,html[data-maxel-theme=dark] .sc-prose li,html[data-maxel-theme=dark] .sc-prose h1,html[data-maxel-theme=dark] .sc-prose h2,html[data-maxel-theme=dark] .sc-prose h3,html[data-maxel-theme=dark] .sc-prose h4{color:#E2E8F0!important}html[data-maxel-theme=dark] article:not(.sc-prose){background:#111A2E!important;border-color:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] article:not(.sc-prose) h1,html[data-maxel-theme=dark] article:not(.sc-prose) h2,html[data-maxel-theme=dark] article:not(.sc-prose) h3,html[data-maxel-theme=dark] article:not(.sc-prose) h4,html[data-maxel-theme=dark] article:not(.sc-prose) h5,html[data-maxel-theme=dark] article:not(.sc-prose) h6{color:#F1F5F9!important}html[data-maxel-theme=dark] article:not(.sc-prose) p{color:#CBD5E1!important}html[data-maxel-theme=dark] hr{border-color:rgba(148,163,184,.22)!important;background:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] .sc-prose code{background:rgba(148,163,184,.18)!important;color:#E2E8F0!important}html[data-maxel-theme=dark] .sc-prose blockquote{background:rgba(30,41,59,.7)!important;color:#CBD5E1!important}html[data-maxel-theme=dark] .sc-theme-toggle{background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.22)!important;color:#F8FAFC!important}html[data-maxel-theme=light],html[data-maxel-theme=light] body{background:#FFFFFF!important;color:#0F172A!important}html[data-maxel-theme=light] header,html[data-maxel-theme=light] footer{background:rgba(255,255,255,.94)!important;border-color:#E2E8F0!important;color:#0F172A!important}.sc-for-empty{grid-column:1/-1;padding:28px 20px;text-align:center;border:1px dashed rgba(100,116,139,.4);border-radius:14px;color:#64748B;font-size:14.5px}.sc-for-skel{height:110px;border-radius:14px;background:linear-gradient(90deg,rgba(148,163,184,.14),rgba(148,163,184,.28),rgba(148,163,184,.14));background-size:200% 100%;animation:scSkel 1.2s ease-in-out infinite}@keyframes scSkel{from{background-position:200% 0}to{background-position:-200% 0}}";
     let ui3d_css = format!(
-        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}.sc-cue-line{{width:1.5px;height:36px;background:linear-gradient(to bottom,currentColor,transparent);animation:scCue 1.8s ease-in-out infinite}}@keyframes scCue{{0%,100%{{transform:scaleY(.65);opacity:.45}}50%{{transform:scaleY(1);opacity:1}}}}header a.is-active,nav a.is-active{{opacity:1!important;background:rgba(255,255,255,.16);border-radius:999px}}.sc-cursor{{position:fixed;top:0;left:0;width:28px;height:28px;border-radius:999px;border:1.5px solid rgba(255,255,255,.72);mix-blend-mode:difference;pointer-events:none;z-index:9999;will-change:transform;transition:border-color .18s}}[data-sc-reveal-at]{{opacity:0;transform:translateY(22px) scale(.97);transition:opacity .48s ease,transform .56s cubic-bezier(.22,1,.36,1)}}[data-sc-reveal-at].sc-pin-on{{opacity:1;transform:none}}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}html.sc-js [data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}html.sc-js [data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}html.sc-js [data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}.sc-cue-line{{width:1.5px;height:36px;background:linear-gradient(to bottom,currentColor,transparent);animation:scCue 1.8s ease-in-out infinite}}@keyframes scCue{{0%,100%{{transform:scaleY(.65);opacity:.45}}50%{{transform:scaleY(1);opacity:1}}}}header a.is-active,nav a.is-active{{opacity:1!important;background:rgba(255,255,255,.16);border-radius:999px}}.sc-cursor{{position:fixed;top:0;left:0;width:28px;height:28px;border-radius:999px;border:1.5px solid rgba(255,255,255,.72);mix-blend-mode:difference;pointer-events:none;z-index:9999;will-change:transform;transition:border-color .18s}}[data-sc-reveal-at]{{opacity:0;transform:translateY(22px) scale(.97);transition:opacity .48s ease,transform .56s cubic-bezier(.22,1,.36,1)}}[data-sc-reveal-at].sc-pin-on{{opacity:1;transform:none}}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}html.sc-js [data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}html.sc-js [data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}html.sc-js [data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:var(--sc-accent,#2563EB);color:#fff;border-color:var(--sc-accent,#2563EB)}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px color-mix(in srgb, var(--sc-accent,#2563EB) 24%, transparent)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:var(--sc-accent,#2563EB);color:#fff}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
 [data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
 [data-sc-enter].sc-entered{{opacity:1}}\
 [data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\
@@ -4278,7 +4353,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
 @keyframes scOrbitArc{{0%{{translate:0 0;rotate:0deg}}25%{{translate:16px -14px;rotate:2deg}}50%{{translate:0 -22px;rotate:0deg}}75%{{translate:-16px -14px;rotate:-2deg}}100%{{translate:0 0;rotate:0deg}}}}"
     );
     let css = format!(
-        "*,*::before,*::after{{box-sizing:border-box}}:root{{--sc-depth:1}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}{body_bg_css}-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
+        "*,*::before,*::after{{box-sizing:border-box}}:root{{--sc-depth:1;--sc-accent:{theme_accent}}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}{body_bg_css}-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
         cg.css_rules.join("\n")
     );
     files.push(("app.css".into(), css.clone()));
@@ -4313,7 +4388,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       const title = this.getAttribute("title") || "Product";
       const price = this.getAttribute("price") || "";
       const currency = this.getAttribute("currency") || "";
-      const accent = this.getAttribute("accent") || "#5EEAD4";
+      const accent = this.getAttribute("accent") || "var(--sc-accent,#2563EB)";
       const src = this.getAttribute("src") || "";
       const href = this.getAttribute("href") || "#";
       const wrap = document.createElement("article");
@@ -5599,7 +5674,7 @@ __STAGES__
       canvas.remove();
       const fb = document.createElement("div");
       fb.style.cssText = "position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#cbd5e1;font-size:14px;pointer-events:none";
-      fb.innerHTML = "<div><strong style=\"color:#5EEAD4;display:block;margin-bottom:6px\">Fallback 2D Mode</strong>This browser disabled WebGL2 — all UI controls still work.</div>";
+      fb.innerHTML = "<div><strong style=\"color:var(--sc-accent,#2563EB);display:block;margin-bottom:6px\">Fallback 2D Mode</strong>This browser disabled WebGL2 — all UI controls still work.</div>";
       host.appendChild(fb);
       return;
     }
