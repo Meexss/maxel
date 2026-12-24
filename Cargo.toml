@@ -1,6 +1,6 @@
 [package]
 name = "maxel"
-version = "0.15.0"
+version = "1.0.0"
 edition = "2024"
 description = "Universal AI-native web language compiling simple sites, Bootstrap/Tailwind/Chart.js apps, and optional 3D scenes to clean static HTML, CSS, and JS."
 license = "MIT"
@@ -12,7 +12,7 @@ categories = ["compilers", "web-programming"]
 exclude = ["dist*", ".github"]
 
 [lib]
-name = "maxel"
+name = "maxel_core"
 path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 

@@ -2209,7 +2209,52 @@ fn build_analytics_cfg(program: &Program) -> (bool, String) {
 }
 
 pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &str) -> Result<BuildStats, String> {
+    let (files, stats) = build_bundle_with_backend(program, backend)?;
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create output dir: {e}"))?;
+    for (rel, content) in files {
+        let target = out_dir.join(&rel);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        fs::write(&target, content).map_err(|e| e.to_string())?;
+    }
+    Ok(stats)
+}
+
+#[allow(dead_code)]
+pub fn compile_inline_html(program: &Program) -> Result<String, String> {
+    let (files, _stats) = build_bundle_with_backend(program, "auto")?;
+    let get = |name: &str| files.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or("");
+    let mut html = get("index.html").to_string();
+    let css = get("app.css");
+    let js = get("app.js");
+    html = html.replace(
+        "<link rel=\"stylesheet\" href=\"app.css\">",
+        &format!("<style>{css}</style>"),
+    );
+    html = html.replace(
+        "<script src=\"app.js\" defer></script>",
+        &format!("<script>{js}</script>"),
+    );
+    let mini = get("mini3d.js");
+    if !mini.is_empty() {
+        html = html.replace(
+            "<script src=\"mini3d.js\" defer></script>",
+            &format!("<script>{mini}</script>"),
+        );
+    }
+    let stage = get("stage.js");
+    if !stage.is_empty() {
+        html = html.replace(
+            "<script src=\"stage.js\" defer></script>",
+            &format!("<script>{stage}</script>"),
+        );
+    }
+    Ok(html)
+}
+
+fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(String, String)>, BuildStats), String> {
+    let mut files: Vec<(String, String)> = Vec::new();
     if program.pages.is_empty() {
         return Err("No page declared".into());
     }
@@ -3078,12 +3123,9 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
         let page_title = page.props.iter().find(|p| p.name == "title").and_then(|p| if let Expr::Str(s) = &p.value { Some(s.clone()) } else { None }).unwrap_or_else(|| title.to_string());
         let page_desc = page.props.iter().find(|p| p.name == "description").and_then(|p| if let Expr::Str(s) = &p.value { Some(s.clone()) } else { None }).unwrap_or_else(|| desc.to_string());
         rendered_pages.push((page.route.clone(), html_rel, js_rel, rel_prefix, body_html, page_title, page_desc));
-        let js_out = out_dir.join(rendered_pages.last().unwrap().2.as_str());
-        if let Some(parent) = js_out.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(&js_out, &js).map_err(|e| e.to_string())?;
+        let js_out = rendered_pages.last().unwrap().2.clone();
         js_bytes += js.len();
+        files.push((js_out, js));
 
         if let Some(b) = base_url {
             if page.route != "/404" && page.route != "/404.html" {
@@ -3123,12 +3165,8 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
             html_escape(ptitle),
             html_escape(pdesc)
         );
-        let html_out = out_dir.join(html_rel);
-        if let Some(parent) = html_out.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(&html_out, &html).map_err(|e| e.to_string())?;
         html_bytes += html.len();
+        files.push((html_rel.clone(), html));
     }
 
     if !sitemap_urls.is_empty() {
@@ -3139,7 +3177,7 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
         let sm = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{entries}</urlset>\n"
         );
-        fs::write(out_dir.join("sitemap.xml"), sm).map_err(|e| e.to_string())?;
+        files.push(("sitemap.xml".into(), sm));
     }
 
     let body_extra = if cg.has_fullscreen_stage { "overflow:hidden;height:100vh;" } else { "" };
@@ -3189,7 +3227,7 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
         "*,*::before,*::after{{box-sizing:border-box}}:root{{--sc-depth:1}}html{{scroll-behavior:smooth;background:{bg};color:{fg};font-family:{font}}}body{{margin:0;min-height:100vh;{body_extra}{body_bg_css}-webkit-font-smoothing:antialiased}}{ui3d_css}{stage_css}\n{}\n@media(prefers-reduced-motion:reduce){{*,*::before,*::after{{animation-duration:.01ms!important;transition-duration:.01ms!important}}}}\n",
         cg.css_rules.join("\n")
     );
-    fs::write(out_dir.join("app.css"), &css).map_err(|e| e.to_string())?;
+    files.push(("app.css".into(), css.clone()));
 
     // Framework-agnostic Web Components (<maxel-app> & <maxel-product>) for Shopify/WooCommerce/Tilda/React/Vue/HTML
     let embed_js = format!(
@@ -3236,10 +3274,10 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
 }})();
 "##
     );
-    fs::write(out_dir.join("maxel-embed.js"), &embed_js).map_err(|e| e.to_string())?;
+    files.push(("maxel-embed.js".into(), embed_js));
     let mut stage_bytes = 0usize;
     if has_mini3d {
-        fs::write(out_dir.join("mini3d.js"), MINI3D_RUNTIME_JS).map_err(|e| e.to_string())?;
+        files.push(("mini3d.js".into(), MINI3D_RUNTIME_JS.to_string()));
         stage_bytes += MINI3D_RUNTIME_JS.len();
     }
     if has_stage {
@@ -3313,10 +3351,10 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
             .join(",\n");
         let stage_js = STAGE_RUNTIME_JS.replace("__STAGES__", &stage_configs);
         stage_bytes += stage_js.len();
-        fs::write(out_dir.join("stage.js"), &stage_js).map_err(|e| e.to_string())?;
+        files.push(("stage.js".into(), stage_js));
     }
 
-    Ok(BuildStats { html_bytes, css_bytes: css.len(), js_bytes, stage_bytes, stage_count: cg.stages.len(), page_count: rendered_pages.len(), mini3d_count: cg.mini3d_count })
+    Ok((files, BuildStats { html_bytes, css_bytes: css.len(), js_bytes, stage_bytes, stage_count: cg.stages.len(), page_count: rendered_pages.len(), mini3d_count: cg.mini3d_count }))
 }
 
 fn is_css_func(s: &str) -> bool {

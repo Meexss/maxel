@@ -82,6 +82,46 @@ pub extern "C" fn maxel_result_len() -> usize {
     LAST_RESULT.lock().map(|g| g.len()).unwrap_or(0)
 }
 
+pub fn compile_source_html(src: &str) -> Result<String, String> {
+    let tokens = lexer::tokenize(src).map_err(|e| format!("{}:{}: {}", e.span.line, e.span.col, e.message))?;
+    let prog = parser::Parser::new(tokens)
+        .parse_program()
+        .map_err(|e| format!("{}:{}: {}", e.span.line, e.span.col, e.message))?;
+    let diags = checker::check_program(&prog);
+    if let Some(err) = diags.iter().find(|d| d.severity == "error") {
+        return Err(format!("{}:{}: {}", err.line, err.col, err.message));
+    }
+    codegen::compile_inline_html(&prog)
+}
+
+/// Compiles a UTF-8 `.maxel` source string directly to a self-contained HTML preview.
+/// Returns `0` on success (HTML in result buffer), `1` on error (message in result buffer).
+#[unsafe(no_mangle)]
+pub extern "C" fn maxel_compile_html(ptr: *const u8, len: usize) -> i32 {
+    if ptr.is_null() {
+        set_result(b"Null source pointer".to_vec());
+        return 1;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let src = match std::str::from_utf8(slice) {
+        Ok(s) => s,
+        Err(_) => {
+            set_result(b"Source is not valid UTF-8".to_vec());
+            return 1;
+        }
+    };
+    match compile_source_html(src) {
+        Ok(html) => {
+            set_result(html.into_bytes());
+            0
+        }
+        Err(msg) => {
+            set_result(msg.into_bytes());
+            1
+        }
+    }
+}
+
 /// Validates a UTF-8 `.maxel` source string using the real Rust compiler.
 /// Returns `0` when valid (no errors), `1` when errors were found.
 #[unsafe(no_mangle)]

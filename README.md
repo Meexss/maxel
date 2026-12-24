@@ -111,8 +111,8 @@ cargo build --release
 - [x] APIs, forms & zero-GTM analytics (v0.14): `api` endpoints with retries, JSON `form` (`on success`/`on error`), `drawer`, live `search`/`sort`, built-in Analytics Inspector (`Ctrl+Shift+A` / `?maxel-stats`)
 - [x] `maxel init --template web|bootstrap|blog|3d` & VS Code / Cursor extension (`editors/vscode/`)
 - [x] Optional 3D module: WebGL2 PBR, `.glb` loader, procedural `assembly`, `mini3d`, `2D ↔ 3D` depth engine
-- [x] Zero-dependency Rust WASM checker in [play/index.html](play/index.html) (`play/maxel.wasm`, 186.8 KB) & `maxel snap` headless screenshot verification (v0.15)
-- [ ] `crates.io` publication (`cargo install maxel`)
+- [x] Full zero-dependency Rust WASM compiler in [play/index.html](play/index.html) (`maxel_check_json` + `maxel_compile_html`) & `maxel snap` headless verification (v1.0)
+- [ ] `crates.io` publication (`cargo install maxel` — packaging verified, ready for `cargo login && cargo publish`)
 
 ## License & Community
 

@@ -36,7 +36,8 @@
         <input id="depthCtrl" type="range" min="0" max="1.6" step="0.05" value="1" style="width:86px;accent-color:#5EEAD4;cursor:pointer">
         <span style="color:#5EEAD4">3D</span>
       </label>
-      <button class="btn primary" data-preset="ecom">E-Com 3D</button>
+      <button class="btn primary" data-preset="web2d">2D App</button>
+      <button class="btn" data-preset="ecom">E-Com 3D</button>
       <button class="btn" data-preset="ui3d">3D UI</button>
       <button class="btn" data-preset="table">Ячейки 3D</button>
       <button class="btn" id="copyPrompt">Промпт ИИ</button>
@@ -58,6 +59,44 @@
   <script>
   (() => {
     const PRESETS = {
+      web2d: `meta {
+  title: "Maxel 2D Web App"
+}
+
+theme {
+  preset: "light"
+}
+
+analytics {
+  storage: true
+  vitals: true
+  overlay: true
+}
+
+page "/" {
+  state clicks = 0
+  state query = ""
+
+  header (sticky: top, bg: #FFFFFF, border: #E2E8F0, pad: (14, 24), justify: between) {
+    text "Maxel App" (weight: 800, size: 17, color: theme.fg)
+    row (gap: 8) {
+      button "Analytics" (bg: #F1F5F9, color: theme.fg, border: #CBD5E1, pad: (8, 12), radius: 9, analytics: open)
+      button "Clicks: {clicks}" (bg: theme.accent, color: #FFFFFF, pad: (8, 14), radius: 9, track: "header_click", on click { clicks += 1 })
+    }
+  }
+
+  section main (pad: 36, gap: 18, maxWidth: 860) {
+    badge "PURE 2D · 0 B WEBGL" (bg: #EFF6FF, color: #1D4ED8, radius: 999)
+    heading "Simple web, compiled in WASM" (level: 1, size: 32..44, weight: 800, color: theme.fg)
+    text "Real Rust compiler running inside your browser tab — zero npm, zero servers, zero Google Tag Manager." (color: theme.muted, size: 16)
+    input "Filter table" (type: search, bind: query, placeholder: "Type name or team...")
+    table (cols: ("Member", "Team", "Latency"), sortable: true, search: query) {
+      tr ("Elena Smirnova", "Product", "42 ms")
+      tr ("Alexei Morozov", "Systems", "18 ms")
+      tr ("Sofia Lindqvist", "Design", "65 ms")
+    }
+  }
+}`,
       ecom: `meta {
   title: "Maxel Spatial E-Commerce"
 }
@@ -334,16 +373,18 @@ upd();
         const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
         const ex = instance.exports;
         const enc = new TextEncoder(), dec = new TextDecoder();
+        const callWasm = (fn, src) => {
+          const bytes = enc.encode(src);
+          const ptr = ex.maxel_alloc(bytes.length);
+          new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+          const code = ex[fn](ptr, bytes.length);
+          ex.maxel_free(ptr, bytes.length);
+          const rptr = ex.maxel_result_ptr(), rlen = ex.maxel_result_len();
+          return { code, text: dec.decode(new Uint8Array(ex.memory.buffer, rptr, rlen)) };
+        };
         wasmApi = {
-          checkJson(src) {
-            const bytes = enc.encode(src);
-            const ptr = ex.maxel_alloc(bytes.length);
-            new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
-            ex.maxel_check_json(ptr, bytes.length);
-            ex.maxel_free(ptr, bytes.length);
-            const rptr = ex.maxel_result_ptr(), rlen = ex.maxel_result_len();
-            return JSON.parse(dec.decode(new Uint8Array(ex.memory.buffer, rptr, rlen)));
-          }
+          checkJson: (src) => JSON.parse(callWasm("maxel_check_json", src).text),
+          compileHtml: (src) => callWasm("maxel_compile_html", src),
         };
         render();
       } catch (_) {}
@@ -351,28 +392,43 @@ upd();
 
     const render = () => {
       try {
+        const t0 = performance.now();
+        let html = "";
+        let ms = 0;
+        let check = null;
+        if (wasmApi) {
+          check = wasmApi.checkJson(codeEl.value);
+          const errs = (check.diagnostics || []).filter(d => d.severity === "error");
+          const warns = (check.diagnostics || []).filter(d => d.severity === "warning");
+          if (errs.length) {
+            metrics.textContent = `${(performance.now() - t0).toFixed(1)} ms · WASM`;
+            status.textContent = `✗ [Rust WASM] ${errs[0].line}:${errs[0].col} ${errs[0].message}`;
+            status.className = "status err";
+            return;
+          }
+          const built = wasmApi.compileHtml(codeEl.value);
+          ms = performance.now() - t0;
+          if (built.code === 0) {
+            html = built.text;
+            lastHtml = html;
+            preview.srcdoc = html;
+            metrics.textContent = `${ms.toFixed(1)} ms · ${(html.length / 1024).toFixed(1)} KB · WASM`;
+            status.textContent = warns.length
+              ? `✓ [Rust WASM] Compiled (${warns.length} warn: ${warns[0].message})`
+              : "✓ [Rust WASM] Compiled real HTML/CSS/JS — 0 errors, 0 warnings";
+            status.className = "status";
+            return;
+          }
+          status.textContent = `✗ [Rust WASM] ${built.text}`;
+          status.className = "status err";
+          return;
+        }
         const res = compileMaxel(codeEl.value);
         lastHtml = res.html;
         preview.srcdoc = res.html;
-        metrics.textContent = `${res.ms.toFixed(1)} ms · ${(res.html.length / 1024).toFixed(1)} KB${wasmApi ? " · WASM" : ""}`;
-        if (wasmApi) {
-          const chk = wasmApi.checkJson(codeEl.value);
-          const errs = (chk.diagnostics || []).filter(d => d.severity === "error");
-          const warns = (chk.diagnostics || []).filter(d => d.severity === "warning");
-          if (errs.length) {
-            status.textContent = `✗ [Rust WASM] ${errs[0].line}:${errs[0].col} ${errs[0].message}`;
-            status.className = "status err";
-          } else if (warns.length) {
-            status.textContent = `✓ [Rust WASM] OK (${warns.length} warn: ${warns[0].message})`;
-            status.className = "status";
-          } else {
-            status.textContent = "✓ [Rust WASM] OK — 0 errors, 0 warnings";
-            status.className = "status";
-          }
-        } else {
-          status.textContent = "✓ OK — собрано мгновенно прямо в браузере";
-          status.className = "status";
-        }
+        metrics.textContent = `${res.ms.toFixed(1)} ms · ${(res.html.length / 1024).toFixed(1)} KB`;
+        status.textContent = "✓ OK — собрано мгновенно прямо в браузере";
+        status.className = "status";
       } catch (err) {
         status.textContent = "✗ " + err.message;
         status.className = "status err";
@@ -401,7 +457,7 @@ upd();
       status.textContent = "✓ Промпт для ИИ скопирован в буфер обмена!";
     };
     codeEl.addEventListener("input", () => { clearTimeout(window._mxT); window._mxT = setTimeout(render, 120); });
-    codeEl.value = PRESETS.ecom;
+    codeEl.value = PRESETS.web2d;
     render();
     loadWasm();
   })();

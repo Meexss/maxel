@@ -449,7 +449,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v0.15.0 — universal AI-native web language (WASM studio, snap, API/forms, zero-GTM analytics + optional 3D)\n\n\
+        "maxel v1.0.0 — universal AI-native web language (full WASM compiler, snap, API/forms, zero-GTM analytics + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1161,11 +1161,15 @@ mod tests {
     }
 
     #[test]
-    fn wasm_lib_check_source_json_reports_ok_and_errors() {
-        let (ok, json) = maxel::check_source_json(r#"page "/" { heading "Hi" }"#);
+    fn wasm_lib_check_and_compile_inline_html() {
+        let (ok, json) = maxel_core::check_source_json(r#"page "/" { heading "Hi" }"#);
         assert!(ok);
         assert!(json.contains("\"ok\":true"));
-        let (ok2, json2) = maxel::check_source_json(r#"page "/" { heading "Hi {missing_var}" }"#);
+        let html = maxel_core::compile_source_html(r#"theme { preset: "light" } page "/" { heading "Hello WASM" (level: 1) }"#).unwrap();
+        assert!(html.contains("<style>"));
+        assert!(html.contains("<script>"));
+        assert!(html.contains("Hello WASM"));
+        let (ok2, json2) = maxel_core::check_source_json(r#"page "/" { heading "Hi {missing_var}" }"#);
         assert!(!ok2);
         assert!(json2.contains("\"ok\":false"));
         assert!(json2.contains("unknown-state"));
