@@ -326,15 +326,53 @@ upd();
     const metrics = document.getElementById("metrics");
     const status = document.getElementById("status");
     let lastHtml = "";
+    let wasmApi = null;
+    const loadWasm = async () => {
+      try {
+        const res = await fetch("./maxel.wasm");
+        if (!res.ok) return;
+        const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
+        const ex = instance.exports;
+        const enc = new TextEncoder(), dec = new TextDecoder();
+        wasmApi = {
+          checkJson(src) {
+            const bytes = enc.encode(src);
+            const ptr = ex.maxel_alloc(bytes.length);
+            new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+            ex.maxel_check_json(ptr, bytes.length);
+            ex.maxel_free(ptr, bytes.length);
+            const rptr = ex.maxel_result_ptr(), rlen = ex.maxel_result_len();
+            return JSON.parse(dec.decode(new Uint8Array(ex.memory.buffer, rptr, rlen)));
+          }
+        };
+        render();
+      } catch (_) {}
+    };
 
     const render = () => {
       try {
         const res = compileMaxel(codeEl.value);
         lastHtml = res.html;
         preview.srcdoc = res.html;
-        metrics.textContent = `${res.ms.toFixed(1)} ms · ${(res.html.length / 1024).toFixed(1)} KB`;
-        status.textContent = "✓ OK — собрано мгновенно прямо в браузере";
-        status.className = "status";
+        metrics.textContent = `${res.ms.toFixed(1)} ms · ${(res.html.length / 1024).toFixed(1)} KB${wasmApi ? " · WASM" : ""}`;
+        if (wasmApi) {
+          const chk = wasmApi.checkJson(codeEl.value);
+          const errs = (chk.diagnostics || []).filter(d => d.severity === "error");
+          const warns = (chk.diagnostics || []).filter(d => d.severity === "warning");
+          if (errs.length) {
+            status.textContent = `✗ [Rust WASM] ${errs[0].line}:${errs[0].col} ${errs[0].message}`;
+            status.className = "status err";
+          } else if (warns.length) {
+            status.textContent = `✓ [Rust WASM] OK (${warns.length} warn: ${warns[0].message})`;
+            status.className = "status";
+          } else {
+            status.textContent = "✓ [Rust WASM] OK — 0 errors, 0 warnings";
+            status.className = "status";
+          }
+        } else {
+          status.textContent = "✓ OK — собрано мгновенно прямо в браузере";
+          status.className = "status";
+        }
       } catch (err) {
         status.textContent = "✗ " + err.message;
         status.className = "status err";
@@ -358,13 +396,14 @@ upd();
       preview.contentWindow?.postMessage({ type: "maxel-depth", v: Number(e.target.value) }, "*");
     });
     document.getElementById("copyPrompt").onclick = async () => {
-      const prompt = "Пиши сайт только на Maxel v0.9 (.maxel): meta, theme, page \"/\", state, header/nav/footer/link, card (mode: 3d, depth, hover: { scale: 1.06 }), heading (mode: 3d, level: 1..6), input (type: text|email|range, bind:), table (mode: 3d, cell: zoom|shrink, cols: (...)) { tr (...) }, stage/assembly/shape (follow: pointer|scroll|timer), part (follow: pointer|scroll|timer), motion (trigger: pointer|scroll|timer|click). Без HTML/CSS/JS.";
+      const prompt = "Write the site strictly in Maxel v0.15 (.maxel): use \"bootstrap|lucide|chart.js|tailwind\", theme { preset: \"light|editorial|corporate|bootstrap|dark\" }, analytics { storage, vitals, api, overlay }, page \"/\", state (persist), fetch/api, tabs/tab, modal, drawer, toast, for (search, sort), table (sortable, search), form (action, method, format: json, on success/error). Optional 3D: mode: 3d, mini3d, stage/assembly/shape.";
       await navigator.clipboard.writeText(prompt).catch(() => {});
       status.textContent = "✓ Промпт для ИИ скопирован в буфер обмена!";
     };
     codeEl.addEventListener("input", () => { clearTimeout(window._mxT); window._mxT = setTimeout(render, 120); });
     codeEl.value = PRESETS.ecom;
     render();
+    loadWasm();
   })();
   </script>
 </body>

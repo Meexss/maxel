@@ -2941,6 +2941,11 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
     }} catch (_) {{}}
   }};
   const track = (name, data = {{}}) => {{
+    if (name === "vital" && data.metric) {{
+      anStore.vitals[data.metric] = data.value;
+      const existing = analyticsEvents.find((x) => x.name === "vital" && x.data && x.data.metric === data.metric);
+      if (existing) {{ existing.data.value = data.value; existing.ts = Date.now(); saveAn(); return; }}
+    }}
     const ev = {{ name, data, path: location.pathname, ts: Date.now() }};
     analyticsEvents.push(ev);
     if (analyticsEvents.length > 200) analyticsEvents.shift();
@@ -2951,7 +2956,6 @@ pub fn build_to_dir_with_backend(program: &Program, out_dir: &Path, backend: &st
       anStore.apiMs.push(data.ms);
       if (anStore.apiMs.length > 80) anStore.apiMs.shift();
     }}
-    if (name === "vital" && data.metric) anStore.vitals[data.metric] = data.value;
     if (name === "scroll_depth" && data.pct > (anStore.maxScroll || 0)) anStore.maxScroll = data.pct;
     saveAn();
     if (AN_CFG.console) console.info("[Maxel Analytics]", name, data);

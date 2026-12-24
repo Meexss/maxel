@@ -1,24 +1,57 @@
 # Maxel
 
-**A simple, fast, AI-native language for the entire web — from everyday sites with Bootstrap & Chart.js to optional interactive 3D.**
+**A universal, AI-native web language — build everyday sites, dashboards, APIs, and forms in one clean file, with optional 3D when you need it.**
 
-> One `.maxel` file → one zero-dependency Rust compiler → clean static `dist/` ready for any browser and any host. No `node_modules`. **0 bytes of 3D** unless you ask for it.
+> One `.maxel` file → one zero-dependency Rust compiler → clean static `dist/` ready for any browser and any host. No `node_modules`. No Google Tag Manager. **0 bytes of 3D** unless you ask for it.
 
 **[Hub (v0.14)](https://meexss.github.io/maxel/crm/)** · **[Workspace (v0.13)](https://meexss.github.io/maxel/app/)** · **[Blog (2D)](https://meexss.github.io/maxel/blog/)** · **[Bootstrap 5](https://meexss.github.io/maxel/bootstrap/)** · **[Dashboard](https://meexss.github.io/maxel/dashboard/)** · **[API & Analytics](docs/api-analytics.md)** · **[Libraries (`use`)](docs/libraries.md)** · **[AI Prompt](docs/ai-prompt.md)** · **[Optional 3D Store](https://meexss.github.io/maxel/shop3d/)**
 
 ---
 
+## What a Maxel File Looks Like
+
+```maxel
+use "bootstrap"
+use "lucide"
+
+theme { preset: "light" }
+analytics { storage: true, vitals: true, api: true, overlay: true }
+
+page "/" {
+  state query = ""
+  state sent = 0 persist
+  fetch users from "assets/users.json" (limit: 4)
+
+  section main (maxWidth: 1040, pad: 40) {
+    heading "Team & Leads" (level: 1)
+    input "Search" (type: search, bind: query)
+    for u in users (cols: 2, search: query) {
+      card (pad: 20) {
+        heading "{u.name}" (level: 3)
+        text "{u.email}"
+      }
+    }
+    form (action: "https://api.example.com/leads", method: "POST", format: "json", on success { sent += 1 }) {
+      input "Email" (type: email, name: "email", required: true)
+      button "Send Lead" (type: submit, class: "btn btn-primary")
+    }
+  }
+}
+```
+
 ## Why Maxel?
 
-Building even a simple modern website forces both humans and AI agents to juggle HTML, CSS, JavaScript, package managers, and bundlers.
+Building even a simple modern website forces humans and AI agents to juggle HTML, CSS, JavaScript, npm packages, bundlers, and third-party tag managers.
 
 **Maxel** replaces that friction with one compact, readable declarative language:
 
-- **For everyday web projects** — clean light/editorial/corporate themes (`theme { preset: "light" }`), semantic landmarks (`header`, `nav`, `footer`, `accordion`, `form`, `table`), SEO meta & `sitemap.xml`, and multi-page static routing.
-- **For full web apps & APIs (v0.14)** — declarative `fetch`/`api` with retries & latency tracking, JSON `form` submission (`on success` / `on error`), slide-over `drawer`, live `search` & `sort` on lists/tables, and a **built-in zero-GTM analytics engine** (`analytics { ... }`, `Ctrl+Shift+A` / `?maxel-stats` live inspector, Web Vitals, JSON/CSV export).
-- **For existing libraries** — drop in **Bootstrap 5, Tailwind CSS, Lucide Icons, Bootstrap Icons, Chart.js, HTMX, Alpine.js, Leaflet**, or any CDN/local stylesheet with one line (`use "bootstrap"`), and pass native classes directly (`class: "btn btn-primary"`).
-- **For AI agents & vibecoders** — the entire spec fits in ~2 pages (`SPEC.md`), compiles in ~3–6 ms, and outputs structured JSON errors (`maxel check --json`) and SEO stats (`maxel stats`).
-- **Optional 3D & Blender module** — when you *do* want interactive 3D UI, WebGL2 PBR scenes, `mini3d` product cards, or Blender `.glb` import, it's built in. When you don't, **0 bytes** of 3D runtime are emitted.
+- **Everyday 2D web out of the box** — light, editorial, corporate, and Bootstrap presets (`theme { preset: "light" }`), semantic HTML landmarks (`header`, `nav`, `footer`, `accordion`, `form`, `table`), SEO meta & `sitemap.xml`, and multi-page static routing.
+- **Universal API & forms** — declarative `fetch` and reusable `api` endpoints with headers, query params, timeouts, retries, and `window.__MAXEL__.api`; JSON/FormData `form` submission with validation, `on success` / `on error`, and `mock:/` offline mode.
+- **Built-in zero-GTM analytics** — optional `analytics { ... }` tracks pageviews, UTM tags, clicks, tabs, drawers, forms, API latency, scroll depth, Core Web Vitals (`FCP`, `LCP`, `CLS`), and JS errors with **0 cookies and 0 external scripts**. Press `Ctrl+Shift+A` (or open `?maxel-stats`) for the live inspector with JSON/CSV export.
+- **Any library in one line** — `use "bootstrap"`, `"tailwind"`, `"lucide"`, `"bootstrap-icons"`, `"chart.js"`, `"htmx"`, `"alpine"`, `"leaflet"`, or any CDN/local URL with direct `class:` pass-through (`class: "btn btn-primary"`).
+- **Real app primitives** — `modal`, slide-over `drawer`, `tabs`/`tab`, `toast`, `state ... persist` (`localStorage`), XSS-safe `for`/`each` loops, and live client-side `search` & `sort` on lists and tables.
+- **Built for AI agents & vibecoders** — the entire spec fits in ~2 pages ([SPEC.md](SPEC.md)), compiles in ~3–6 ms, and outputs structured JSON errors (`maxel check --json`) and SEO reports (`maxel stats`).
+- **Optional 3D & Blender module** — interactive 3D UI, WebGL2 PBR scenes, `mini3d` product cards, and `.glb` import are built in when you want them, and emit **0 bytes** when you don't.
 
 ## Quick Start
 
@@ -34,17 +67,15 @@ cargo build --release
 # Scaffold an everyday website (or --template bootstrap | blog | 3d)
 ./target/release/maxel init my-site
 
-# Validate (JSON diagnostics for AI/CI)
-./target/release/maxel check examples/bootstrap.maxel --json
-
-# Check SEO & project stats
+# Validate (JSON diagnostics for AI/CI) and check SEO stats
+./target/release/maxel check examples/crm.maxel --json
 ./target/release/maxel stats examples/dashboard.maxel
 
-# Build clean static dist/ (~3 ms)
-./target/release/maxel build examples/blog.maxel -o dist
+# Build clean static dist/ (~4 ms)
+./target/release/maxel build examples/crm.maxel -o dist
 
 # Dev server with automatic SSE live reload
-./target/release/maxel dev examples/dashboard.maxel -o dist -p 4173
+./target/release/maxel dev examples/crm.maxel -o dist -p 4173
 ```
 
 ## Examples
@@ -53,11 +84,12 @@ cargo build --release
 
 | File | Description |
 |---|---|
-| `examples/app.maxel` | Pure 2D Workspace web app: `tabs`/`tab`, `modal` (`Esc` close), `toast`, `state ... persist` (`localStorage`), and `fetch` JSON + `for u in users` |
-| `examples/blog.maxel` | Clean light editorial blog & docs (`theme { preset: "editorial" }`, FAQ, subscribe form, alert) |
-| `examples/bootstrap.maxel` | Corporate site with `use "bootstrap"`, `use "bootstrap-icons"`, and native `class: "btn btn-primary"` |
+| `examples/crm.maxel` | **API, Forms & Analytics Hub (v0.14):** `fetch`/`api`, JSON `form` in a `drawer`, live `search`/`sort`, sortable `table`, and built-in zero-GTM analytics inspector |
+| `examples/app.maxel` | **Workspace App (v0.13):** `tabs`/`tab`, `modal` (`Esc` close), `toast`, `state ... persist` (`localStorage`), and `fetch` JSON + `for u in users` |
 | `examples/dashboard.maxel` | Light 2D analytics dashboard with `use "lucide"`, `use "chart.js"`, KPI cards, charts & table |
-| `examples/saas.maxel` | Multi-page commercial SaaS landing page (`/` + `/privacy/` + `sitemap.xml` + OG/Google Fonts) |
+| `examples/bootstrap.maxel` | Corporate site with `use "bootstrap"`, `use "bootstrap-icons"`, and native `class: "btn btn-primary"` |
+| `examples/blog.maxel` | Editorial blog & docs (`theme { preset: "editorial" }`, FAQ accordion, subscribe form, alert) |
+| `examples/saas.maxel` | Multi-page SaaS landing page (`/` + `/privacy/` + `sitemap.xml` + OG/Google Fonts) |
 
 ### Optional 3D & Motion Module
 
@@ -68,17 +100,19 @@ cargo build --release
 | `examples/showroom.maxel` | Fullscreen WebGL2 PBR showroom with drag-and-drop Blender `.glb` import |
 | `examples/reactor.maxel` | Procedural `assembly` with transparent `glass`, `radial: 6`, floor modes & raycast picking |
 | `examples/sculpture.maxel` | 100% procedural 3D modeling (`lathe`, `bevel`, `subdiv`, `mirror: x`) |
-| `examples/ui3d.maxel` / `studio.maxel` / `watch.maxel` | Pure 3D HTML UI controls and hybrid 2D+3D landing |
+| `examples/ui3d.maxel` / `studio.maxel` / `watch.maxel` | 3D HTML UI controls and hybrid 2D+3D landing |
 
 ## Roadmap
 
 - [x] Zero-dependency Rust compiler, checker, `--json` diagnostics, `maxel stats`, SSE live reload
-- [x] Full semantic landing-page suite (layouts, SEO `<head>`, `sitemap.xml`, multi-page routes, forms, `show:`, comparisons)
-- [x] Universal library integration (`use "bootstrap" | "tailwind" | "lucide" | "chart.js" | "htmx" | "alpine" | "leaflet" | CDN`), `class:` pass-through, light/editorial/corporate theme presets, `icon`, `chart`, `alert`
+- [x] Semantic web suite (layouts, SEO `<head>`, `sitemap.xml`, multi-page routes, comparisons, `show:`)
+- [x] Library integration (`use "bootstrap" | "tailwind" | "lucide" | "chart.js" | "htmx" | "alpine" | "leaflet" | CDN`), `class:` pass-through, light/editorial/corporate presets
+- [x] Web app primitives (v0.13): `modal`, `tabs`/`tab`, `toast`, `state ... persist`, `fetch`, XSS-safe `for`/`each`
+- [x] APIs, forms & zero-GTM analytics (v0.14): `api` endpoints with retries, JSON `form` (`on success`/`on error`), `drawer`, live `search`/`sort`, built-in Analytics Inspector (`Ctrl+Shift+A` / `?maxel-stats`)
 - [x] `maxel init --template web|bootstrap|blog|3d` & VS Code / Cursor extension (`editors/vscode/`)
-- [x] Optional 3D module: WebGL2 PBR, `.glb` loader, procedural `assembly`, `mini3d` multi-viewport cards, `2D ↔ 3D` depth engine
-- [x] Real web app logic (v0.13): `modal` (ARIA + `Esc`), `tabs`/`tab`, `toast`, `state ... persist` (`localStorage`), `fetch ... from "..."` + XSS-safe `for`/`each` loops
-- [ ] True WASM compiler in [play/index.html](play/index.html) & `crates.io` publication
+- [x] Optional 3D module: WebGL2 PBR, `.glb` loader, procedural `assembly`, `mini3d`, `2D ↔ 3D` depth engine
+- [x] Zero-dependency Rust WASM checker in [play/index.html](play/index.html) (`play/maxel.wasm`, 186.8 KB) & `maxel snap` headless screenshot verification (v0.15)
+- [ ] `crates.io` publication (`cargo install maxel`)
 
 ## License & Community
 

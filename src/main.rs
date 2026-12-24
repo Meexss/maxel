@@ -219,6 +219,36 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16) -> Result<(), String> {
     }
 }
 
+fn find_headless_browser() -> Option<PathBuf> {
+    let candidates: &[&str] = if cfg!(windows) {
+        &[
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        ]
+    } else if cfg!(target_os = "macos") {
+        &[
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        ]
+    } else {
+        &[
+            "/usr/bin/google-chrome",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/usr/bin/microsoft-edge",
+        ]
+    };
+    for c in candidates {
+        let p = PathBuf::from(c);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
 fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
     if !src.is_dir() { return Ok(()); }
     fs::create_dir_all(dst).map_err(|e| e.to_string())?;
@@ -419,12 +449,13 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v0.14.0 — universal AI-native web language (API/forms, zero-GTM analytics, drawer, search/sort, Bootstrap/Chart.js/Lucide + optional 3D)\n\n\
+        "maxel v0.15.0 — universal AI-native web language (WASM studio, snap, API/forms, zero-GTM analytics + optional 3D)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
            maxel stats <file.maxel> [--json]\n  \
            maxel build <file.maxel> [-o dist] [--backend auto|webgpu|webgl2]\n  \
+           maxel snap  <file.maxel> [-o snap.png] [--width 1280] [--height 800] [--json]\n  \
            maxel dev   <file.maxel> [-o dist] [-p 4173] [--backend auto|webgpu|webgl2]"
     );
 }
@@ -541,6 +572,112 @@ fn main() {
                     print_diags(&diags, &file, false);
                     std::process::exit(1);
                 }
+            }
+        }
+        "snap" => {
+            let file = match args.get(1) {
+                Some(f) => PathBuf::from(f),
+                None => { usage(); std::process::exit(2); }
+            };
+            let mut out_png = PathBuf::from("snap.png");
+            let mut width: u32 = 1280;
+            let mut height: u32 = 800;
+            let json = args.iter().any(|a| a == "--json");
+            let mut i = 2;
+            while i < args.len() {
+                if (args[i] == "-o" || args[i] == "--out") && i + 1 < args.len() {
+                    out_png = PathBuf::from(&args[i + 1]);
+                    i += 2;
+                } else if args[i] == "--width" && i + 1 < args.len() {
+                    width = args[i + 1].parse().unwrap_or(1280);
+                    i += 2;
+                } else if args[i] == "--height" && i + 1 < args.len() {
+                    height = args[i + 1].parse().unwrap_or(800);
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            let (prog, diags) = match compile_source(&file) {
+                Ok(r) => r,
+                Err(diags) => {
+                    print_diags(&diags, &file, json);
+                    std::process::exit(1);
+                }
+            };
+            if diags.iter().any(|d| d.severity == "error") {
+                print_diags(&diags, &file, json);
+                std::process::exit(1);
+            }
+            let tmp = env::temp_dir().join(format!("maxel_snap_{}", std::process::id()));
+            let _ = fs::remove_dir_all(&tmp);
+            let st = match codegen::build_to_dir(&prog, &tmp) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("✗ Snap build failed: {e}");
+                    std::process::exit(1);
+                }
+            };
+            copy_assets_if_present(&file, &tmp);
+            let abs_html = fs::canonicalize(tmp.join("index.html")).unwrap_or_else(|_| tmp.join("index.html"));
+            let file_url = format!("file:///{}", abs_html.to_string_lossy().trim_start_matches("\\\\?\\").replace('\\', "/"));
+            let abs_png = if out_png.is_absolute() {
+                out_png.clone()
+            } else {
+                env::current_dir().unwrap_or_default().join(&out_png)
+            };
+            if let Some(parent) = abs_png.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let browser_bin = find_headless_browser();
+            let mut captured = false;
+            let mut used_browser = String::new();
+            if let Some(bin) = browser_bin {
+                used_browser = bin.display().to_string();
+                let status = std::process::Command::new(&bin)
+                    .arg("--headless=new")
+                    .arg("--disable-gpu")
+                    .arg("--hide-scrollbars")
+                    .arg(format!("--window-size={width},{height}"))
+                    .arg(format!("--screenshot={}", abs_png.display()))
+                    .arg(&file_url)
+                    .output();
+                if let Ok(o) = status {
+                    captured = o.status.success() && abs_png.is_file();
+                }
+            }
+            let _ = fs::remove_dir_all(&tmp);
+            if json {
+                println!(
+                    "{{\"ok\":true,\"captured\":{},\"browser\":\"{}\",\"screenshot\":\"{}\",\"html_bytes\":{},\"css_bytes\":{},\"js_bytes\":{},\"stage_bytes\":{},\"warnings\":{}}}",
+                    captured,
+                    json_escape(&used_browser),
+                    json_escape(&abs_png.display().to_string()),
+                    st.html_bytes,
+                    st.css_bytes,
+                    st.js_bytes,
+                    st.stage_bytes,
+                    diags.iter().filter(|d| d.severity == "warning").count()
+                );
+            } else if captured {
+                println!(
+                    "📸 Snapped {} → {} ({width}x{height}, html {} B, css {} B, js {} B, stage {} B)",
+                    file.display(),
+                    abs_png.display(),
+                    st.html_bytes,
+                    st.css_bytes,
+                    st.js_bytes,
+                    st.stage_bytes
+                );
+            } else {
+                println!(
+                    "✓ Verified {} (html {} B, css {} B, js {} B, stage {} B) — no headless Chrome/Edge found for PNG capture.",
+                    file.display(),
+                    st.html_bytes,
+                    st.css_bytes,
+                    st.js_bytes,
+                    st.stage_bytes
+                );
             }
         }
         "dev" => {
@@ -1021,5 +1158,16 @@ mod tests {
         assert!(js.contains("api: apiHelper"));
         assert!(js.contains("exportCsv"));
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn wasm_lib_check_source_json_reports_ok_and_errors() {
+        let (ok, json) = maxel::check_source_json(r#"page "/" { heading "Hi" }"#);
+        assert!(ok);
+        assert!(json.contains("\"ok\":true"));
+        let (ok2, json2) = maxel::check_source_json(r#"page "/" { heading "Hi {missing_var}" }"#);
+        assert!(!ok2);
+        assert!(json2.contains("\"ok\":false"));
+        assert!(json2.contains("unknown-state"));
     }
 }

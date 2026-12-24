@@ -130,4 +130,5 @@ motion "reactor-demo" (target: "reactor", trigger: timer, duration: 5200, loop: 
 - `maxel check <file.maxel> [--json]` — Parse & validate; `--json` outputs structured diagnostics for AI agents.
 - `maxel stats <file.maxel> [--json]` — Print node/page/3D/`mini3d` counts and SEO readiness checks.
 - `maxel build <file.maxel> [-o dist]` — Build static `dist/` folder (copies adjacent `assets/` automatically).
+- `maxel snap <file.maxel> [-o snap.png] [--width 1280] [--height 800] [--json]` — Build & capture a headless Chrome/Edge screenshot with size/warning JSON report.
 - `maxel dev <file.maxel> [-o dist] [-p 4173]` — Rebuild on save with **SSE live reload** (`/__maxel/events`).
