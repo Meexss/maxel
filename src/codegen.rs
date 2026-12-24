@@ -82,6 +82,7 @@ struct StageSpec {
     damping: f64,
     fov: f64,
     cam_pos: [f64; 3],
+    cam_target: [f64; 3],
     light_intensity: f64,
     exposure: f64,
     bloom: f64,
@@ -811,7 +812,14 @@ impl<'a> Codegen<'a> {
                     let sel = if is_act { "true" } else { "false" };
                     let hid = if is_act { "" } else { " hidden" };
                     let pbody = self.render_children(ch);
-                    btns.push_str(&format!("<button type=\"button\" role=\"tab\" class=\"sc-tab-btn\" data-sc-tab-idx=\"{i}\" aria-selected=\"{sel}\">{label}</button>"));
+                    let mut btn_id_attr = String::new();
+                    if !ch.on_click.is_empty() {
+                        let bid = self.fresh_id("tab");
+                        let body = self.stmts_to_js(&ch.on_click);
+                        self.handlers.push((bid.clone(), body));
+                        btn_id_attr = format!(" data-sc-id=\"{bid}\" data-sc-click-id=\"{bid}\"");
+                    }
+                    btns.push_str(&format!("<button type=\"button\" role=\"tab\" class=\"sc-tab-btn\" data-sc-tab-idx=\"{i}\" aria-selected=\"{sel}\"{btn_id_attr}>{label}</button>"));
                     panels.push_str(&format!("<div role=\"tabpanel\" class=\"sc-tab-panel\" data-sc-panel-idx=\"{i}\"{hid}>{pbody}</div>"));
                 }
                 let (tbd, tbg, tfg, tact, tabg) = if self.is_light() {
@@ -1789,6 +1797,7 @@ impl<'a> Codegen<'a> {
                     damping: 20.0,
                     fov: 35.0,
                     cam_pos: [0.0, 0.35, 3.8],
+                    cam_target: [0.0, 0.52, 0.0],
                     light_intensity: if env_mode == 1 { 0.96 } else { 1.25 },
                     exposure: self.prop(node, "exposure").and_then(expr_num).unwrap_or(1.12),
                     bloom: if bg_transparent { 0.0 } else { 0.32 },
@@ -1821,6 +1830,15 @@ impl<'a> Codegen<'a> {
                                         expr_num(&t[0]).unwrap_or(0.0),
                                         expr_num(&t[1]).unwrap_or(0.35),
                                         expr_num(&t[2]).unwrap_or(3.8),
+                                    ];
+                                }
+                            }
+                            if let Some(Expr::Tuple(t)) = self.prop(child, "target") {
+                                if t.len() == 3 {
+                                    spec.cam_target = [
+                                        expr_num(&t[0]).unwrap_or(0.0),
+                                        expr_num(&t[1]).unwrap_or(0.52),
+                                        expr_num(&t[2]).unwrap_or(0.0),
                                     ];
                                 }
                             }
@@ -3560,7 +3578,12 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       if (c.id) SIG.sections[c.id] = p;
     }}
     for (const s of secCache) {{
-      SIG.sections[s.id] = Math.min(1, Math.max(0, (vh + sy - s.top) / Math.max(1, vh + s.height)));
+      // Above-the-fold sections (like hero at top=0) use exit-progress so scrollY=0 starts cleanly at 0.0!
+      if (s.top < vh * 0.95) {{
+        SIG.sections[s.id] = Math.min(1, Math.max(0, (sy - s.top) / Math.max(1, s.height)));
+      }} else {{
+        SIG.sections[s.id] = Math.min(1, Math.max(0, (vh + sy - s.top) / Math.max(1, vh + s.height)));
+      }}
     }}
   }};
   const checkReveals = () => {{
@@ -4236,7 +4259,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
                     .collect::<Vec<_>>()
                     .join(",");
                 format!(
-                    "{{id:\"{id}\",fullscreen:{fs},backdrop:{bd},alpha:{al},envMode:{em},idleFloat:{ifl},tiltAmt:{tl},instances:{ins},mesh:\"{mesh}\",modelUrl:{mu},fitAuto:{fa},fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},floorMode:{fm},backend:\"{bk}\",stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},explode:{ef},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
+                    "{{id:\"{id}\",fullscreen:{fs},backdrop:{bd},alpha:{al},envMode:{em},idleFloat:{ifl},tiltAmt:{tl},instances:{ins},mesh:\"{mesh}\",modelUrl:{mu},fitAuto:{fa},fov:{fov},cam:[{cx},{cy},{cz}],camTarget:[{tx},{ty},{tz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},floorMode:{fm},backend:\"{bk}\",stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},explode:{ef},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
                     id = st.id,
                     fs = st.fullscreen,
                     bd = st.backdrop,
@@ -4252,6 +4275,9 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
                     cx = st.cam_pos[0],
                     cy = st.cam_pos[1],
                     cz = st.cam_pos[2],
+                    tx = st.cam_target[0],
+                    ty = st.cam_target[1],
+                    tz = st.cam_target[2],
                     li = st.light_intensity,
                     ex = st.exposure,
                     bl = st.bloom,
@@ -4481,9 +4507,12 @@ __STAGES__
       const l = Math.hypot(dr, dy) || 1;
       return [dy / l, -dr / l]; // outward radial + vertical normal
     });
+    let rMax = 0.001;
+    for (let i = 0; i < ringCount; i++) { if (pts[i][0] > rMax) rMax = pts[i][0]; }
     for (let i = 0; i < ringCount - 1; i++) {
       const [r0, y0] = pts[i], [r1, y1] = pts[i + 1];
       const [nr0, ny0] = profN[i], [nr1, ny1] = profN[i + 1];
+      const isFlatCap = Math.abs(r1 - r0) > Math.abs(y1 - y0) * 1.5;
       const v0 = 1.0 - (y0 - yMin) / ySpan, v1 = 1.0 - (y1 - yMin) / ySpan;
       for (let s = 0; s < segs; s++) {
         const u0 = s / segs, u1 = (s + 1) / segs;
@@ -4499,8 +4528,18 @@ __STAGES__
         const n10 = norm([nr0*c1, ny0, nr0*s1]);
         const n11 = norm([nr1*c1, ny1, nr1*s1]);
         const n01 = norm([nr1*c0, ny1, nr1*s0]);
-        pushTriSmooth(pos,nrm,col,mat,p00,p01,p11,n00,n01,n11,color,m,uv,[u0,v0],[u0,v1],[u1,v1]);
-        pushTriSmooth(pos,nrm,col,mat,p00,p11,p10,n00,n11,n10,color,m,uv,[u0,v0],[u1,v1],[u1,v0]);
+        if (isFlatCap) {
+          // Planar cap UV so round lid textures / laser date stamps map cleanly!
+          const uv00 = [0.5 + (r0*c0)/(2*rMax), 0.5 + (r0*s0)/(2*rMax)];
+          const uv01 = [0.5 + (r1*c0)/(2*rMax), 0.5 + (r1*s0)/(2*rMax)];
+          const uv11 = [0.5 + (r1*c1)/(2*rMax), 0.5 + (r1*s1)/(2*rMax)];
+          const uv10 = [0.5 + (r0*c1)/(2*rMax), 0.5 + (r0*s1)/(2*rMax)];
+          pushTriSmooth(pos,nrm,col,mat,p00,p01,p11,n00,n01,n11,color,m,uv,uv00,uv01,uv11);
+          pushTriSmooth(pos,nrm,col,mat,p00,p11,p10,n00,n11,n10,color,m,uv,uv00,uv11,uv10);
+        } else {
+          pushTriSmooth(pos,nrm,col,mat,p00,p01,p11,n00,n01,n11,color,m,uv,[u0,v0],[u0,v1],[u1,v1]);
+          pushTriSmooth(pos,nrm,col,mat,p00,p11,p10,n00,n11,n10,color,m,uv,[u0,v0],[u1,v1],[u1,v0]);
+        }
       }
     }
   }
@@ -5447,9 +5486,12 @@ __STAGES__
 
     const hudTxt = document.querySelector("[data-sc-hud-text]");
     let explodeVal = 0, explodeVel = 0, autoFitDone = false;
-    let sX = 0, sY = 0, sZ = 0, sScale = 1, lastSigKey = "";
+    let sX = 0, sY = 0, sZ = 0, sScale = 1, sRotZ = 0, lastSigKey = "";
     const mat4MulScene = (a, b) => mat4Mul(a, b);
-    const makeStageModel = (tx, ty, tz, sc) => new Float32Array([sc,0,0,0, 0,sc,0,0, 0,0,sc,0, tx,ty,tz,1]);
+    const makeStageModel = (tx, ty, tz, sc, rz = 0) => {
+      const cz = Math.cos(rz), sz = Math.sin(rz);
+      return new Float32Array([cz*sc, sz*sc, 0, 0, -sz*sc, cz*sc, 0, 0, 0, 0, sc, 0, tx, ty, tz, 1]);
+    };
     let last = performance.now();
     const frame = (now) => {
       if (document.hidden) { last = now; return; }
@@ -5496,12 +5538,13 @@ __STAGES__
       const tY = (mt && mt.y !== undefined) ? (Number(mt.y) || 0) : 0;
       const tZ = (mt && mt.z !== undefined) ? (Number(mt.z) || 0) : 0;
       const tSc = (mt && mt.scale !== undefined) ? Math.max(0.05, Number(mt.scale) || 1) : 1;
+      const tRz = (mt && mt.rotZ !== undefined) ? ((Number(mt.rotZ) || 0) * Math.PI / 180) : 0;
       const kLerp = 1 - Math.exp(-9.0 * dt);
       const floatBob = (cfg.idleFloat && !reduced) ? Math.sin(now * 0.0017) * 0.055 : 0;
       const tiltRy = (cfg.tiltAmt > 0 && !dragging && !reduced) ? SIG.px * cfg.tiltAmt : 0;
       const tiltRx = (cfg.tiltAmt > 0 && !dragging && !reduced) ? -SIG.py * cfg.tiltAmt * 0.55 : 0;
-      sX += (tX - sX) * kLerp; sY += ((tY + floatBob) - sY) * kLerp; sZ += (tZ - sZ) * kLerp; sScale += (tSc - sScale) * kLerp;
-      const hasMovingMt = cfg.idleFloat || Math.abs(tX - sX) > 0.002 || Math.abs((tY + floatBob) - sY) > 0.002 || Math.abs(tZ - sZ) > 0.002 || Math.abs(tSc - sScale) > 0.002 || Math.abs(explodeVel) > 0.001 || Math.abs(tDist - dist) > 0.002;
+      sX += (tX - sX) * kLerp; sY += ((tY + floatBob) - sY) * kLerp; sZ += (tZ - sZ) * kLerp; sScale += (tSc - sScale) * kLerp; sRotZ += (tRz - sRotZ) * kLerp;
+      const hasMovingMt = cfg.idleFloat || Math.abs(tX - sX) > 0.002 || Math.abs((tY + floatBob) - sY) > 0.002 || Math.abs(tZ - sZ) > 0.002 || Math.abs(tSc - sScale) > 0.002 || Math.abs(tRz - sRotZ) > 0.002 || Math.abs(explodeVel) > 0.001 || Math.abs(tDist - dist) > 0.002;
       const sigPxQ = cfg.tiltAmt > 0 ? Math.round(SIG.px * 100) : 0;
       const sigPyQ = cfg.tiltAmt > 0 ? Math.round(SIG.py * 100) : 0;
       const sigKey = `${yaw.toFixed(3)}:${pitch.toFixed(3)}:${dist.toFixed(3)}:${SIG.scroll.toFixed(4)}:${sigPxQ}:${sigPyQ}:${gradeIdx}:${paintHex}:${lightsOn}:${explodeVal.toFixed(3)}:${partTag}`;
@@ -5527,19 +5570,20 @@ __STAGES__
       dist += (tDist - dist) * Math.min(1, dt * 8);
       void vyaw; void vpitch; void MODES;
 
-      const stageXf = makeStageModel(sX, sY, sZ, sScale);
+      const stageXf = makeStageModel(sX, sY, sZ, sScale, sRotZ);
       const effYaw = yaw + tiltRy;
-      const effPitch = Math.max(0.06, Math.min(1.1, pitch + tiltRx));
-      const instOffsets = cfg.instances > 1
-        ? Array.from({ length: cfg.instances }, (_, k) => {
-            const c = (k - (cfg.instances - 1) * 0.5);
-            return makeStageModel(c * 1.48, -Math.abs(c) * 0.08, -Math.abs(c) * 0.72, Math.max(0.68, 1.0 - Math.abs(c) * 0.14));
+      const effPitch = Math.max(-0.3, Math.min(1.25, pitch + tiltRx));
+      const effInst = (mt && mt.instances !== undefined) ? Math.max(1, Math.min(5, Math.round(Number(mt.instances) || 1))) : cfg.instances;
+      const instOffsets = effInst > 1
+        ? Array.from({ length: effInst }, (_, k) => {
+            const c = (k - (effInst - 1) * 0.5);
+            return makeStageModel(c * 1.48, -Math.abs(c) * 0.08, -Math.abs(c) * 0.72, Math.max(0.68, 1.0 - Math.abs(c) * 0.14), 0);
           })
-        : [makeStageModel(0, 0, 0, 1)];
+        : [makeStageModel(0, 0, 0, 1, 0)];
       const camX = Math.sin(effYaw) * Math.cos(effPitch) * dist;
-      const camY = Math.max(0.32, Math.sin(effPitch) * dist + 0.35);
+      const camY = Math.sin(effPitch) * dist + (cfg.camTarget ? cfg.camTarget[1] : 0.35);
       const camZ = Math.cos(effYaw) * Math.cos(effPitch) * dist;
-      const vp = mat4Mul(mat4Persp(cfg.fov, canvas.width / Math.max(1, canvas.height), 0.1, 60), mat4Look([camX, camY, camZ], [0, 0.52, 0]));
+      const vp = mat4Mul(mat4Persp(cfg.fov, canvas.width / Math.max(1, canvas.height), 0.1, 60), mat4Look([camX, camY, camZ], cfg.camTarget || [0, 0.52, 0]));
 
       resize();
       // Pass 1: HDR scene (or direct screen pass when FBOs aren't needed / alpha mode)
@@ -6126,7 +6170,8 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
-      if (!anyVisible) { gl.disable(gl.SCISSOR_TEST); }
+      if (!anyVisible) { gl.disable(gl.SCISSOR_TEST); canvas.style.visibility = "hidden"; }
+      else { canvas.style.visibility = "visible"; }
     };
     if (window.__MAXEL_TICK__) window.__MAXEL_TICK__(draw);
     else { const loop = (t) => { draw(t); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }

@@ -431,7 +431,7 @@ impl Parser {
                     if matches!(&self.peek().kind, TokenKind::Ident(s) if s == "on") {
                         self.bump();
                         let (ev, ev_span) = self.expect_ident("Expected event name after `on`, e.g. `on click { ... }`, `on submit { ... }`, `on success { ... }`, `on error { ... }`, or `on close { ... }`.")?;
-                        if !matches!(ev.as_str(), "click" | "submit" | "success" | "error" | "close") {
+                        if !matches!(ev.as_str(), "click" | "select" | "submit" | "success" | "error" | "close") {
                             return Err(ParseError {
                                 message: format!("Unsupported event `{ev}`"),
                                 span: ev_span,
@@ -441,7 +441,7 @@ impl Parser {
                         self.expect(&TokenKind::LBrace, "Open event handler with `{`.")?;
                         let stmts = self.parse_stmts()?;
                         match ev.as_str() {
-                            "click" => on_click.extend(stmts),
+                            "click" | "select" => on_click.extend(stmts),
                             "submit" => on_submit.extend(stmts),
                             "success" => on_success.extend(stmts),
                             "error" => on_error.extend(stmts),

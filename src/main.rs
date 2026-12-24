@@ -289,6 +289,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                 let root = out_dir.to_path_buf();
                 let sse_ref = sse_clients.clone();
                 std::thread::spawn(move || {
+                    let _ = stream.set_nonblocking(false);
                     let _ = stream.set_nodelay(true);
                     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
                     let mut req_buf = Vec::with_capacity(2048);
@@ -636,7 +637,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.6.4 — universal AI-native web language (symmetric explode, alpha contact shadow, unified rAF ticker, crisp table contrast)\n\n\
+        "maxel v1.6.5 — universal AI-native web language (hero scroll=0 fix, rotZ, camera target, lathe cap UV, tab on select, dynamic instances, Windows dev socket fix)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -880,6 +881,7 @@ fn main() {
                                     let root = root.clone();
                                     let canon_root = canon_root.clone();
                                     std::thread::spawn(move || {
+                                        let _ = stream.set_nonblocking(false);
                                         let _ = stream.set_nodelay(true);
                                         let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
                                         let mut req_buf = Vec::with_capacity(2048);
@@ -1816,6 +1818,12 @@ page "/" {
         assert!(stage.contains("__MAXEL_TICK__"));
         assert!(stage.contains("midY"));
         assert!(stage.contains("cfg.floorMode === 2"));
+        assert!(stage.contains("camTarget"));
+        assert!(stage.contains("sRotZ"));
+        assert!(stage.contains("effInst"));
+        assert!(stage.contains("isFlatCap"));
+        assert!(js.contains("s.top < vh * 0.95"));
+        assert!(mini.contains("canvas.style.visibility = \"hidden\""));
         assert!(mini.contains("__MAXEL_TICK__"));
         assert!(shader.contains("__MAXEL_TICK__"));
         assert!(js.contains("domTargetCache"));

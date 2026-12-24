@@ -2,6 +2,18 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.6.5 — 2026-12-24
+- **Hero scroll progress fix (`scrollY = 0` → `0.0`)**: Above-the-fold sections (`s.top < vh * 0.95`, such as `hero`) now compute exit progress `(sy - s.top) / height`, so objects start cleanly front-facing at `0.0` instead of `0.54` (`+80°`).
+- **Windows `maxel dev` / `maxel snap` socket stability fix**: Explicitly calls `stream.set_nonblocking(false)` on every accepted `TcpStream` before reading requests (accepted sockets on Windows can inherit non-blocking mode from the listener, causing `WouldBlock` → empty response / `ERR_SOCKET_NOT_CONNECTED`).
+- **Editorial camera & 3D pose controls**:
+  - Added `rotZ` support with smooth `lerp` in `stage.js` (`makeStageModel(..., sRotZ)`) for natural tilted poster framing.
+  - Added `camera (target: (x, y, z))` in `StageSpec` & `stage.js` (`mat4Look(..., cfg.camTarget)`) and relaxed `effPitch` clamp (`-0.3 .. 1.25`).
+- **Planar cap UVs on `lathe` + dynamic `instances` + `tab on select`**:
+  - Flat `lathe` segments (`|r1 - r0| > |y1 - y0| * 1.5`) now compute planar circular UVs (`0.5 + x/(2*rMax), 0.5 + z/(2*rMax)`) for crisp round lid textures and date stamps.
+  - `motion` keyframes now support `instances: 1..5` (e.g., `1` can in Hero → `3` cans in Finale).
+  - `tab "Label" (on select { ... })` triggers reactive state updates on the same click as switching tabs (eliminates duplicate switcher buttons).
+  - `mini3d.js` now hides its full-screen overlay (`visibility: hidden`) whenever no `mini3d` cards are in the viewport, freeing compositor overhead on sections without `mini3d`.
+
 ## v1.6.4 — 2026-12-24
 - **Symmetric 4-part `explode`**: Replaced `Math.max(0, ...)` vertical offset with centroid-relative displacement (`dy = c[1] - midY`), so top lids lift UP, bottom lids drop DOWN, and body/core parts separate evenly around the center.
 - **Alpha-blended contact shadow (`floor: shadow-catcher`)**: Enabled `BLEND` + `depthMask(false)` during the shadow-catcher floor pass, positioned right beneath the floating stage assembly (`y = -0.80`), so transparent/brand-colored scenes get grounded contact shadows without black boxes.
