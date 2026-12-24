@@ -1604,7 +1604,7 @@ impl<'a> Codegen<'a> {
                 format!("<p class=\"{cls}\"{data_id_attr}>{html_text}</p>")
             }
             "badge" => {
-                decls.push("display:inline-flex;align-items:center;width:fit-content;padding:5px 11px;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;backdrop-filter:blur(12px)".into());
+                decls.push("display:inline-flex;align-items:center;width:fit-content;padding:5px 11px;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase".into());
                 let (html_text, maybe_bind) = self.render_text(node.label.as_deref().unwrap_or(""));
                 if let Some((_bid, expr)) = maybe_bind {
                     let id = self.ensure_id(&mut data_id_attr);
@@ -3526,20 +3526,25 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     const vh = window.innerHeight || 800;
     for (const el of revealEls) {{
       if (el.classList.contains("sc-revealed")) continue;
-      if (el.getBoundingClientRect().top < vh * 1.08) el.classList.add("sc-revealed");
+      if (el.getBoundingClientRect().top < vh * 1.15) el.classList.add("sc-revealed");
     }}
   }};
-  checkReveals();
-  window.addEventListener("scroll", checkReveals, {{ passive: true }});
-  requestAnimationFrame(checkReveals);
-  const onScroll = () => {{
+  let scrollDirty = false;
+  const runScrollWork = () => {{
+    scrollDirty = false;
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     SIG.scroll = Math.min(1, Math.max(0, window.scrollY / max));
+    if (revealEls.length) checkReveals();
     updatePinSections();
+    if (typeof window.__MAXEL_SCROLL_CB__ === "function") window.__MAXEL_SCROLL_CB__();
+  }};
+  const onScroll = () => {{
+    if (SMOOTH_SCROLL && !smoothRaf) {{ curScrollY = window.scrollY; targetScrollY = window.scrollY; }}
+    if (!scrollDirty) {{ scrollDirty = true; requestAnimationFrame(runScrollWork); }}
   }};
   if (SMOOTH_SCROLL && !reduced && !("ontouchstart" in window)) {{
     window.addEventListener("wheel", (e) => {{
-      if (e.ctrlKey || e.target.closest("canvas,[data-sc-no-smooth]")) return;
+      if (e.ctrlKey || e.target.closest("[data-sc-no-smooth]")) return;
       const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       if (max <= 0) return;
       e.preventDefault();
@@ -3560,8 +3565,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         smoothRaf = requestAnimationFrame(step);
       }}
     }}, {{ passive: false }});
-    window.addEventListener("scroll", () => {{ if (!smoothRaf) {{ curScrollY = window.scrollY; targetScrollY = window.scrollY; }} }}, {{ passive: true }});
   }}
+  if (revealEls.length) requestAnimationFrame(checkReveals);
   window.addEventListener("scroll", onScroll, {{ passive: true }});
   window.addEventListener("resize", onScroll, {{ passive: true }});
   window.addEventListener("pointermove", (e) => {{
@@ -3773,11 +3778,11 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     }});
     if (AN_CFG.scroll) {{
       const seen = new Set();
-      window.addEventListener("scroll", () => {{
+      window.__MAXEL_SCROLL_CB__ = () => {{
         const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         const pct = Math.min(100, Math.round((window.scrollY / max) * 100));
         for (const m of [25, 50, 75, 100]) if (pct >= m && !seen.has(m)) {{ seen.add(m); track("scroll_depth", {{ pct: m }}); }}
-      }}, {{ passive: true }});
+      }};
     }}
     if (AN_CFG.errors) {{
       window.addEventListener("error", (e) => track("js_error", {{ msg: String(e.message || "").slice(0, 120) }}));
@@ -3910,8 +3915,8 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     } else {
         String::new()
     };
-    let html = format!(
-            "<!doctype html>\n<html lang=\"{}\" data-sc-default-theme=\"{default_theme_mode}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}{analytics_head}{theme_boot_js}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{shader_script_tag}{init_script_tag}\n</body>\n</html>\n",
+  let html = format!(
+            "<!doctype html>\n<html lang=\"{}\" data-sc-default-theme=\"{default_theme_mode}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}{analytics_head}{theme_boot_js}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n  <script>document.documentElement.classList.add('sc-js');setTimeout(function(){{if(!window.__MAXEL__)document.documentElement.classList.remove('sc-js');}},1500);</script>\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{shader_script_tag}{init_script_tag}\n</body>\n</html>\n",
             html_escape(lang),
             html_escape(ptitle),
             html_escape(pdesc)
@@ -3946,7 +3951,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     };
     let theme_switch_css = "html[data-maxel-theme=dark],html[data-maxel-theme=dark] body{background:#0B1120!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header,html[data-maxel-theme=dark] footer{background:rgba(15,23,42,.92)!important;border-color:rgba(148,163,184,.22)!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header p,html[data-maxel-theme=dark] header a:not(.sc-link-btn),html[data-maxel-theme=dark] footer p,html[data-maxel-theme=dark] footer a:not(.sc-link-btn){color:#F1F5F9!important}html[data-maxel-theme=dark] article,html[data-maxel-theme=dark] .sc-prose,html[data-maxel-theme=dark] .sc-prose p,html[data-maxel-theme=dark] .sc-prose li,html[data-maxel-theme=dark] .sc-prose h1,html[data-maxel-theme=dark] .sc-prose h2,html[data-maxel-theme=dark] .sc-prose h3,html[data-maxel-theme=dark] .sc-prose h4{color:#E2E8F0!important}html[data-maxel-theme=dark] article:not(.sc-prose){background:#111A2E!important;border-color:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] article:not(.sc-prose) h1,html[data-maxel-theme=dark] article:not(.sc-prose) h2,html[data-maxel-theme=dark] article:not(.sc-prose) h3,html[data-maxel-theme=dark] article:not(.sc-prose) h4,html[data-maxel-theme=dark] article:not(.sc-prose) h5,html[data-maxel-theme=dark] article:not(.sc-prose) h6{color:#F1F5F9!important}html[data-maxel-theme=dark] article:not(.sc-prose) p{color:#CBD5E1!important}html[data-maxel-theme=dark] hr{border-color:rgba(148,163,184,.22)!important;background:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] .sc-prose code{background:rgba(148,163,184,.18)!important;color:#E2E8F0!important}html[data-maxel-theme=dark] .sc-prose blockquote{background:rgba(30,41,59,.7)!important;color:#CBD5E1!important}html[data-maxel-theme=dark] .sc-theme-toggle{background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.22)!important;color:#F8FAFC!important}html[data-maxel-theme=light],html[data-maxel-theme=light] body{background:#FFFFFF!important;color:#0F172A!important}html[data-maxel-theme=light] header,html[data-maxel-theme=light] footer{background:rgba(255,255,255,.94)!important;border-color:#E2E8F0!important;color:#0F172A!important}.sc-for-empty{grid-column:1/-1;padding:28px 20px;text-align:center;border:1px dashed rgba(100,116,139,.4);border-radius:14px;color:#64748B;font-size:14.5px}.sc-for-skel{height:110px;border-radius:14px;background:linear-gradient(90deg,rgba(148,163,184,.14),rgba(148,163,184,.28),rgba(148,163,184,.14));background-size:200% 100%;animation:scSkel 1.2s ease-in-out infinite}@keyframes scSkel{from{background-position:200% 0}to{background-position:-200% 0}}";
     let ui3d_css = format!(
-        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}[data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}[data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}[data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}html.sc-js [data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}html.sc-js [data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}html.sc-js [data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
 [data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
 [data-sc-enter].sc-entered{{opacity:1}}\
 [data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\
@@ -4376,7 +4381,9 @@ __STAGES__
       const v0 = 1.0 - (y0 - yMin) / ySpan, v1 = 1.0 - (y1 - yMin) / ySpan;
       for (let s = 0; s < segs; s++) {
         const u0 = s / segs, u1 = (s + 1) / segs;
-        const a0 = u0 * Math.PI * 2, a1 = u1 * Math.PI * 2;
+        // Counter-clockwise + centered at u=0.5 (facing +Z camera, left-to-right text without mirroring)
+        const a0 = (0.5 - u0) * Math.PI * 2 + Math.PI * 0.5;
+        const a1 = (0.5 - u1) * Math.PI * 2 + Math.PI * 0.5;
         const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
         const p00 = [ox + r0*c0, oy + y0, oz + r0*s0];
         const p10 = [ox + r0*c1, oy + y0, oz + r0*s1];
@@ -5262,7 +5269,7 @@ __STAGES__
 
     let fboScene = null, fboA = null, fboB = null, depthRb = null;
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.max(2, Math.floor(host.clientWidth * dpr));
       const h = Math.max(2, Math.floor(host.clientHeight * dpr));
       if (canvas.width === w && canvas.height === h && (fboScene || !useFbo)) return;
@@ -5296,13 +5303,16 @@ __STAGES__
     canvas.addEventListener("pointerup", () => { dragging = false; });
     canvas.addEventListener("click", () => { if (hoveredPart) { selectedPart = (selectedPart === hoveredPart ? "" : hoveredPart); if (window.__MAXEL__) window.__MAXEL__.selectedPart = selectedPart; } });
     canvas.addEventListener("pointercancel", () => { dragging = false; });
-    canvas.addEventListener("wheel", (e) => { e.preventDefault(); tDist = Math.max(2.9, Math.min(9.5, tDist + e.deltaY * 0.003)); }, { passive: false });
+    if (!cfg.backdrop) {
+      canvas.addEventListener("wheel", (e) => { e.preventDefault(); tDist = Math.max(2.9, Math.min(9.5, tDist + e.deltaY * 0.003)); }, { passive: false });
+    }
 
     const hudTxt = document.querySelector("[data-sc-hud-text]");
     let explodeVal = 0, explodeVel = 0, autoFitDone = false;
     const mat4Trans = (x, y, z) => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
     let last = performance.now();
     const frame = (now) => {
+      if (document.hidden) { last = now; requestAnimationFrame(frame); return; }
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
       const api = window.__MAXEL__ || { state: {}, signals: { scroll:0, px:0, py:0 } };
       const S = api.state, SIG = api.signals;
@@ -5357,10 +5367,17 @@ __STAGES__
       dist += (tDist - dist) * Math.min(1, dt * 8);
       void vyaw; void vpitch; void MODES;
 
+      const mtX = (mt && mt.x !== undefined) ? (Number(mt.x) || 0) : 0;
+      const mtY = (mt && mt.y !== undefined) ? (Number(mt.y) || 0) : 0;
+      const mtZ = (mt && mt.z !== undefined) ? (Number(mt.z) || 0) : 0;
+      const mtScale = (mt && mt.scale !== undefined) ? Math.max(0.05, Number(mt.scale) || 1) : 1;
       const camX = Math.sin(yaw) * Math.cos(pitch) * dist;
       const camY = Math.max(0.32, Math.sin(pitch) * dist + 0.35);
       const camZ = Math.cos(yaw) * Math.cos(pitch) * dist;
-      const vp = mat4Mul(mat4Persp(cfg.fov, canvas.width / Math.max(1, canvas.height), 0.1, 60), mat4Look([camX, camY, camZ], [0, 0.52, 0]));
+      const vpBase = mat4Mul(mat4Persp(cfg.fov, canvas.width / Math.max(1, canvas.height), 0.1, 60), mat4Look([camX, camY, camZ], [0, 0.52, 0]));
+      const vp = (mtX !== 0 || mtY !== 0 || mtZ !== 0 || mtScale !== 1)
+        ? mat4Mul(vpBase, new Float32Array([mtScale,0,0,0, 0,mtScale,0,0, 0,0,mtScale,0, mtX,mtY,mtZ,1]))
+        : vpBase;
 
       resize();
       // Pass 1: HDR scene (or direct screen pass when FBOs are unsupported on mobile/VM GPUs)
@@ -5872,7 +5889,8 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
     };
 
     const draw = (now) => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (document.hidden) { requestAnimationFrame(draw); return; }
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const vw = Math.max(2, canvas.clientWidth || window.innerWidth);
       const vh = Math.max(2, canvas.clientHeight || window.innerHeight);
       const cw = Math.max(2, Math.floor(vw * dpr));
@@ -5892,12 +5910,14 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(prog);
 
+      let anyVisible = false;
       const els = document.querySelectorAll(hasModal ? ".sc-expand-ov [data-sc-mini3d]" : "[data-sc-mini3d]");
       const t = now * 0.001;
       for (const el of els) {
         if (!hasModal && el.closest(".sc-expand-ov")) continue;
         const r = el.getBoundingClientRect();
         if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
+        anyVisible = true;
         const x = Math.floor(r.left * dpr), y = Math.floor((vh - r.bottom) * dpr);
         const w = Math.max(2, Math.floor(r.width * dpr)), h = Math.max(2, Math.floor(r.height * dpr));
         gl.viewport(x, y, w, h);
@@ -5923,6 +5943,7 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
+      if (!anyVisible) { gl.disable(gl.SCISSOR_TEST); }
       requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
@@ -5973,13 +5994,18 @@ __SHADERS__
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.max(2, Math.floor(host.clientWidth * dpr));
       const h = Math.max(2, Math.floor(host.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     };
     new ResizeObserver(resize).observe(host); resize();
+    let shVisible = { on: true };
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((es) => { shVisible.on = es[0].isIntersecting; }, { rootMargin: "120px" }).observe(host);
+    }
     const draw = (now) => {
+      if (!shVisible.on || document.hidden) { requestAnimationFrame(draw); return; }
       const api = window.__MAXEL__ || { state: {}, signals: { scroll: 0, px: 0, py: 0 } };
       const c = hexRgb(cfg.color(api.state, api.signals));
       gl.viewport(0, 0, canvas.width, canvas.height);

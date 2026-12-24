@@ -236,14 +236,18 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                     match codegen::build_to_dir_with_backend(&prog, out_dir, backend) {
                         Ok(st) => {
                             copy_assets_if_present(input, out_dir);
+                            let mut wp = Vec::new();
+                            if st.stage_js_bytes > 0 { wp.push(format!("stage.js {} B", st.stage_js_bytes)); }
+                            if st.mini3d_bytes > 0 { wp.push(format!("mini3d.js {} B", st.mini3d_bytes)); }
+                            if st.shader_bytes > 0 { wp.push(format!("shader.js {} B", st.shader_bytes)); }
+                            let wsum = if wp.is_empty() { "stage 0 B".to_string() } else { wp.join(", ") };
                             println!(
-                                "⚡ Rebuilt in {:.1} ms → {} (html {} B, css {} B, js {} B, stage {} B)",
+                                "⚡ Rebuilt in {:.1} ms → {} (html {} B, css {} B, js {} B, {wsum})",
                                 t0.elapsed().as_secs_f64() * 1000.0,
                                 out_dir.display(),
                                 st.html_bytes,
                                 st.css_bytes,
-                                st.js_bytes,
-                                st.stage_bytes
+                                st.js_bytes
                             );
                             return true;
                         }
@@ -384,6 +388,9 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                     let _ = stream.write_all(&body);
                     let _ = stream.flush();
                     let _ = stream.shutdown(std::net::Shutdown::Write);
+                    let mut drain = [0u8; 64];
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(80)));
+                    let _ = stream.read(&mut drain);
                 });
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -629,7 +636,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.6.0 — universal AI-native web language (UV 3D textures, transparent backdrop stage, custom GLSL shaders, scroll-pin, smooth scroll, 10 mini3d meshes + zero-dep 2D web)\n\n\
+        "maxel v1.6.1 — universal AI-native web language (fixed UV lathe, stage x/y/z/scale motion, unified rAF/scroll, zero-blur perf, accurate dev stats)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -935,6 +942,9 @@ fn main() {
                                         let _ = stream.write_all(&body);
                                         let _ = stream.flush();
                                         let _ = stream.shutdown(std::net::Shutdown::Write);
+                                        let mut drain = [0u8; 64];
+                                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(80)));
+                                        let _ = stream.read(&mut drain);
                                     });
                                 }
                                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -1812,6 +1822,13 @@ page "/" {
         assert!(mini.contains("swirl: makeVao"));
         assert!(mini.contains("uLight"));
         assert!(shader.contains("frag = vec4(uColor, 0.5);"));
+        assert!(html.contains("sc-js"));
+        assert!(stage.contains("mtX"));
+        assert!(stage.contains("0.5 - u0"));
+        assert!(stage.contains("if (!cfg.backdrop)"));
+        assert!(mini.contains("anyVisible"));
+        assert!(shader.contains("shVisible"));
+        assert!(!shader.contains("anyVisible"));
         let _ = fs::remove_dir_all(&tmp);
     }
 }

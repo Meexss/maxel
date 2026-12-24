@@ -2,6 +2,20 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.6.1 — 2026-12-24
+- **Perf & Scroll Consolidation**:
+  - Removed unnecessary `backdrop-filter: blur(12px)` from every `badge` node (eliminates heavy Chromium compositor stalls over live WebGL canvases during scroll).
+  - Consolidated `scroll` listeners in `app.js` into a single rAF-throttled handler (`runScrollWork`) and removed redundant scroll/wheel listener wiring.
+  - Added `document.hidden` pause guards on `stage.js`, `mini3d.js`, and `shader.js`, plus `IntersectionObserver` pause on `shader.js` and `anyVisible` scissor bypass on `mini3d.js`.
+  - Capped WebGL backing DPR at `1.5` (instead of `2.0`) across `stage.js`, `mini3d.js`, and `shader.js` for dramatically lower fill-rate cost on full-page transparent backdrops.
+- **3D Choreography, UV & Reliability Fixes**:
+  - Fixed `pushLathe` UV orientation (counter-clockwise, centered at `u = 0.5` facing `+Z`) so wrap-around labels read cleanly left-to-right without horizontal mirroring.
+  - Added `mt.x / mt.y / mt.z / mt.scale` camera/model transforms in `stage.js` so `motion` can move and scale the 3D scene smoothly across chapters (left/right/close-up), not just `rotY/rotX/explode`.
+  - Disabled blocking `wheel` zoom capture on `stage "backdrop"` canvases so page scroll never gets trapped.
+  - Added progressive-enhancement `html.sc-js` gate (with `1.5s` fallback) for `data-sc-reveal` so hero content is never stuck hidden if `app.js` loads slowly or fails.
+  - Updated `maxel dev` rebuild log to print exact separate sizes (`stage.js`, `mini3d.js`, `shader.js`) matching `maxel build`.
+  - Added brief post-shutdown socket drain in `maxel dev` / `maxel snap` HTTP handlers to further harden Windows `Connection: close` responses.
+
 ## v1.6.0 — 2026-12-24
 - **UV texture mapping on procedural 3D shapes**: `shape (op: lathe | bevel | extrude, map: "assets/label.png", roughnessMap: "...", bumpMap: "...", bumpScale: 0.65)` adds cylindrical/planar UVs, cached `Image()` texture loading, and true-color vertex base when `map:` is set — real product labels without Blender.
 - **Transparent full-page `stage "backdrop"`**: Supports `alpha: true`, `bg: transparent`, `env: light | studio | dark` (softbox reflections tuned for bright/colored backgrounds), and `hint: false | "text"`. Auto-defaults `grain: 0`, `vignette: 0`, `bloom: 0`, and `floor: void` when transparent. `COMP_FS` now preserves real alpha transparency.
