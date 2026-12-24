@@ -26,7 +26,7 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
         "row", "stack", "grid", "card", "heading", "text", "badge", "button",
         "list", "item", "accordion", "video", "form", "icon", "chart", "alert",
         "modal", "drawer", "tabs", "tab", "toast", "for", "each", "if", "prose", "markdown", "theme_toggle",
-        "stage", "mini3d", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
+        "stage", "mini3d", "shader", "camera", "light.studio", "mesh", "model", "assembly", "shape", "part", "post", "overlay",
         "swatch", "file", "input", "textarea", "select", "toggle", "image", "table", "tr",
         "motion", "at",
     ]
@@ -304,7 +304,7 @@ fn check_expr(
                 "reflective", "grid", "shadow-catcher", "void", "auto",
                 "timer", "scroll", "click", "pointer", "pingpong", "email", "tel", "url", "password", "number", "search", "range",
                 "check", "star", "bolt", "shield", "dot", "blank", "self", "submit", "button",
-                "evenly", "transparent", "zoom", "shrink", "follow", "ring", "core", "prism", "orb", "capsule",
+                "evenly", "transparent", "zoom", "shrink", "follow", "ring", "core", "prism", "orb", "capsule", "can", "lid", "bottle", "box", "swirl", "ribbon", "clip-up", "clip-circle", "fade", "clean", "extruded", "softbox", "full", "none",
                 "bar", "line", "doughnut", "pie", "info", "success", "warning", "danger",
                 "light", "minimal", "corporate", "editorial", "bootstrap", "dark",
                 "json", "GET", "POST", "PUT", "PATCH", "DELETE", "get", "post", "put", "patch", "delete",

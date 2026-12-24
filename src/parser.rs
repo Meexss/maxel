@@ -651,7 +651,7 @@ impl Parser {
                     Ok(Expr::Member(id, field))
                 } else if matches!(self.peek().kind, TokenKind::LParen) {
                     self.bump();
-                    let args = if id == "rgba" || id == "rgb" {
+                    let args = if id == "rgba" || id == "rgb" || id == "scroll" {
                         let mut vals = Vec::new();
                         let mut idx = 0usize;
                         while !matches!(self.peek().kind, TokenKind::RParen | TokenKind::Eof) {

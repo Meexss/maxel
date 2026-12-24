@@ -285,6 +285,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                 let root = out_dir.to_path_buf();
                 let sse_ref = sse_clients.clone();
                 std::thread::spawn(move || {
+                    let _ = stream.set_nodelay(true);
                     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
                     let mut req_buf = Vec::with_capacity(2048);
                     let mut chunk = [0u8; 1024];
@@ -311,11 +312,18 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                     if clean == "/__maxel/events" {
                         let sse_hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n: connected\n\n";
                         if stream.write_all(sse_hdr.as_bytes()).is_ok() {
+                            let _ = stream.flush();
                             let _ = stream.set_nonblocking(true);
                             if let Ok(mut guard) = sse_ref.lock() {
                                 guard.push(stream);
                             }
                         }
+                        return;
+                    }
+                    if clean == "/favicon.ico" && !root.join("favicon.ico").is_file() {
+                        let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nCache-Control: max-age=86400\r\nConnection: close\r\n\r\n");
+                        let _ = stream.flush();
+                        let _ = stream.shutdown(std::net::Shutdown::Write);
                         return;
                     }
                     let has_traversal = clean.split('/').any(|seg| seg == "..") || clean.contains('\\');
@@ -347,6 +355,7 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                             "xml" => "application/xml; charset=utf-8",
                             "json" => "application/json; charset=utf-8",
                             "svg" => "image/svg+xml",
+                            "ico" => "image/x-icon",
                             "webp" => "image/webp",
                             "png" => "image/png",
                             "jpg" | "jpeg" => "image/jpeg",
@@ -373,6 +382,8 @@ fn serve_dev(input: &Path, out_dir: &Path, port: u16, backend: &str) -> Result<(
                     );
                     let _ = stream.write_all(header.as_bytes());
                     let _ = stream.write_all(&body);
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
                 });
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -618,7 +629,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.5.0 — universal AI-native web language (theme_toggle, for empty/skel, prose src, import, components, if/else, MCP Apps, WASM + optional 3D)\n\n\
+        "maxel v1.6.0 — universal AI-native web language (UV 3D textures, transparent backdrop stage, custom GLSL shaders, scroll-pin, smooth scroll, 10 mini3d meshes + zero-dep 2D web)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -761,17 +772,27 @@ fn main() {
                             Ok(st) => {
                                 copy_assets_if_present(&file, &out);
                                 let total = st.html_bytes + st.css_bytes + st.js_bytes + st.stage_bytes;
+                                let mut webgl_parts = Vec::new();
+                                if st.stage_js_bytes > 0 { webgl_parts.push(format!("stage.js: {} B", st.stage_js_bytes)); }
+                                if st.mini3d_bytes > 0 { webgl_parts.push(format!("mini3d.js: {} B", st.mini3d_bytes)); }
+                                if st.shader_bytes > 0 { webgl_parts.push(format!("shader.js: {} B", st.shader_bytes)); }
+                                let webgl_summary = if webgl_parts.is_empty() {
+                                    "stage.js: 0 B".to_string()
+                                } else {
+                                    webgl_parts.join(" | ")
+                                };
                                 println!(
-                                    "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | stage.js: {} B ({} stage, {} mini3d, {} page{})\n   Total uncompressed: {:.1} KB",
+                                    "⚡ Built {} → {} in {:.2} ms\n   index.html: {} B | app.css: {} B | app.js: {} B | {} ({} stage, {} mini3d, {} shader, {} page{})\n   Total uncompressed: {:.1} KB",
                                     file.display(),
                                     out.display(),
                                     t0.elapsed().as_secs_f64() * 1000.0,
                                     st.html_bytes,
                                     st.css_bytes,
                                     st.js_bytes,
-                                    st.stage_bytes,
+                                    webgl_summary,
                                     st.stage_count,
                                     st.mini3d_count,
+                                    st.shader_count,
                                     st.page_count,
                                     if st.page_count == 1 { "" } else { "s" },
                                     total as f64 / 1024.0
@@ -852,6 +873,7 @@ fn main() {
                                     let root = root.clone();
                                     let canon_root = canon_root.clone();
                                     std::thread::spawn(move || {
+                                        let _ = stream.set_nodelay(true);
                                         let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
                                         let mut req_buf = Vec::with_capacity(2048);
                                         let mut chunk = [0u8; 1024];
@@ -871,6 +893,12 @@ fn main() {
                                         let req = String::from_utf8_lossy(&req_buf);
                                         let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
                                         let clean = path.split('?').next().unwrap_or("/");
+                                        if clean == "/favicon.ico" && !root.join("favicon.ico").is_file() {
+                                            let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                                            let _ = stream.flush();
+                                            let _ = stream.shutdown(std::net::Shutdown::Write);
+                                            return;
+                                        }
                                         let has_trav = clean.split('/').any(|s| s == "..") || clean.contains('\\');
                                         let rel = if has_trav {
                                             String::new()
@@ -905,6 +933,8 @@ fn main() {
                                         let hdr = format!("HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
                                         let _ = stream.write_all(hdr.as_bytes());
                                         let _ = stream.write_all(&body);
+                                        let _ = stream.flush();
+                                        let _ = stream.shutdown(std::net::Shutdown::Write);
                                     });
                                 }
                                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -1711,5 +1741,77 @@ page "/" {
         assert!(html.contains("<h1>Loaded MD</h1>"));
         assert!(html.contains("<strong>bold</strong>"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v16_uv_backdrop_shader_pin_and_clean_ui() {
+        let src = r##"
+meta { title: "v1.6 Showcase", smooth: true }
+theme { preset: "light" }
+page "/" {
+  state accent = "#0095E8"
+  stage "backdrop" (env: light, hint: false) {
+    assembly "can" (explode: 0.0) {
+      shape body (op: lathe, profile: ((0.55, -0.7), (0.55, 0.7)), map: "assets/label.jpg", roughnessMap: "assets/mr.jpg", bumpMap: "assets/bump.jpg", bumpScale: 0.5)
+    }
+  }
+  motion drift (target: "can", trigger: scroll("chapter")) {
+    at 0% (rotY: 0, explode: 0)
+    at 100% (rotY: 180, explode: 1)
+  }
+  section hero (full: true, reveal: clip-up) {
+    heading "CLEAN" (mode: 3d, style: clean, glow: none)
+    card (mode: 3d, expandable: false) {
+      text "No expand button"
+    }
+    mini3d (mesh: can, material: chrome, frame: false)
+    mini3d (mesh: swirl, material: gold, frame: false)
+  }
+  section chapter (pin: true, pinHeight: 200vh, horizontal: true) {
+    shader ribbon (height: 240, alpha: true, speed: 1.2, color: accent, frag: "frag = vec4(uColor, 0.5);")
+  }
+}
+"##;
+        let tokens = lexer::tokenize(src).expect("lex v1.6");
+        let prog = parser::Parser::new(tokens).parse_program().expect("parse v1.6");
+        let diags = checker::check_program(&prog);
+        let errs: Vec<_> = diags.iter().filter(|d| d.severity == "error").collect();
+        assert!(errs.is_empty(), "expected 0 errors, got: {errs:#?}");
+        let tmp = env::temp_dir().join("maxel_test_v16");
+        let _ = fs::remove_dir_all(&tmp);
+        let stats = codegen::build_to_dir(&prog, &tmp).expect("build v1.6");
+        assert!(stats.stage_js_bytes > 0);
+        assert!(stats.mini3d_bytes > 0);
+        assert!(stats.shader_bytes > 0);
+        assert_eq!(stats.stage_bytes, stats.stage_js_bytes + stats.mini3d_bytes + stats.shader_bytes);
+        let html = fs::read_to_string(tmp.join("index.html")).unwrap();
+        let css = fs::read_to_string(tmp.join("app.css")).unwrap();
+        let js = fs::read_to_string(tmp.join("app.js")).unwrap();
+        let stage = fs::read_to_string(tmp.join("stage.js")).unwrap();
+        let mini = fs::read_to_string(tmp.join("mini3d.js")).unwrap();
+        let shader = fs::read_to_string(tmp.join("shader.js")).unwrap();
+        assert!(!html.contains("sc-exp-btn"), "expandable: false must omit sc-exp-btn");
+        assert!(!html.contains("sc-stage-hint"), "backdrop/hint: false must omit drag/scroll hint");
+        assert!(html.contains("data-sc-pin=\"1\""));
+        assert!(html.contains("data-sc-horiz=\"1\""));
+        assert!(html.contains("data-sc-reveal=\"clip-up\""));
+        assert!(html.contains("data-sc-shader="));
+        assert!(html.contains("data-sc-mesh=\"can\""));
+        assert!(html.contains("data-sc-mesh=\"swirl\""));
+        assert!(css.contains("max-width:none"));
+        assert!(css.contains("pointer-events:none"));
+        assert!(js.contains("SMOOTH_SCROLL = true"));
+        assert!(js.contains("\"scrollSection\":\"chapter\""));
+        assert!(stage.contains("mapUrl:\"assets/label.jpg\""));
+        assert!(stage.contains("roughMapUrl:\"assets/mr.jpg\""));
+        assert!(stage.contains("bumpMapUrl:\"assets/bump.jpg\""));
+        assert!(stage.contains("backdrop:true"));
+        assert!(stage.contains("alpha:true"));
+        assert!(stage.contains("envMode:1"));
+        assert!(mini.contains("can: makeVao"));
+        assert!(mini.contains("swirl: makeVao"));
+        assert!(mini.contains("uLight"));
+        assert!(shader.contains("frag = vec4(uColor, 0.5);"));
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

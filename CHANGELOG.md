@@ -2,6 +2,20 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.6.0 — 2026-12-24
+- **UV texture mapping on procedural 3D shapes**: `shape (op: lathe | bevel | extrude, map: "assets/label.png", roughnessMap: "...", bumpMap: "...", bumpScale: 0.65)` adds cylindrical/planar UVs, cached `Image()` texture loading, and true-color vertex base when `map:` is set — real product labels without Blender.
+- **Transparent full-page `stage "backdrop"`**: Supports `alpha: true`, `bg: transparent`, `env: light | studio | dark` (softbox reflections tuned for bright/colored backgrounds), and `hint: false | "text"`. Auto-defaults `grain: 0`, `vignette: 0`, `bloom: 0`, and `floor: void` when transparent. `COMP_FS` now preserves real alpha transparency.
+- **Custom GLSL `shader` node**: Declarative WebGL2 fragment shader canvas (`shader ribbon (height: 240, alpha: true, speed: 1.4, color: state.col, frag: """...""")`) with `vUv`, `uTime`, `uScroll`, `uMouse`, `uResolution`, and live-reactive `uColor`. Emits `0 B` (`shader.js`) when unused.
+- **Expanded `mini3d` primitives & light-theme adaptation**: Added 5 product primitives (`can`, `lid`, `bottle`, `box`, `swirl` / `ribbon`) alongside `orb`, `prism`, `ring`, `core`, `capsule`, plus `frame: false`, `bg:`, and brighter light-theme shading.
+- **Scroll choreography primitives**: `section (full: true, pin: true, pinHeight: 200vh, horizontal: true, reveal: clip-up | clip-circle | fade)`, chapter-local `motion` `trigger: scroll("sectionId")`, and opt-in `meta { smooth: true }` inertia scroll (zero Lenis dependency, respects `prefers-reduced-motion`).
+- **Clean modern 3D UI defaults**: `card (mode: 3d, expandable: false)` omits the `⤢` expand button; `heading (mode: 3d, style: clean | editorial, glow: none)` removes WordArt plastic extrusion/glow.
+- **Bugfixes & CLI accuracy**:
+  - `maxel build` now prints exact separate byte sizes (`stage.js` | `mini3d.js` | `shader.js`) instead of summing them under `stage.js`.
+  - `maxel dev` & `maxel snap` now return `204 No Content` for missing `/favicon.ico`, add `.ico` MIME type, enable `TCP_NODELAY`, and `flush()` + `shutdown(Write)` before closing sockets to prevent Windows `ERR_SOCKET_NOT_CONNECTED`.
+  - Fixed `aspect-ratio` quote stripping (`"4/3"` → `4/3`) on `mini3d` & `stage`, generic `width` prop emission, `position: relative; z-index: 2` on `section`, immediate above-the-fold `data-sc-reveal` trigger, and `Math.max(mtExplode, stExplode)` so interactive button `explode` and scroll `motion` work together.
+- **New showcase**: `examples/promo_v16.maxel` + `examples/assets/can_label.png` (`163.8 KB` total uncompressed).
+- **VS Code extension synced to v1.6.0**.
+
 ## v1.5.0 — 2026-12-24
 - **One-line Light/Dark `theme_toggle`**: Accessible button with Sun/Moon icon persisted site-wide (`maxel:site:theme`), zero-flash boot script, and clean dark/light CSS overrides (header, footer, cards, prose, code blocks).
 - **`for`/`each` loading skeletons & `empty:` states**: Automatic pulsing `.sc-for-skel` cards while `S[name + "_loading"]` is true, and centered `.sc-for-empty` message via `empty: "No items match."`.

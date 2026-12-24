@@ -1,0 +1,100 @@
+meta {
+  title: "Maxel v1.6 — Transparent Backdrop, UV Lathe & GLSL Shader"
+  lang: "en"
+  smooth: true
+  description: "Showcases UV-mapped procedural lathe shapes, transparent full-page backdrop stage, custom GLSL shader, pin/horizontal scroll, and clean 3D UI."
+}
+
+theme {
+  preset: "light"
+  bg: #0095E8
+  fg: #FFFFFF
+  muted: #E0F2FE
+  accent: #FDE68A
+}
+
+page "/" {
+  state ribbonCol = "#FFF3D6"
+  state explode = 0.0
+
+  stage "backdrop" (env: light, hint: false, alpha: true, floor: void) {
+    assembly "can" (explode: explode, rotY: SIG.scroll * 240) {
+      shape label_body (
+        op: lathe,
+        segments: 48,
+        subdiv: 0,
+        material: matte,
+        profile: ((0.62, -0.72), (0.62, 0.72)),
+        map: "assets/can_label.png"
+      )
+      shape top_rim (
+        op: lathe,
+        segments: 48,
+        subdiv: 1,
+        material: chrome,
+        profile: ((0.0, 0.70), (0.60, 0.70), (0.66, 0.74), (0.66, 0.79), (0.58, 0.80), (0.56, 0.75), (0.0, 0.75))
+      )
+      shape bot_rim (
+        op: lathe,
+        segments: 48,
+        subdiv: 1,
+        material: chrome,
+        profile: ((0.0, -0.75), (0.58, -0.75), (0.66, -0.79), (0.66, -0.74), (0.60, -0.70), (0.0, -0.70))
+      )
+    }
+  }
+
+  motion can_scroll (target: "can", trigger: scroll("story")) {
+    at 0% (rotY: 0, explode: 0)
+    at 50% (rotY: 180, explode: 0.55)
+    at 100% (rotY: 360, explode: 0)
+  }
+
+  section hero (full: true, minHeight: 82vh, pad: (72, 48), gap: 20, reveal: clip-up) {
+    badge "MAXEL v1.6.0 · ALPHA STAGE + UV LATHE" (bg: rgba(255,255,255,0.18), color: #FFFFFF, radius: 999)
+    heading "UV + BACKDROP" (level: 1, mode: 3d, style: clean, glow: none, size: 68, weight: 800, color: #FFFFFF)
+    text "Full-page transparent WebGL2 floating over a brand background — zero grain, zero hint, zero black box." (size: 19, color: #E0F2FE)
+    row (gap: 12) {
+      button "Explode Can" (bg: #FFFFFF, color: #0B3E9A, radius: 999, pad: (12, 22), on click { explode = 0.75 })
+      button "Assemble" (bg: rgba(255,255,255,0.2), color: #FFFFFF, radius: 999, pad: (12, 22), on click { explode = 0.0 })
+      button "Warm Caramel" (bg: #DA262C, color: #FFFFFF, radius: 999, pad: (12, 22), on click { ribbonCol = "#D99152" })
+    }
+  }
+
+  section story (pin: true, pinHeight: 180vh, horizontal: true, pad: (48, 48)) {
+    card (mode: 3d, expandable: false, bg: rgba(255,255,255,0.14), border: rgba(255,255,255,0.28), radius: 22, pad: 24, width: 340) {
+      mini3d (mesh: can, material: chrome, color: #FFFFFF, frame: false, ratio: "4/3")
+      heading "Can primitive" (level: 3, size: 22, color: #FFFFFF)
+      text "New built-in lathe can with rolled rims and no expand button." (size: 14, color: #E0F2FE)
+    }
+    card (mode: 3d, expandable: false, bg: rgba(255,255,255,0.14), border: rgba(255,255,255,0.28), radius: 22, pad: 24, width: 340) {
+      mini3d (mesh: lid, material: chrome, color: #E2E8F0, frame: false, ratio: "4/3")
+      heading "Lid primitive" (level: 3, size: 22, color: #FFFFFF)
+      text "Clean rimmed cap adapted to bright & colored backgrounds." (size: 14, color: #E0F2FE)
+    }
+    card (mode: 3d, expandable: false, bg: rgba(255,255,255,0.14), border: rgba(255,255,255,0.28), radius: 22, pad: 24, width: 340) {
+      mini3d (mesh: swirl, material: gold, color: #FFF3D6, frame: false, ratio: "4/3")
+      heading "Swirl primitive" (level: 3, size: 22, color: #FFFFFF)
+      text "3D twisted ribbon torus-knot — zero extra WebGL contexts." (size: 14, color: #E0F2FE)
+    }
+    card (mode: 3d, expandable: false, bg: rgba(255,255,255,0.14), border: rgba(255,255,255,0.28), radius: 22, pad: 24, width: 340) {
+      mini3d (mesh: bottle, material: glass, color: #BAE6FD, frame: false, ratio: "4/3")
+      heading "Bottle primitive" (level: 3, size: 22, color: #FFFFFF)
+      text "Smooth product bottle silhouette ready for packaging demos." (size: 14, color: #E0F2FE)
+    }
+  }
+
+  section ribbon_sec (full: true, pad: (48, 48), gap: 18) {
+    heading "Custom GLSL Shader Block" (level: 2, size: 36, color: #FFFFFF)
+    shader ribbon (height: 240, alpha: true, speed: 1.4, color: ribbonCol, radius: 24, frag: """
+      vec2 p = vUv * 2.0 - 1.0;
+      float w1 = sin(p.x * 3.8 + uTime * 1.9 + uScroll * 5.0) * 0.28;
+      float w2 = cos(p.x * 2.6 - uTime * 1.3) * 0.16;
+      float b1 = smoothstep(0.24, 0.04, abs(p.y - w1));
+      float b2 = smoothstep(0.18, 0.03, abs(p.y - w2));
+      float alpha = clamp(b1 + b2 * 0.72, 0.0, 1.0);
+      vec3 col = mix(uColor, vec3(1.0, 0.99, 0.95), b1 * 0.45);
+      frag = vec4(col, alpha * 0.92);
+    """)
+  }
+}

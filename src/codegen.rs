@@ -9,9 +9,13 @@ pub struct BuildStats {
     pub css_bytes: usize,
     pub js_bytes: usize,
     pub stage_bytes: usize,
+    pub stage_js_bytes: usize,
+    pub mini3d_bytes: usize,
+    pub shader_bytes: usize,
     pub stage_count: usize,
     pub page_count: usize,
     pub mini3d_count: usize,
+    pub shader_count: usize,
 }
 
 struct PartRule {
@@ -39,11 +43,26 @@ struct ShapeSpec {
     opacity: f64,
     color_expr: Option<String>,
     follow: Option<String>,
+    map_url: Option<String>,
+    rough_map_url: Option<String>,
+    bump_map_url: Option<String>,
+    bump_scale: f64,
+}
+
+struct ShaderSpec {
+    id: String,
+    frag: String,
+    speed: f64,
+    alpha: bool,
+    color_expr: String,
 }
 
 struct StageSpec {
     id: String,
     fullscreen: bool,
+    backdrop: bool,
+    alpha: bool,
+    env_mode: u8, // 0=dark/studio, 1=light/softbox
     mesh: String,
     rot_y_expr: String,
     rot_x_expr: String,
@@ -87,6 +106,7 @@ struct MotionSpec {
     name: String,
     target: String,
     trigger: String, // "timer" | "scroll" | "click" | "auto"
+    scroll_section: Option<String>,
     duration: f64,
     loop_anim: bool,
     pingpong: bool,
@@ -125,6 +145,7 @@ struct Codegen<'a> {
     for_alias: Option<String>,
     bindings: Vec<Binding>,
     stages: Vec<StageSpec>,
+    shaders: Vec<ShaderSpec>,
     motions: Vec<MotionSpec>,
     _program: &'a Program,
 }
@@ -203,6 +224,7 @@ impl<'a> Codegen<'a> {
             for_alias: None,
             bindings: Vec::new(),
             stages: Vec::new(),
+            shaders: Vec::new(),
             motions: Vec::new(),
             _program: program,
         }
@@ -312,6 +334,11 @@ impl<'a> Codegen<'a> {
         }
         if let Some(p) = self.prop(node, "maxWidth") {
             decls.push(format!("max-width:{}", self.css_val(p, "px")));
+        }
+        if let Some(p) = self.prop(node, "width") {
+            if !matches!(p, Expr::Ident(s) if s == "full") {
+                decls.push(format!("width:{};flex-shrink:0", self.css_val(p, "px")));
+            }
         }
         if let Some(p) = self.prop(node, "grow") {
             decls.push(format!("flex-grow:{}", self.css_val(p, "")));
@@ -437,10 +464,17 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Ident(s)) => s.clone(),
                     _ => "h1".into(),
                 };
-                let trigger = match self.prop(node, "trigger") {
-                    Some(Expr::Ident(s)) => s.clone(),
-                    Some(Expr::Str(s)) => s.clone(),
-                    _ => "timer".into(),
+                let (trigger, scroll_section) = match self.prop(node, "trigger") {
+                    Some(Expr::Call(fn_name, args)) if fn_name == "scroll" => {
+                        let sec = args.first().and_then(|a| match &a.value {
+                            Expr::Str(s) | Expr::Ident(s) => Some(s.clone()),
+                            _ => None,
+                        });
+                        ("scroll".into(), sec)
+                    }
+                    Some(Expr::Ident(s)) => (s.clone(), None),
+                    Some(Expr::Str(s)) => (s.clone(), None),
+                    _ => ("timer".into(), None),
                 };
                 let duration = self.prop(node, "duration").and_then(expr_num).unwrap_or(4000.0).max(100.0);
                 let loop_anim = match self.prop(node, "loop") {
@@ -463,20 +497,53 @@ impl<'a> Codegen<'a> {
                     }
                 }
                 frames.sort_by(|a, b| a.pct.partial_cmp(&b.pct).unwrap_or(std::cmp::Ordering::Equal));
-                self.motions.push(MotionSpec { name: mname, target, trigger, duration, loop_anim, pingpong, frames });
+                self.motions.push(MotionSpec { name: mname, target, trigger, scroll_section, duration, loop_anim, pingpong, frames });
                 String::new()
             }
             "section" => {
                 let id_attr = node.label.as_deref().map(|l| format!(" id=\"{}\"", html_escape(l))).unwrap_or_default();
-                let mot = self.motion_attrs(node);
-                let mut sdecls = vec!["width:100%".to_string(), "margin:0 auto".to_string(), "display:flex".to_string(), "flex-direction:column".to_string(), "justify-content:center".to_string()];
-                if self.prop(node, "maxWidth").is_none() {
+                let mut mot = self.motion_attrs(node);
+                let is_full = matches!(self.prop(node, "full"), Some(Expr::Bool(true)))
+                    || matches!(self.prop(node, "width"), Some(Expr::Ident(s)) if s == "full")
+                    || matches!(self.prop(node, "maxWidth"), Some(Expr::Ident(s)) if s == "none" || s == "full")
+                    || matches!(self.prop(node, "maxWidth"), Some(Expr::Str(s)) if s == "none" || s == "100%");
+                let is_pin = matches!(self.prop(node, "pin"), Some(Expr::Bool(true)));
+                let is_horiz = matches!(self.prop(node, "horizontal"), Some(Expr::Bool(true)));
+                let reveal = match self.prop(node, "reveal") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) => Some(s.clone()),
+                    _ => None,
+                };
+                if let Some(rv) = &reveal {
+                    mot.push_str(&format!(" data-sc-reveal=\"{}\"", html_escape(rv)));
+                }
+                let mut sdecls = vec!["width:100%".to_string(), "margin:0 auto".to_string(), "display:flex".to_string(), "flex-direction:column".to_string(), "justify-content:center".to_string(), "position:relative".to_string(), "z-index:2".to_string()];
+                if self.prop(node, "maxWidth").is_none() && !is_full {
                     sdecls.push("max-width:1180px".to_string());
+                } else if is_full && self.prop(node, "maxWidth").is_none() {
+                    sdecls.push("max-width:none".to_string());
                 }
                 sdecls.extend(decls);
                 let body = self.render_children(node);
-                self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", sdecls.join(";")));
-                format!("<section class=\"{cls}\"{id_attr}{data_id_attr}{mot}>{body}</section>")
+                if is_pin {
+                    let pin_h = self.prop(node, "pinHeight").map(|e| self.css_val(e, "vh")).unwrap_or_else(|| "220vh".into());
+                    let pin_cls = format!("{cls}-pin");
+                    let inner_cls = format!("{cls}-in");
+                    let h_attr = if is_horiz { " data-sc-horiz=\"1\"" } else { "" };
+                    let track_cls = format!("{cls}-tr");
+                    self.css_rules.push(format!(
+                        ".{pin_cls}{{position:relative;width:100%;min-height:{pin_h};--sc-pin-p:0}}.{inner_cls}{{position:sticky;top:0;width:100%;height:100vh;overflow:hidden;display:flex;align-items:center}}.{cls}{{{};position:relative;z-index:2}}{extra_css}",
+                        sdecls.join(";")
+                    ));
+                    if is_horiz {
+                        self.css_rules.push(format!(".{track_cls}{{display:flex;flex-wrap:nowrap;align-items:center;gap:28px;width:max-content;will-change:transform}}"));
+                        format!("<div class=\"{pin_cls}\" data-sc-pin=\"1\"{id_attr}><div class=\"{inner_cls}\"><section class=\"{cls}\"{data_id_attr}{mot}><div class=\"{track_cls}\"{h_attr}>{body}</div></section></div></div>")
+                    } else {
+                        format!("<div class=\"{pin_cls}\" data-sc-pin=\"1\"{id_attr}><div class=\"{inner_cls}\"><section class=\"{cls}\"{data_id_attr}{mot}>{body}</section></div></div>")
+                    }
+                } else {
+                    self.css_rules.push(format!(".{cls}{{{}}}{extra_css}", sdecls.join(";")));
+                    format!("<section class=\"{cls}\"{id_attr}{data_id_attr}{mot}>{body}</section>")
+                }
             }
             "header" => {
                 let id_attr = node.label.as_deref().map(|l| format!(" id=\"{}\"", html_escape(l))).unwrap_or_default();
@@ -924,16 +991,53 @@ impl<'a> Codegen<'a> {
                     Some(Expr::Ident(s)) | Some(Expr::Str(s)) => s.clone(),
                     _ => "pointer".into(),
                 };
+                let no_frame = matches!(self.prop(node, "frame"), Some(Expr::Bool(false)));
                 let color = self.prop(node, "color").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
-                let ratio = self.prop(node, "ratio").map(|e| self.css_val(e, "")).unwrap_or_else(|| "16/10".into());
+                let ratio = match self.prop(node, "ratio") {
+                    Some(Expr::Str(s)) => s.clone(),
+                    Some(e) => self.css_val(e, ""),
+                    None => "16/10".into(),
+                };
                 let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "14px".into());
+                let explicit_bg = self.prop(node, "bg").map(|e| self.css_val(e, ""));
+                let (m_border, m_bg) = if no_frame {
+                    ("border:0".to_string(), "background:transparent".to_string())
+                } else if let Some(b) = explicit_bg {
+                    (format!("border:1px solid {}", if self.is_light() { "rgba(15,23,42,.10)" } else { "rgba(255,255,255,.12)" }), format!("background:{b}"))
+                } else if self.is_light() {
+                    ("border:1px solid rgba(15,23,42,.10)".to_string(), format!("background:radial-gradient(circle at 50% 40%,color-mix(in srgb,{color} 18%,transparent),rgba(241,245,249,.75) 75%)"))
+                } else {
+                    ("border:1px solid rgba(255,255,255,.12)".to_string(), format!("background:radial-gradient(circle at 50% 40%,color-mix(in srgb,{color} 22%,transparent),rgba(6,10,18,.88) 72%)"))
+                };
                 self.css_rules.push(format!(
-                    ".{cls}{{position:relative;width:100%;aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;border:1px solid rgba(255,255,255,.12);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,{color} 22%,transparent),rgba(6,10,18,.88) 72%)}}"
+                    ".{cls}{{position:relative;width:100%;aspect-ratio:{ratio};border-radius:{radius};overflow:hidden;{m_border};{m_bg}}}"
                 ));
                 format!(
                     "<figure class=\"{cls} sc-mini3d\" style=\"margin:0\" data-sc-mini3d=\"1\" data-sc-mesh=\"{}\" data-sc-color=\"{}\" data-sc-mat=\"{}\" data-sc-follow=\"{}\"{data_id_attr}{mot} aria-label=\"{} 3D preview\"></figure>",
                     html_escape(&mesh), html_escape(&color), html_escape(&material), html_escape(&follow), html_escape(&mesh)
                 )
+            }
+            "shader" => {
+                let sh_id = self.fresh_id("shader");
+                let mot = self.motion_attrs(node);
+                let frag = match self.prop(node, "frag") {
+                    Some(Expr::Str(s)) => s.clone(),
+                    _ => "frag = vec4(uColor * (0.5 + 0.5 * sin(vUv.x * 6.28 + uTime)), 1.0);".into(),
+                };
+                let speed = self.prop(node, "speed").and_then(expr_num).unwrap_or(1.0);
+                let alpha = match self.prop(node, "alpha") {
+                    Some(Expr::Bool(b)) => *b,
+                    _ => true,
+                };
+                let color_expr = self.prop(node, "color").map(|e| self.expr_to_js(e, false)).unwrap_or_else(|| format!("\"{}\"", self.theme_get("accent", "#5EEAD4")));
+                let height = self.prop(node, "height").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "280px".into());
+                let bg = self.prop(node, "bg").map(|e| self.css_val(e, "")).unwrap_or_else(|| "transparent".into());
+                let radius = self.prop(node, "radius").map(|e| self.css_val(e, "px")).unwrap_or_else(|| "0px".into());
+                self.css_rules.push(format!(
+                    ".{cls}{{position:relative;width:100%;height:{height};border-radius:{radius};overflow:hidden;background:{bg}}}.{cls}>canvas{{position:absolute;inset:0;width:100%;height:100%;display:block}}"
+                ));
+                self.shaders.push(ShaderSpec { id: sh_id.clone(), frag, speed, alpha, color_expr });
+                format!("<div class=\"{cls} sc-shader\" data-sc-shader=\"{sh_id}\"{data_id_attr}{mot}><canvas aria-hidden=\"true\"></canvas></div>")
             }
             "video" => {
                 let mot = self.motion_attrs(node);
@@ -1097,8 +1201,13 @@ impl<'a> Codegen<'a> {
                     decls.push(format!(
                         "transform-style:preserve-3d;transform:perspective(1150px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) translateZ(calc(var(--lz,0px) * var(--sc-depth,1))) scale(calc(1 + var(--lsc,0) * {dz:.3} * var(--sc-depth,1)));box-shadow:0 16px 48px rgba(0,0,0,0.28),0 0 0 1px rgba(255,255,255,0.06);transition:transform .32s cubic-bezier(.2,1.25,.32,1),box-shadow .32s ease,border-color .28s ease;will-change:transform"
                     ));
-                    attrs.push_str(&format!(" data-sc-3d=\"card\" data-sc-tilt=\"{tilt}\" data-sc-expandable=\"1\""));
-                    exp_btn = "<button type=\"button\" class=\"sc-exp-btn\" data-sc-expand=\"1\" title=\"Открыть почти на весь экран\" aria-label=\"Expand card\">⤢</button>".to_string();
+                    let expandable = !matches!(self.prop(node, "expandable"), Some(Expr::Bool(false)));
+                    if expandable {
+                        attrs.push_str(&format!(" data-sc-3d=\"card\" data-sc-tilt=\"{tilt}\" data-sc-expandable=\"1\""));
+                        exp_btn = "<button type=\"button\" class=\"sc-exp-btn\" data-sc-expand=\"1\" title=\"Открыть почти на весь экран\" aria-label=\"Expand card\">⤢</button>".to_string();
+                    } else {
+                        attrs.push_str(&format!(" data-sc-3d=\"card\" data-sc-tilt=\"{tilt}\""));
+                    }
                     extra_css.push_str(&format!(
                         ".{cls}:hover{{--lz:64px;--lsc:1;z-index:12;border-color:{accent};box-shadow:{wall},0 30px 76px rgba(0,0,0,.64),0 0 42px rgba(94,234,212,.26)}}\
 .{cls}:hover .sc-exp-btn{{opacity:1;transform:translateZ(calc(38px * var(--sc-depth,1))) scale(1)}}\
@@ -1137,8 +1246,20 @@ impl<'a> Codegen<'a> {
                 if is3d {
                     let depth = self.depth_px(node, 18);
                     let tilt = self.tilt_deg(node, 14.0);
+                    let style_clean = matches!(self.prop(node, "style"), Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "clean" || s == "editorial");
+                    let no_glow = matches!(self.prop(node, "glow"), Some(Expr::Ident(s)) if s == "none");
                     let accent = self.prop(node, "glow").map(|e| self.css_val(e, "")).unwrap_or_else(|| self.theme_get("accent", "#5EEAD4"));
-                    let ext = make_text_extrusion(depth, &accent);
+                    let ext = if style_clean {
+                        if no_glow {
+                            "0 8px 28px rgba(0,0,0,0.22)".to_string()
+                        } else {
+                            format!("0 12px 32px rgba(0,0,0,0.24),0 2px 0 rgba(255,255,255,0.12)")
+                        }
+                    } else if no_glow {
+                        make_text_extrusion_noglow(depth)
+                    } else {
+                        make_text_extrusion(depth, &accent)
+                    };
                     decls.push(format!("line-height:1.02;letter-spacing:-0.03em;margin:0;display:inline-block;position:relative;transform-style:preserve-3d;transform:perspective(950px) rotateX(calc(var(--rx,8deg) * var(--sc-depth,1))) rotateY(calc(var(--ry,-10deg) * var(--sc-depth,1))) translateZ(calc(20px * var(--sc-depth,1)));text-shadow:{ext};will-change:transform;cursor:default"));
                     data_id_attr.push_str(&format!(" data-sc-3d=\"text\" data-sc-tilt=\"{tilt}\""));
                 } else {
@@ -1582,17 +1703,51 @@ impl<'a> Codegen<'a> {
             "stage" => {
                 let stage_id = self.fresh_id("stage");
                 let fullscreen = matches!(node.label.as_deref(), Some("fullscreen"));
+                let backdrop = matches!(node.label.as_deref(), Some("backdrop"));
+                let bg_transparent = matches!(self.prop(node, "alpha"), Some(Expr::Bool(true)))
+                    || matches!(self.prop(node, "bg"), Some(Expr::Ident(s)) if s == "transparent")
+                    || matches!(self.prop(node, "bg"), Some(Expr::Str(s)) if s == "transparent")
+                    || backdrop;
+                let explicit_bg = match self.prop(node, "bg") {
+                    Some(Expr::Ident(s)) if s == "transparent" => None,
+                    Some(Expr::Str(s)) if s == "transparent" => None,
+                    Some(e) => Some(self.css_val(e, "")),
+                    None => None,
+                };
+                let env_mode = match self.prop(node, "env") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "light" || s == "softbox" => 1u8,
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "dark" => 0u8,
+                    _ => if self.is_light() || (bg_transparent && self.is_light()) { 1u8 } else { 0u8 },
+                };
                 if fullscreen {
                     self.has_fullscreen_stage = true;
                     decls.push("position:fixed;inset:0;width:100vw;height:100vh;z-index:1;overflow:hidden".into());
+                } else if backdrop {
+                    decls.push("position:fixed;inset:0;width:100vw;height:100vh;z-index:0;overflow:hidden;pointer-events:none;background:transparent".into());
                 } else {
-                    let ratio = self.prop(node, "ratio").map(|e| self.css_val(e, "")).unwrap_or_else(|| "1".into());
-                    decls.push(format!("position:relative;width:100%;flex:1 1 360px;aspect-ratio:{ratio};min-height:300px;border-radius:28px;overflow:hidden;background:radial-gradient(circle at 50% 42%,rgba(94,234,212,0.14),rgba(8,11,18,0) 68%)"));
+                    let ratio = match self.prop(node, "ratio") {
+                        Some(Expr::Str(s)) => s.clone(),
+                        Some(e) => self.css_val(e, ""),
+                        None => "1".into(),
+                    };
+                    let bg_css = if bg_transparent {
+                        "background:transparent".to_string()
+                    } else if let Some(b) = explicit_bg {
+                        format!("background:{b}")
+                    } else if self.is_light() {
+                        "background:radial-gradient(circle at 50% 42%,rgba(15,23,42,0.04),rgba(241,245,249,0) 70%)".to_string()
+                    } else {
+                        "background:radial-gradient(circle at 50% 42%,rgba(94,234,212,0.14),rgba(8,11,18,0) 68%)".to_string()
+                    };
+                    decls.push(format!("position:relative;width:100%;flex:1 1 360px;aspect-ratio:{ratio};min-height:300px;border-radius:28px;overflow:hidden;{bg_css}"));
                 }
 
                 let mut spec = StageSpec {
                     id: stage_id.clone(),
                     fullscreen,
+                    backdrop,
+                    alpha: bg_transparent,
+                    env_mode,
                     mesh: "watch".into(),
                     rot_y_expr: "SIG.scroll * 180".into(),
                     rot_x_expr: "SIG.py * 12".into(),
@@ -1609,17 +1764,17 @@ impl<'a> Codegen<'a> {
                     damping: 20.0,
                     fov: 35.0,
                     cam_pos: [0.0, 0.35, 3.8],
-                    light_intensity: 1.25,
+                    light_intensity: if env_mode == 1 { 0.96 } else { 1.25 },
                     exposure: self.prop(node, "exposure").and_then(expr_num).unwrap_or(1.12),
-                    bloom: 0.32,
-                    vignette: 0.30,
-                    grain: 0.022,
+                    bloom: if bg_transparent { 0.0 } else { 0.32 },
+                    vignette: if bg_transparent { 0.0 } else { 0.30 },
+                    grain: if bg_transparent { 0.0 } else { 0.022 },
                     grade_expr: "0".into(),
                     floor_mode: match self.prop(node, "floor") {
                         Some(Expr::Ident(s)) if s == "grid" => 1,
                         Some(Expr::Ident(s)) if s == "shadow-catcher" => 2,
                         Some(Expr::Ident(s)) if s == "void" => 3,
-                        _ => 0,
+                        _ => if bg_transparent { 3 } else { 0 },
                     },
                     glow_expr: self.prop(node, "glow").map(|e| self.expr_to_js(e, false)),
                     parts: Vec::new(),
@@ -1745,7 +1900,20 @@ impl<'a> Codegen<'a> {
                                         Expr::Ident(s) | Expr::Str(s) => Some(s.clone()),
                                         _ => None,
                                     });
-                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, radial, material, opacity, color_expr, follow });
+                                    let map_url = self.prop(sub, "map").or_else(|| self.prop(sub, "texture")).and_then(|e| match e {
+                                        Expr::Str(s) => Some(self.resolve_asset(s)),
+                                        _ => None,
+                                    });
+                                    let rough_map_url = self.prop(sub, "roughnessMap").or_else(|| self.prop(sub, "mrMap")).and_then(|e| match e {
+                                        Expr::Str(s) => Some(self.resolve_asset(s)),
+                                        _ => None,
+                                    });
+                                    let bump_map_url = self.prop(sub, "bumpMap").or_else(|| self.prop(sub, "normalMap")).and_then(|e| match e {
+                                        Expr::Str(s) => Some(self.resolve_asset(s)),
+                                        _ => None,
+                                    });
+                                    let bump_scale = self.prop(sub, "bumpScale").or_else(|| self.prop(sub, "normalScale")).and_then(expr_num).unwrap_or(0.65);
+                                    spec.shapes.push(ShapeSpec { name: sname, op, profile, segments, subdiv, bevel, size, pos, mirror_x, radial, material, opacity, color_expr, follow, map_url, rough_map_url, bump_map_url, bump_scale });
                                 }
                             }
                         }
@@ -1758,8 +1926,13 @@ impl<'a> Codegen<'a> {
                 } else {
                     "Drop a .glb model from Blender / Blender MCP"
                 };
+                let hint_prop = self.prop(node, "hint");
                 let hud = if fullscreen {
                     format!("<div class=\"sc-hud\" data-sc-hud=\"1\"><span class=\"sc-hud-dot\"></span><span data-sc-hud-text=\"1\">STUDIO · PROCEDURAL CAR</span></div><div class=\"sc-parts\" data-sc-parts=\"1\" hidden></div><div class=\"sc-drop\" data-sc-drop=\"1\">{drop_msg}</div>")
+                } else if backdrop || matches!(hint_prop, Some(Expr::Bool(false))) {
+                    String::new()
+                } else if let Some(Expr::Str(custom_hint)) = hint_prop {
+                    format!("<div class=\"sc-stage-hint\">{}</div>", html_escape(custom_hint))
                 } else {
                     "<div class=\"sc-stage-hint\">drag / scroll</div>".to_string()
                 };
@@ -2143,6 +2316,10 @@ fn meta_str<'a>(program: &'a Program, key: &str) -> Option<&'a str> {
         Expr::Str(s) => Some(s.as_str()),
         _ => None,
     })
+}
+
+fn meta_bool(program: &Program, key: &str) -> bool {
+    program.meta.iter().any(|p| p.name == key && matches!(p.value, Expr::Bool(true)))
 }
 
 fn render_md_inline(raw: &str) -> String {
@@ -2657,6 +2834,13 @@ pub fn compile_inline_html(program: &Program) -> Result<String, String> {
             &format!("<script>{}</script>", esc_script(stage)),
         );
     }
+    let shader = get("shader.js");
+    if !shader.is_empty() {
+        html = html.replace(
+            "<script src=\"shader.js\" defer></script>",
+            &format!("<script>{}</script>", esc_script(shader)),
+        );
+    }
     Ok(html)
 }
 
@@ -2674,6 +2858,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     let desc = meta_str(program, "description").unwrap_or("");
     let base_url = meta_str(program, "url").map(|u| u.trim_end_matches('/'));
     let (_an_enabled, an_cfg_json) = build_analytics_cfg(program);
+    let smooth_scroll_js = if meta_bool(program, "smooth") { "true" } else { "false" };
 
     let mut cg = Codegen::new(program, lang.to_string());
     let bg = cg.theme_get("bg", "#07090F");
@@ -2837,8 +3022,9 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
                     })
                     .collect::<Vec<_>>()
                     .join(",");
+                let ss = m.scroll_section.as_deref().map(|s| format!("\"{}\"", json_escape(s))).unwrap_or_else(|| "null".into());
                 format!(
-                    "{{\"name\":\"{}\",\"target\":\"{}\",\"trigger\":\"{}\",\"duration\":{},\"loop\":{},\"pingpong\":{},\"frames\":[{kf}]}}",
+                    "{{\"name\":\"{}\",\"target\":\"{}\",\"trigger\":\"{}\",\"scrollSection\":{ss},\"duration\":{},\"loop\":{},\"pingpong\":{},\"frames\":[{kf}]}}",
                     json_escape(&m.name), json_escape(&m.target), json_escape(&m.trigger), m.duration, m.loop_anim, m.pingpong
                 )
             })
@@ -3312,11 +3498,72 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     savePersist();
     for (const fn of subs) fn(S, SIG);
   }}
+  const SMOOTH_SCROLL = {smooth_scroll_js};
+  SIG.sections = {{}};
+  let targetScrollY = window.scrollY, curScrollY = window.scrollY, smoothRaf = 0;
+  const updatePinSections = () => {{
+    const vh = Math.max(1, window.innerHeight);
+    document.querySelectorAll("[data-sc-pin]").forEach((pin) => {{
+      const r = pin.getBoundingClientRect();
+      const span = Math.max(1, r.height - vh);
+      const p = Math.min(1, Math.max(0, -r.top / span));
+      pin.style.setProperty("--sc-pin-p", p.toFixed(4));
+      if (pin.id) SIG.sections[pin.id] = p;
+      const track = pin.querySelector("[data-sc-horiz]");
+      if (track) {{
+        const maxShift = Math.max(0, track.scrollWidth - pin.clientWidth + 48);
+        track.style.transform = `translate3d(${{(-p * maxShift).toFixed(1)}}px,0,0)`;
+      }}
+    }});
+    document.querySelectorAll("section[id]").forEach((sec) => {{
+      const r = sec.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, (vh - r.top) / Math.max(1, vh + r.height)));
+      SIG.sections[sec.id] = p;
+    }});
+  }};
+  const revealEls = Array.from(document.querySelectorAll("[data-sc-reveal]"));
+  const checkReveals = () => {{
+    const vh = window.innerHeight || 800;
+    for (const el of revealEls) {{
+      if (el.classList.contains("sc-revealed")) continue;
+      if (el.getBoundingClientRect().top < vh * 1.08) el.classList.add("sc-revealed");
+    }}
+  }};
+  checkReveals();
+  window.addEventListener("scroll", checkReveals, {{ passive: true }});
+  requestAnimationFrame(checkReveals);
   const onScroll = () => {{
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     SIG.scroll = Math.min(1, Math.max(0, window.scrollY / max));
+    updatePinSections();
   }};
+  if (SMOOTH_SCROLL && !reduced && !("ontouchstart" in window)) {{
+    window.addEventListener("wheel", (e) => {{
+      if (e.ctrlKey || e.target.closest("canvas,[data-sc-no-smooth]")) return;
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      if (max <= 0) return;
+      e.preventDefault();
+      targetScrollY = Math.max(0, Math.min(max, targetScrollY + e.deltaY));
+      if (!smoothRaf) {{
+        const step = () => {{
+          const diff = targetScrollY - curScrollY;
+          if (Math.abs(diff) < 0.6) {{
+            curScrollY = targetScrollY;
+            window.scrollTo(0, curScrollY);
+            smoothRaf = 0;
+            return;
+          }}
+          curScrollY += diff * 0.14;
+          window.scrollTo(0, curScrollY);
+          smoothRaf = requestAnimationFrame(step);
+        }};
+        smoothRaf = requestAnimationFrame(step);
+      }}
+    }}, {{ passive: false }});
+    window.addEventListener("scroll", () => {{ if (!smoothRaf) {{ curScrollY = window.scrollY; targetScrollY = window.scrollY; }} }}, {{ passive: true }});
+  }}
   window.addEventListener("scroll", onScroll, {{ passive: true }});
+  window.addEventListener("resize", onScroll, {{ passive: true }});
   window.addEventListener("pointermove", (e) => {{
     SIG.px = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
     SIG.py = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
@@ -3375,7 +3622,11 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         const dt = Math.min(0.08, Math.max(0, (now - s.last) / 1000));
         s.last = now;
         if (s.m.trigger === "scroll") {{
-          s.t = SIG.scroll;
+          if (s.m.scrollSection && SIG.sections && SIG.sections[s.m.scrollSection] !== undefined) {{
+            s.t = SIG.sections[s.m.scrollSection];
+          }} else {{
+            s.t = SIG.scroll;
+          }}
         }} else if (s.m.trigger === "pointer") {{
           s.t = Math.max(0, Math.min(1, SIG.px * 0.5 + 0.5));
         }} else if (s.playing) {{
@@ -3627,6 +3878,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
 
     let has_stage = !cg.stages.is_empty();
     let has_mini3d = cg.mini3d_count > 0;
+    let has_shader = !cg.shaders.is_empty();
     let analytics_head = build_analytics_adapters(program);
     for (route, html_rel, js_rel, rel_prefix, body_html, ptitle, pdesc) in &rendered_pages {
         let head_extra = build_head_extra(program, ptitle, pdesc, route);
@@ -3646,6 +3898,11 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         } else {
             String::new()
         };
+        let shader_script_tag = if has_shader {
+            format!("\n  <script src=\"{rel_prefix}shader.js\" defer></script>")
+        } else {
+            String::new()
+        };
         let js_file_name = Path::new(js_rel).file_name().and_then(|s| s.to_str()).unwrap_or("app.js");
     let default_theme_mode = if cg.is_light() { "light" } else { "dark" };
     let theme_boot_js = if body_html_has_toggle(&rendered_pages) {
@@ -3654,7 +3911,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
         String::new()
     };
     let html = format!(
-            "<!doctype html>\n<html lang=\"{}\" data-sc-default-theme=\"{default_theme_mode}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}{analytics_head}{theme_boot_js}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{init_script_tag}\n</body>\n</html>\n",
+            "<!doctype html>\n<html lang=\"{}\" data-sc-default-theme=\"{default_theme_mode}\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n  <title>{}</title>\n  <meta name=\"description\" content=\"{}\">{head_extra}{use_head}{analytics_head}{theme_boot_js}\n  <link rel=\"stylesheet\" href=\"{rel_prefix}app.css\">\n</head>\n<body>\n  <main class=\"sc-root\">\n{body_html}\n  </main>{use_body}\n  <script src=\"{js_file_name}\" defer></script>{stage_script_tag}{mini_script_tag}{shader_script_tag}{init_script_tag}\n</body>\n</html>\n",
             html_escape(lang),
             html_escape(ptitle),
             html_escape(pdesc)
@@ -3689,7 +3946,7 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     };
     let theme_switch_css = "html[data-maxel-theme=dark],html[data-maxel-theme=dark] body{background:#0B1120!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header,html[data-maxel-theme=dark] footer{background:rgba(15,23,42,.92)!important;border-color:rgba(148,163,184,.22)!important;color:#F1F5F9!important}html[data-maxel-theme=dark] header p,html[data-maxel-theme=dark] header a:not(.sc-link-btn),html[data-maxel-theme=dark] footer p,html[data-maxel-theme=dark] footer a:not(.sc-link-btn){color:#F1F5F9!important}html[data-maxel-theme=dark] article,html[data-maxel-theme=dark] .sc-prose,html[data-maxel-theme=dark] .sc-prose p,html[data-maxel-theme=dark] .sc-prose li,html[data-maxel-theme=dark] .sc-prose h1,html[data-maxel-theme=dark] .sc-prose h2,html[data-maxel-theme=dark] .sc-prose h3,html[data-maxel-theme=dark] .sc-prose h4{color:#E2E8F0!important}html[data-maxel-theme=dark] article:not(.sc-prose){background:#111A2E!important;border-color:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] article:not(.sc-prose) h1,html[data-maxel-theme=dark] article:not(.sc-prose) h2,html[data-maxel-theme=dark] article:not(.sc-prose) h3,html[data-maxel-theme=dark] article:not(.sc-prose) h4,html[data-maxel-theme=dark] article:not(.sc-prose) h5,html[data-maxel-theme=dark] article:not(.sc-prose) h6{color:#F1F5F9!important}html[data-maxel-theme=dark] article:not(.sc-prose) p{color:#CBD5E1!important}html[data-maxel-theme=dark] hr{border-color:rgba(148,163,184,.22)!important;background:rgba(148,163,184,.22)!important}html[data-maxel-theme=dark] .sc-prose code{background:rgba(148,163,184,.18)!important;color:#E2E8F0!important}html[data-maxel-theme=dark] .sc-prose blockquote{background:rgba(30,41,59,.7)!important;color:#CBD5E1!important}html[data-maxel-theme=dark] .sc-theme-toggle{background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.22)!important;color:#F8FAFC!important}html[data-maxel-theme=light],html[data-maxel-theme=light] body{background:#FFFFFF!important;color:#0F172A!important}html[data-maxel-theme=light] header,html[data-maxel-theme=light] footer{background:rgba(255,255,255,.94)!important;border-color:#E2E8F0!important;color:#0F172A!important}.sc-for-empty{grid-column:1/-1;padding:28px 20px;text-align:center;border:1px dashed rgba(100,116,139,.4);border-radius:14px;color:#64748B;font-size:14.5px}.sc-for-skel{height:110px;border-radius:14px;background:linear-gradient(90deg,rgba(148,163,184,.14),rgba(148,163,184,.28),rgba(148,163,184,.14));background-size:200% 100%;animation:scSkel 1.2s ease-in-out infinite}@keyframes scSkel{from{background-position:200% 0}to{background-position:-200% 0}}";
     let ui3d_css = format!(
-        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
+        "[hidden]{{display:none!important}}.sc-if{{display:contents}}{theme_switch_css}[data-sc-reveal]{{transition:clip-path .8s cubic-bezier(.22,1,.36,1),opacity .65s ease}}[data-sc-reveal=clip-up]:not(.sc-revealed){{clip-path:inset(100% 0 0 0);opacity:0}}[data-sc-reveal=clip-up].sc-revealed{{clip-path:inset(0 0 0 0);opacity:1}}[data-sc-reveal=clip-circle]:not(.sc-revealed){{clip-path:circle(0% at 50% 50%);opacity:0}}[data-sc-reveal=clip-circle].sc-revealed{{clip-path:circle(150% at 50% 50%);opacity:1}}[data-sc-reveal=fade]:not(.sc-revealed){{opacity:0}}[data-sc-reveal=fade].sc-revealed{{opacity:1}}.sc-overlay>*{{pointer-events:auto}}.sc-exp-btn{{position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.74);color:#e6edf7;font-size:15px;font-weight:700;display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.88);transition:opacity .2s ease,transform .22s cubic-bezier(.2,1.3,.3,1),background .2s ease;backdrop-filter:blur(10px)}}.sc-exp-btn:hover{{background:#5EEAD4;color:#051012;border-color:#5EEAD4}}.sc-expand-ov{{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:4vh 4vw;background:rgba(3,5,10,.76);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);opacity:0;transition:opacity .24s ease}}.sc-expand-ov.open{{opacity:1}}.sc-expanded-card{{width:min(1080px,92vw)!important;max-height:90vh;overflow:auto;position:relative!important;transform:perspective(1400px) rotateX(calc(var(--lrx,0deg) * var(--sc-depth,1))) rotateY(calc(var(--lry,0deg) * var(--sc-depth,1))) scale(1)!important;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 60px rgba(94,234,212,.22)!important;animation:scExpIn .32s cubic-bezier(.18,1.28,.3,1) both}}.sc-expanded-card>figure{{max-height:52vh!important;aspect-ratio:16/9!important}}.sc-expanded-card>h3{{font-size:clamp(28px,4vw,42px)!important}}.sc-expanded-card>p{{font-size:clamp(16px,1.8vw,20px)!important}}.sc-exp-close{{position:absolute;top:16px;right:16px;z-index:30;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(7,12,22,.82);color:#fff;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}}.sc-exp-close:hover{{background:#5EEAD4;color:#051012}}@keyframes scExpIn{{from{{opacity:0;transform:scale(.76) translateY(30px)}}to{{opacity:1;transform:none}}}}.sc-li-ico{{width:18px;height:18px;flex:0 0 18px;margin-top:2px}}.sc-li-dot{{width:7px;height:7px;border-radius:999px;flex:0 0 7px;margin-top:7px}}.sc-acc summary{{list-style:none;cursor:pointer;padding:16px 20px;font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none}}.sc-acc summary::-webkit-details-marker{{display:none}}.sc-acc summary::after{{content:'+';font-size:20px;font-weight:400;opacity:.7;transition:transform .2s ease}}.sc-acc[open] summary::after{{content:'−'}}.sc-acc-body{{padding:0 20px 18px;color:{acc_body_col};font-size:14.5px;line-height:1.58}}.sc-acc-p{{margin:0}}.sc-in-label{{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#64748B;transform:translateZ(calc(6px * var(--sc-depth,1)))}}.sc-root{{display:flex;flex-direction:column}}\
 [data-sc-enter]{{opacity:0;will-change:transform,opacity}}[data-sc-enter].sc-in{{opacity:1;animation-duration:.82s;animation-timing-function:cubic-bezier(.22,1.18,.32,1);animation-fill-mode:both;animation-delay:var(--sc-delay,0ms)}}\
 [data-sc-enter].sc-entered{{opacity:1}}\
 [data-sc-enter=slide-up].sc-in:not(.sc-entered){{animation-name:scSlideUp}}[data-sc-enter=slide-left].sc-in:not(.sc-entered){{animation-name:scSlideLeft}}[data-sc-enter=slide-right].sc-in:not(.sc-entered){{animation-name:scSlideRight}}\
@@ -3798,9 +4055,34 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     );
     files.push(("maxel-embed.js".into(), embed_js));
     let mut stage_bytes = 0usize;
+    let mut stage_js_bytes = 0usize;
+    let mut mini3d_bytes = 0usize;
+    let mut shader_bytes = 0usize;
     if has_mini3d {
+        mini3d_bytes = MINI3D_RUNTIME_JS.len();
+        stage_bytes += mini3d_bytes;
         files.push(("mini3d.js".into(), MINI3D_RUNTIME_JS.to_string()));
-        stage_bytes += MINI3D_RUNTIME_JS.len();
+    }
+    if has_shader {
+        let shader_configs = cg
+            .shaders
+            .iter()
+            .map(|sh| {
+                format!(
+                    "{{id:\"{}\",speed:{},alpha:{},color:(S,SIG)=>({}),frag:\"{}\"}}",
+                    json_escape(&sh.id),
+                    sh.speed,
+                    sh.alpha,
+                    sh.color_expr,
+                    json_escape(&sh.frag)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",\n");
+        let shader_js = SHADER_RUNTIME_JS.replace("__SHADERS__", &shader_configs);
+        shader_bytes = shader_js.len();
+        stage_bytes += shader_bytes;
+        files.push(("shader.js".into(), shader_js));
     }
     if has_stage {
         let stage_configs = cg
@@ -3834,18 +4116,24 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
                         let prof = sh.profile.iter().map(|p| format!("[{},{}]", p[0], p[1])).collect::<Vec<_>>().join(",");
                         let col = sh.color_expr.as_deref().map(|v| format!("(S,SIG)=>({v})")).unwrap_or_else(|| "null".into());
                         let fw = sh.follow.as_deref().map(|f| format!("\"{}\"", json_escape(f))).unwrap_or_else(|| "null".into());
+                        let mu = sh.map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
+                        let rmu = sh.rough_map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
+                        let bmu = sh.bump_map_url.as_deref().map(|u| format!("\"{}\"", json_escape(u))).unwrap_or_else(|| "null".into());
                         format!(
-                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},radial:{},material:\"{}\",opacity:{},color:{col},follow:{fw}}}",
+                            "{{name:\"{}\",op:\"{}\",profile:[{prof}],segments:{},subdiv:{},bevel:{},size:[{},{},{}],pos:[{},{},{}],mirrorX:{},radial:{},material:\"{}\",opacity:{},color:{col},follow:{fw},mapUrl:{mu},roughMapUrl:{rmu},bumpMapUrl:{bmu},bumpScale:{}}}",
                             json_escape(&sh.name), json_escape(&sh.op), sh.segments, sh.subdiv, sh.bevel,
-                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, sh.radial, json_escape(&sh.material), sh.opacity
+                            sh.size[0], sh.size[1], sh.size[2], sh.pos[0], sh.pos[1], sh.pos[2], sh.mirror_x, sh.radial, json_escape(&sh.material), sh.opacity, sh.bump_scale
                         )
                     })
                     .collect::<Vec<_>>()
                     .join(",");
                 format!(
-                    "{{id:\"{id}\",fullscreen:{fs},mesh:\"{mesh}\",modelUrl:{mu},fitAuto:{fa},fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},floorMode:{fm},backend:\"{bk}\",stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},explode:{ef},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
+                    "{{id:\"{id}\",fullscreen:{fs},backdrop:{bd},alpha:{al},envMode:{em},mesh:\"{mesh}\",modelUrl:{mu},fitAuto:{fa},fov:{fov},cam:[{cx},{cy},{cz}],intensity:{li},exposure:{ex},bloom:{bl},vignette:{vg},grain:{gr},floorMode:{fm},backend:\"{bk}\",stiffness:{ks},damping:{kd},rotY:(S,SIG)=>({ry}),rotX:(S,SIG)=>({rx}),scale:(S,SIG)=>({sc}),color:(S,SIG)=>({cl}),variant:{vf},paint:{pf},lights:{lf},spinning:{sf},explode:{ef},grade:(S,SIG)=>({gd}),parts:[{parts_js}],shapes:[{shapes_js}]}}",
                     id = st.id,
                     fs = st.fullscreen,
+                    bd = st.backdrop,
+                    al = st.alpha,
+                    em = st.env_mode,
                     mesh = json_escape(&st.mesh),
                     mu = mu,
                     fa = st.fit_auto,
@@ -3872,11 +4160,12 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
             .collect::<Vec<_>>()
             .join(",\n");
         let stage_js = STAGE_RUNTIME_JS.replace("__STAGES__", &stage_configs);
-        stage_bytes += stage_js.len();
+        stage_js_bytes = stage_js.len();
+        stage_bytes += stage_js_bytes;
         files.push(("stage.js".into(), stage_js));
     }
 
-    Ok((files, BuildStats { html_bytes, css_bytes: css.len(), js_bytes, stage_bytes, stage_count: cg.stages.len(), page_count: rendered_pages.len(), mini3d_count: cg.mini3d_count }))
+    Ok((files, BuildStats { html_bytes, css_bytes: css.len(), js_bytes, stage_bytes, stage_js_bytes, mini3d_bytes, shader_bytes, stage_count: cg.stages.len(), page_count: rendered_pages.len(), mini3d_count: cg.mini3d_count, shader_count: cg.shaders.len() }))
 }
 
 fn is_css_func(s: &str) -> bool {
@@ -3924,6 +4213,22 @@ fn expr_num(expr: &Expr) -> Option<f64> {
 fn fmt_num(n: f64) -> String {
     if (n - n.round()).abs() < 1e-6 { format!("{}", n.round() as i64) }
     else { format!("{n:.3}").trim_end_matches('0').trim_end_matches('.').to_string() }
+}
+
+fn make_text_extrusion_noglow(depth: i32) -> String {
+    let mut parts = Vec::with_capacity(depth as usize + 2);
+    parts.push("0 calc(-1px * var(--sc-depth,1)) 0 rgba(255,255,255,0.45)".to_string());
+    for i in 1..=depth {
+        let t = i as f32 / depth.max(1) as f32;
+        let r = (185.0 - t * 155.0).round() as u8;
+        let g = (205.0 - t * 155.0).round() as u8;
+        let b = (225.0 - t * 140.0).round() as u8;
+        parts.push(format!("calc({i}px * var(--sc-depth,1)) calc({i}px * var(--sc-depth,1)) 0 rgb({r},{g},{b})"));
+    }
+    let sh = (depth as f32 * 1.6).round() as i32;
+    let bl = (depth as f32 * 2.0).round() as i32;
+    parts.push(format!("calc({sh}px * var(--sc-depth,1)) calc({sh}px * var(--sc-depth,1)) calc({bl}px * var(--sc-depth,1)) rgba(0,0,0,0.42)"));
+    parts.join(",")
 }
 
 fn make_text_extrusion(depth: i32, glow: &str) -> String {
@@ -3977,8 +4282,9 @@ __STAGES__
     const n = norm(cross(e1, e2));
     for (const p of [a,b,c]) { pos.push(...p); nrm.push(...n); col.push(...color); mat.push(...m); }
   };
-  const pushTriSmooth = (pos, nrm, col, mat, a, b, c, na, nb, nc, color, m) => {
+  const pushTriSmooth = (pos, nrm, col, mat, a, b, c, na, nb, nc, color, m, uv, uva, uvb, uvc) => {
     pos.push(...a,...b,...c); nrm.push(...na,...nb,...nc); col.push(...color,...color,...color); mat.push(...m,...m,...m);
+    if (uv) uv.push(...(uva||[0,0]), ...(uvb||[0,0]), ...(uvc||[0,0]));
   };
   const pushBox = (pos,nrm,col,mat,cx,cy,cz,sx,sy,sz,color,m,rotZ=0) => {
     const hx=sx/2, hy=sy/2, hz=sz/2, cz0=Math.cos(rotZ), sz0=Math.sin(rotZ);
@@ -4050,11 +4356,14 @@ __STAGES__
       pushTri(pos,nrm,col,mat,cBack,K[j],K[i],color,m);
     }
   }
-  // Smooth 360° lathe surface of revolution around Y axis with smooth interpolated normals
-  function pushLathe(pos,nrm,col,mat,rawPts,segs,subdiv,ox,oy,oz,color,m) {
+  // Smooth 360° lathe surface of revolution around Y axis with smooth normals & cylindrical UV mapping
+  function pushLathe(pos,nrm,col,mat,rawPts,segs,subdiv,ox,oy,oz,color,m,uv) {
     if (!rawPts || rawPts.length < 2) return;
     const pts = subdiv > 0 ? subdivideProfile(rawPts, subdiv, false) : rawPts;
     const ringCount = pts.length;
+    let yMin = Infinity, yMax = -Infinity;
+    for (let i = 0; i < ringCount; i++) { if (pts[i][1] < yMin) yMin = pts[i][1]; if (pts[i][1] > yMax) yMax = pts[i][1]; }
+    const ySpan = Math.max(0.0001, yMax - yMin);
     const profN = pts.map((_, i) => {
       const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(ringCount - 1, i + 1)];
       const dr = p1[0] - p0[0], dy = p1[1] - p0[1];
@@ -4064,8 +4373,10 @@ __STAGES__
     for (let i = 0; i < ringCount - 1; i++) {
       const [r0, y0] = pts[i], [r1, y1] = pts[i + 1];
       const [nr0, ny0] = profN[i], [nr1, ny1] = profN[i + 1];
+      const v0 = 1.0 - (y0 - yMin) / ySpan, v1 = 1.0 - (y1 - yMin) / ySpan;
       for (let s = 0; s < segs; s++) {
-        const a0 = (s / segs) * Math.PI * 2, a1 = ((s + 1) / segs) * Math.PI * 2;
+        const u0 = s / segs, u1 = (s + 1) / segs;
+        const a0 = u0 * Math.PI * 2, a1 = u1 * Math.PI * 2;
         const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
         const p00 = [ox + r0*c0, oy + y0, oz + r0*s0];
         const p10 = [ox + r0*c1, oy + y0, oz + r0*s1];
@@ -4075,8 +4386,8 @@ __STAGES__
         const n10 = norm([nr0*c1, ny0, nr0*s1]);
         const n11 = norm([nr1*c1, ny1, nr1*s1]);
         const n01 = norm([nr1*c0, ny1, nr1*s0]);
-        pushTriSmooth(pos,nrm,col,mat,p00,p01,p11,n00,n01,n11,color,m);
-        pushTriSmooth(pos,nrm,col,mat,p00,p11,p10,n00,n11,n10,color,m);
+        pushTriSmooth(pos,nrm,col,mat,p00,p01,p11,n00,n01,n11,color,m,uv,[u0,v0],[u0,v1],[u1,v1]);
+        pushTriSmooth(pos,nrm,col,mat,p00,p11,p10,n00,n11,n10,color,m,uv,[u0,v0],[u1,v1],[u1,v0]);
       }
     }
   }
@@ -4157,14 +4468,34 @@ __STAGES__
       }
     }
   }
+  function computeBoxUvs(pos, nrm) {
+    const nv = pos.length / 3;
+    const uv = new Float32Array(nv * 2);
+    let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,minZ=1e9,maxZ=-1e9;
+    for (let i = 0; i < pos.length; i += 3) {
+      if (pos[i]<minX) minX=pos[i]; if (pos[i]>maxX) maxX=pos[i];
+      if (pos[i+1]<minY) minY=pos[i+1]; if (pos[i+1]>maxY) maxY=pos[i+1];
+      if (pos[i+2]<minZ) minZ=pos[i+2]; if (pos[i+2]>maxZ) maxZ=pos[i+2];
+    }
+    const sx = Math.max(0.001, maxX - minX), sy = Math.max(0.001, maxY - minY), sz = Math.max(0.001, maxZ - minZ);
+    for (let i = 0; i < nv; i++) {
+      const px = pos[i*3], py = pos[i*3+1], pz = pos[i*3+2];
+      const ax = Math.abs(nrm[i*3]), ay = Math.abs(nrm[i*3+1]), az = Math.abs(nrm[i*3+2]);
+      if (ay >= ax && ay >= az) { uv[i*2] = (px - minX) / sx; uv[i*2+1] = (pz - minZ) / sz; }
+      else if (ax >= az) { uv[i*2] = (pz - minZ) / sz; uv[i*2+1] = 1.0 - (py - minY) / sy; }
+      else { uv[i*2] = (px - minX) / sx; uv[i*2+1] = 1.0 - (py - minY) / sy; }
+    }
+    return uv;
+  }
   function buildAssemblyParts(shapes, paintRgb, S, SIG) {
     const out = [];
     for (const sh of shapes) {
-      const pos=[], nrm=[], col=[], mat=[];
+      const pos=[], nrm=[], col=[], mat=[], uv=[];
       const m = MAT_PRESETS[sh.material] || MAT_PRESETS.carpaint;
-      const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : sh.material === "glass" ? [0.62, 0.88, 1.0] : paintRgb);
+      const hasMap = !!sh.mapUrl;
+      const sc = sh.color ? hexToRgb(sh.color(S, SIG)) : (hasMap ? [1.0, 1.0, 1.0] : (sh.material === "gold" ? [0.98, 0.78, 0.32] : sh.material === "copper" ? [0.92, 0.50, 0.32] : sh.material === "chrome" ? [0.88, 0.91, 0.96] : sh.material === "glass" ? [0.62, 0.88, 1.0] : paintRgb));
       if (sh.op === "lathe") {
-        pushLathe(pos, nrm, col, mat, sh.profile, sh.segments, sh.subdiv, sh.pos[0], sh.pos[1], sh.pos[2], sc, m);
+        pushLathe(pos, nrm, col, mat, sh.profile, sh.segments, sh.subdiv, sh.pos[0], sh.pos[1], sh.pos[2], sc, m, uv);
       } else if (sh.op === "extrude") {
         pushExtrudeProfile(pos, nrm, col, mat, sh.profile, sh.size[0] * 0.5, sc, m, sc, m, 0.08, 0.55, sh.bevel, sh.subdiv);
       } else {
@@ -4178,12 +4509,18 @@ __STAGES__
       if (nv > 0) { cx/=nv; cy/=nv; cz/=nv; }
       for (let i=0; i<pos.length; i+=3) { rMax = Math.max(rMax, Math.hypot(pos[i]-cx, pos[i+1]-cy, pos[i+2]-cz)); }
       const opacity = sh.opacity ?? (sh.material === "glass" ? 0.34 : 1.0);
+      const finalUv = uv.length === nv * 2 ? new Float32Array(uv) : computeBoxUvs(pos, nrm);
       out.push({
         name: sh.name,
         pos: new Float32Array(pos),
         nrm: new Float32Array(nrm),
         col: new Float32Array(col),
         mat: new Float32Array(mat),
+        uv: finalUv,
+        mapUrl: sh.mapUrl || null,
+        roughMapUrl: sh.roughMapUrl || null,
+        bumpMapUrl: sh.bumpMapUrl || null,
+        bumpScale: sh.bumpScale ?? 0.65,
         count: nv,
         opacity,
         isGlass: opacity < 0.99 || sh.material === "glass",
@@ -4574,7 +4911,7 @@ __STAGES__
     precision highp float;
     in vec3 vWPos; in vec3 vNrm; in vec3 vCol; in vec3 vMat; in vec2 vUv;
     uniform vec3 uCamPos; uniform float uInt; uniform vec3 uAccent;
-    uniform float uIsFloor; uniform float uIsCar; uniform float uFloorMode; uniform float uLightsOn; uniform float uGrade;
+    uniform float uIsFloor; uniform float uIsCar; uniform float uFloorMode; uniform float uLightsOn; uniform float uGrade; uniform float uEnvMode;
     uniform float uOpacity; uniform float uHoverGlow;
     uniform sampler2D uBaseTex; uniform float uHasBaseTex;
     uniform sampler2D uMRTex; uniform float uHasMRTex;
@@ -4595,8 +4932,8 @@ __STAGES__
     }
     vec3 sampleEnv(vec3 R, float rough) {
       float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-      vec3 skyTop = uGrade > 1.5 && uGrade < 2.5 ? vec3(0.08, 0.04, 0.22) : vec3(0.05, 0.08, 0.14);
-      vec3 hor = uGrade > 1.5 && uGrade < 2.5 ? vec3(0.28, 0.08, 0.42) : vec3(0.14, 0.18, 0.26);
+      vec3 skyTop = uEnvMode > 0.5 ? vec3(0.46, 0.52, 0.62) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.08, 0.04, 0.22) : vec3(0.05, 0.08, 0.14));
+      vec3 hor = uEnvMode > 0.5 ? vec3(0.28, 0.36, 0.48) : (uGrade > 1.5 && uGrade < 2.5 ? vec3(0.28, 0.08, 0.42) : vec3(0.14, 0.18, 0.26));
       vec3 base = mix(hor, skyTop, pow(up, 0.7));
       float sharp = mix(42.0, 4.0, rough);
       float strip1 = pow(max(0.0, 1.0 - abs(R.z - 0.15) * 4.2), sharp) * smoothstep(0.05, 0.5, R.y);
@@ -4694,7 +5031,7 @@ __STAGES__
     precision highp float;
     in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uBloom;
     uniform float uExp; uniform float uBloomStr; uniform float uVig; uniform float uGrain;
-    uniform float uGrade; uniform float uTime;
+    uniform float uGrade; uniform float uTime; uniform float uAlpha;
     out vec4 frag;
     // AgX-inspired smooth filmic curve
     vec3 agx(vec3 x) {
@@ -4704,7 +5041,8 @@ __STAGES__
       return clamp(a / b, 0.0, 1.0);
     }
     void main() {
-      vec3 s = texture(uScene, vUv).rgb;
+      vec4 scenePx = texture(uScene, vUv);
+      vec3 s = scenePx.rgb;
       vec3 b = texture(uBloom, vUv).rgb;
       vec3 col = s + b * uBloomStr;
       col = agx(col);
@@ -4722,12 +5060,16 @@ __STAGES__
         float l = dot(col, vec3(0.299, 0.587, 0.114));
         col = vec3(pow(l, 1.28) * 1.15);
       }
-      // Vignette + subtle animated film grain
-      float vig = 1.0 - smoothstep(0.45, 1.18, length(vUv - 0.5) * 1.55) * uVig;
-      col *= vig;
-      float g = fract(sin(dot(vUv * 1000.0 + uTime * 3.1, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-      col += g * uGrain;
-      frag = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), 1.0);
+      // Vignette + subtle animated film grain (skipped when transparent)
+      if (uVig > 0.001) {
+        float vig = 1.0 - smoothstep(0.45, 1.18, length(vUv - 0.5) * 1.55) * uVig;
+        col *= vig;
+      }
+      if (uGrain > 0.001) {
+        float g = fract(sin(dot(vUv * 1000.0 + uTime * 3.1, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        col += g * uGrain;
+      }
+      frag = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), uAlpha > 0.5 ? scenePx.a : 1.0);
     }`;
 
   function createFBO(gl, w, h, useFloat) {
@@ -4772,9 +5114,9 @@ __STAGES__
     const host = document.querySelector(`[data-sc-stage="${cfg.id}"]`);
     if (!host) return;
     const canvas = host.querySelector("canvas");
-    const gl = canvas.getContext("webgl2", { antialias: true, powerPreference: "high-performance", alpha: true });
+    const gl = canvas.getContext("webgl2", { antialias: true, powerPreference: "high-performance", alpha: true, premultipliedAlpha: false });
     if (!gl) {
-      host.style.background = "radial-gradient(circle at 50% 42%, rgba(94,234,212,0.22), rgba(7,9,15,0.96) 70%)";
+      if (!cfg.alpha) host.style.background = "radial-gradient(circle at 50% 42%, rgba(94,234,212,0.22), rgba(7,9,15,0.96) 70%)";
       canvas.remove();
       const fb = document.createElement("div");
       fb.style.cssText = "position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#cbd5e1;font-size:14px;pointer-events:none";
@@ -4788,11 +5130,26 @@ __STAGES__
     const pBlur = makeProgram(gl, QUAD_VS, BLUR_FS);
     const pComp = makeProgram(gl, QUAD_VS, COMP_FS);
     if (!pScene) return;
-    let useFbo = !!(pBlur && pComp);
+    let useFbo = !cfg.alpha && !!(pBlur && pComp);
     const PALETTE = readSwatches();
 
     const fallbackWhite = makeSolidTex(gl, [255, 255, 255, 255]);
     const fallbackNormal = makeSolidTex(gl, [128, 128, 255, 255]);
+    const texCache = new Map();
+    const loadShapeTex = (url, fallback) => {
+      if (!url) return null;
+      const hit = texCache.get(url);
+      if (hit) return hit;
+      const rec = { tex: fallback, ready: false };
+      texCache.set(url, rec);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try { rec.tex = createGlTexFromImage(gl, img, null); rec.ready = true; } catch (_) {}
+      };
+      img.src = url;
+      return rec;
+    };
 
     const makeMeshVao = (m) => {
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -4977,7 +5334,9 @@ __STAGES__
       if (mt && mt.rotY !== undefined && !dragging) yaw = (mt.rotY * Math.PI) / 180;
       if (mt && mt.rotX !== undefined && !dragging) pitch = Math.max(0.06, Math.min(1.1, (mt.rotX * Math.PI) / 180));
       // Spring-driven explode teardown value (0 = assembled, 1 = exploded)
-      const targetExplode = (mt && mt.explode !== undefined) ? mt.explode : (cfg.explode ? Number(cfg.explode(S, SIG)) || 0 : 0);
+      const mtExplode = (mt && mt.explode !== undefined) ? (Number(mt.explode) || 0) : 0;
+      const stExplode = cfg.explode ? (Number(cfg.explode(S, SIG)) || 0) : 0;
+      const targetExplode = Math.max(mtExplode, stExplode);
       explodeVel += ((targetExplode - explodeVal) * 140 - explodeVel * 18) * dt;
       explodeVal += explodeVel * dt;
       if (Math.abs(targetExplode - explodeVal) < 0.001 && Math.abs(explodeVel) < 0.001) explodeVal = targetExplode;
@@ -5008,7 +5367,11 @@ __STAGES__
       gl.bindFramebuffer(gl.FRAMEBUFFER, useFbo && fboScene ? fboScene.fbo : null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.enable(gl.DEPTH_TEST);
-      gl.clearColor(gradeIdx === 2 ? 0.03 : 0.018, 0.022, gradeIdx === 2 ? 0.065 : 0.038, 1.0);
+      if (cfg.alpha) {
+        gl.clearColor(0.0, 0.0, 0.0, 0.0);
+      } else {
+        gl.clearColor(gradeIdx === 2 ? 0.03 : 0.018, 0.022, gradeIdx === 2 ? 0.065 : 0.038, 1.0);
+      }
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(pScene);
       gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uVP"), false, vp);
@@ -5017,6 +5380,7 @@ __STAGES__
       gl.uniform3fv(gl.getUniformLocation(pScene, "uAccent"), rgb);
       gl.uniform1f(gl.getUniformLocation(pScene, "uLightsOn"), lightsOn);
       gl.uniform1f(gl.getUniformLocation(pScene, "uFloorMode"), cfg.floorMode ?? 0);
+      gl.uniform1f(gl.getUniformLocation(pScene, "uEnvMode"), cfg.envMode ? 1.0 : 0.0);
       gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), 1.0);
       gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), 0.0);
       gl.uniform1f(gl.getUniformLocation(pScene, "uIsCar"), (!customParts && !(cfg.shapes && cfg.shapes.length > 0)) ? 1.0 : 0.0);
@@ -5162,11 +5526,24 @@ __STAGES__
           ]);
         };
         gl.disable(gl.BLEND); gl.depthMask(true);
+        const bindShapeMaps = (pt) => {
+          const bRec = loadShapeTex(pt.mapUrl, fallbackWhite);
+          const rRec = loadShapeTex(pt.roughMapUrl, fallbackWhite);
+          const nRec = loadShapeTex(pt.bumpMapUrl, fallbackNormal);
+          bindTexUnit(0, "uBaseTex", bRec && bRec.ready ? bRec.tex : fallbackWhite);
+          bindTexUnit(1, "uMRTex", rRec && rRec.ready ? rRec.tex : fallbackWhite);
+          bindTexUnit(2, "uNrmTex", nRec && nRec.ready ? nRec.tex : fallbackNormal);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHasBaseTex"), bRec && bRec.ready ? 1.0 : 0.0);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHasMRTex"), rRec && rRec.ready ? 1.0 : 0.0);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uHasNrmTex"), nRec && nRec.ready ? 1.0 : 0.0);
+          gl.uniform1f(gl.getUniformLocation(pScene, "uNrmScale"), pt.bumpScale ?? 0.65);
+        };
         for (let i = 0; i < assemblyParts.length; i++) {
           const pt = assemblyParts[i];
           if (pt.isGlass) continue;
           const off = exOffsets[i];
           const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
+          bindShapeMaps(pt);
           gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uModel"), false, makeShapeModel(pt, off, i));
           gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), 1.0);
           gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), hl);
@@ -5181,6 +5558,7 @@ __STAGES__
           if (!pt.isGlass) continue;
           const off = exOffsets[i];
           const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
+          bindShapeMaps(pt);
           gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uModel"), false, makeShapeModel(pt, off, i));
           gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), pt.opacity);
           gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), hl);
@@ -5225,6 +5603,7 @@ __STAGES__
         gl.uniform1f(gl.getUniformLocation(pComp, "uGrain"), cfg.grain);
         gl.uniform1f(gl.getUniformLocation(pComp, "uGrade"), gradeIdx);
         gl.uniform1f(gl.getUniformLocation(pComp, "uTime"), now * 0.001);
+        gl.uniform1f(gl.getUniformLocation(pComp, "uAlpha"), cfg.alpha ? 1.0 : 0.0);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
 
@@ -5260,7 +5639,7 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
     const FS = `#version 300 es
       precision highp float;
       in vec3 vNrm; in vec3 vWPos;
-      uniform vec3 uColor; uniform vec3 uMat; uniform float uAlpha;
+      uniform vec3 uColor; uniform vec3 uMat; uniform float uAlpha; uniform float uLight;
       out vec4 frag;
       void main() {
         vec3 N = normalize(vNrm);
@@ -5269,14 +5648,15 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
         vec3 L1 = normalize(vec3(2.4, 3.6, 2.8));
         vec3 L2 = normalize(vec3(-2.6, 1.4, -1.8));
         float d1 = max(dot(N, L1), 0.0);
-        float d2 = max(dot(N, L2), 0.0) * 0.45;
+        float d2 = max(dot(N, L2), 0.0) * (uLight > 0.5 ? 0.72 : 0.45);
         float ndv = max(dot(N, V), 0.0);
         float fres = pow(1.0 - ndv, 3.2);
         float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), mix(18.0, 120.0, 1.0 - uMat.y)) * (1.2 - uMat.y * 0.6);
         float rim = fres * (0.75 + uMat.x * 0.65);
-        vec3 base = uColor * (0.24 + d1 * 0.92 + d2);
+        float amb = uLight > 0.5 ? 0.48 : 0.24;
+        vec3 base = uColor * (amb + d1 * 0.92 + d2);
         vec3 col = base * (1.0 - uMat.x * 0.35) + mix(vec3(1.0), uColor, 0.45) * (spec + rim) + uColor * uMat.z * 0.38;
-        col = col / (col + vec3(0.75)) * 1.45;
+        col = col / (col + vec3(0.75)) * (uLight > 0.5 ? 1.62 : 1.45);
         float a = uAlpha < 0.99 ? clamp(uAlpha + fres * 0.55, 0.16, 0.96) : 1.0;
         frag = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), a);
       }`;
@@ -5352,12 +5732,85 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
       put(m.pos, "aPos"); put(m.nrm, "aNrm");
       return { vao, count: m.pos.length / 3 };
     };
+    const makeMiniLathe = (rawPts, segs = 36) => {
+      const pos = [], nrm = [];
+      const pn = rawPts.map((_, i) => {
+        const a = rawPts[Math.max(0, i - 1)], b = rawPts[Math.min(rawPts.length - 1, i + 1)];
+        const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1;
+        return [dy / l, -dr / l];
+      });
+      for (let i = 0; i < rawPts.length - 1; i++) {
+        const [r0, y0] = rawPts[i], [r1, y1] = rawPts[i + 1];
+        const [nr0, ny0] = pn[i], [nr1, ny1] = pn[i + 1];
+        for (let s = 0; s < segs; s++) {
+          const a0 = (s / segs) * Math.PI * 2, a1 = ((s + 1) / segs) * Math.PI * 2;
+          const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+          pushQuad(pos, nrm,
+            [r0*c0, y0, r0*s0], [r1*c0, y1, r1*s0], [r1*c1, y1, r1*s1], [r0*c1, y0, r0*s1],
+            norm([nr0*c0, ny0, nr0*s0]), norm([nr1*c0, ny1, nr1*s0]), norm([nr1*c1, ny1, nr1*s1]), norm([nr0*c1, ny0, nr0*s1]));
+        }
+      }
+      return { pos, nrm };
+    };
+    const makeSwirl = (sU = 64, sV = 12) => {
+      const pos = [], nrm = [];
+      const centerAt = (u) => {
+        const p = 2, q = 3, r = Math.cos(q * u) + 2.0;
+        return [r * Math.cos(p * u) * 0.25, Math.sin(q * u) * 0.22, r * Math.sin(p * u) * 0.25];
+      };
+      for (let i = 0; i < sU; i++) {
+        const u0 = (i / sU) * Math.PI * 2, u1 = ((i + 1) / sU) * Math.PI * 2;
+        const c0 = centerAt(u0), c1 = centerAt(u1);
+        const t0 = norm([centerAt(u0 + 0.02)[0]-c0[0], centerAt(u0 + 0.02)[1]-c0[1], centerAt(u0 + 0.02)[2]-c0[2]]);
+        const t1 = norm([centerAt(u1 + 0.02)[0]-c1[0], centerAt(u1 + 0.02)[1]-c1[1], centerAt(u1 + 0.02)[2]-c1[2]]);
+        const basis = (t) => {
+          const up = Math.abs(t[1]) > 0.9 ? [1,0,0] : [0,1,0];
+          const b1 = norm([t[1]*up[2]-t[2]*up[1], t[2]*up[0]-t[0]*up[2], t[0]*up[1]-t[1]*up[0]]);
+          const b2 = norm([t[1]*b1[2]-t[2]*b1[1], t[2]*b1[0]-t[0]*b1[2], t[0]*b1[1]-t[1]*b1[0]]);
+          return [b1, b2];
+        };
+        const [a1, a2] = basis(t0), [b1, b2] = basis(t1);
+        const R = 0.13;
+        for (let j = 0; j < sV; j++) {
+          const v0 = (j / sV) * Math.PI * 2, v1 = ((j + 1) / sV) * Math.PI * 2;
+          const pt = (c, e1, e2, v) => {
+            const cv = Math.cos(v), sv = Math.sin(v);
+            const n = norm([e1[0]*cv + e2[0]*sv, e1[1]*cv + e2[1]*sv, e1[2]*cv + e2[2]*sv]);
+            return [[c[0] + n[0]*R, c[1] + n[1]*R, c[2] + n[2]*R], n];
+          };
+          const [p00, n00] = pt(c0, a1, a2, v0), [p10, n10] = pt(c1, b1, b2, v0);
+          const [p11, n11] = pt(c1, b1, b2, v1), [p01, n01] = pt(c0, a1, a2, v1);
+          pushQuad(pos, nrm, p00, p10, p11, p01, n00, n10, n11, n01);
+        }
+      }
+      return { pos, nrm };
+    };
+    const makeMiniBox = (sx = 0.92, sy = 0.92, sz = 0.92) => {
+      const pos = [], nrm = [];
+      const hx = sx/2, hy = sy/2, hz = sz/2;
+      const faces = [
+        [[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz],[0,0,1]],
+        [[hx,-hy,-hz],[-hx,-hy,-hz],[-hx,hy,-hz],[hx,hy,-hz],[0,0,-1]],
+        [[hx,-hy,hz],[hx,-hy,-hz],[hx,hy,-hz],[hx,hy,hz],[1,0,0]],
+        [[-hx,-hy,-hz],[-hx,-hy,hz],[-hx,hy,hz],[-hx,hy,-hz],[-1,0,0]],
+        [[-hx,hy,hz],[hx,hy,hz],[hx,hy,-hz],[-hx,hy,-hz],[0,1,0]],
+        [[-hx,-hy,-hz],[hx,-hy,-hz],[hx,-hy,hz],[-hx,-hy,hz],[0,-1,0]],
+      ];
+      for (const [a,b,c,d,n] of faces) pushQuad(pos, nrm, a, b, c, d, n, n, n, n);
+      return { pos, nrm };
+    };
     const meshes = {
       orb: makeVao(makeSphere(28, 0.80, 1.0)),
       capsule: makeVao(makeSphere(28, 0.56, 1.48)),
       ring: makeVao(makeTorus(0.72, 0.23, 44, 22)),
       prism: makeVao(makePrism(6, 0.72, 0.96)),
       core: makeVao(makePrism(8, 0.68, 0.86)),
+      can: makeVao(makeMiniLathe([[0,-0.68],[0.54,-0.68],[0.58,-0.62],[0.55,-0.56],[0.55,0.56],[0.58,0.62],[0.54,0.68],[0,0.68]], 40)),
+      lid: makeVao(makeMiniLathe([[0,-0.08],[0.64,-0.08],[0.68,-0.02],[0.68,0.06],[0.63,0.10],[0.54,0.08],[0.54,0.04],[0,0.04]], 40)),
+      bottle: makeVao(makeMiniLathe([[0,-0.78],[0.42,-0.78],[0.46,-0.70],[0.46,0.08],[0.36,0.34],[0.18,0.52],[0.18,0.74],[0.22,0.78],[0,0.78]], 36)),
+      box: makeVao(makeMiniBox(0.95, 0.95, 0.95)),
+      swirl: makeVao(makeSwirl(64, 12)),
+      ribbon: makeVao(makeSwirl(64, 12)),
     };
     const mats = {
       glass: [0.85, 0.06, 0.2, 0.42],
@@ -5464,7 +5917,9 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
         gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, mvp);
         gl.uniform3fv(gl.getUniformLocation(prog, "uColor"), col);
         gl.uniform3f(gl.getUniformLocation(prog, "uMat"), mp[0], mp[1], mp[2]);
+        const isLightTheme = (document.documentElement.getAttribute("data-maxel-theme") || document.documentElement.dataset.scDefaultTheme) === "light";
         gl.uniform1f(gl.getUniformLocation(prog, "uAlpha"), mp[3]);
+        gl.uniform1f(gl.getUniformLocation(prog, "uLight"), isLightTheme ? 1.0 : 0.0);
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
@@ -5472,6 +5927,76 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
     };
     requestAnimationFrame(draw);
   };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+"##;
+
+const SHADER_RUNTIME_JS: &str = r##"(() => {
+  const SHADERS = [
+__SHADERS__
+  ];
+  const hexRgb = (h) => {
+    const s = String(h || "#5EEAD4").replace("#", "");
+    const f = s.length === 3 ? s.split("").map((c) => c + c).join("") : s;
+    const n = parseInt(f, 16) || 0x5eead4;
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  };
+  const VS = `#version 300 es
+    in vec2 aPos; out vec2 vUv;
+    void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+  const initShader = (cfg) => {
+    const host = document.querySelector(`[data-sc-shader="${cfg.id}"]`);
+    if (!host) return;
+    const canvas = host.querySelector("canvas");
+    if (!canvas) return;
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: !!cfg.alpha, premultipliedAlpha: false });
+    if (!gl) return;
+    const FS = `#version 300 es
+      precision highp float;
+      in vec2 vUv;
+      uniform float uTime; uniform float uScroll; uniform vec2 uMouse; uniform vec2 uResolution; uniform vec3 uColor;
+      out vec4 frag;
+      void main() {
+        ${cfg.frag}
+      }`;
+    const comp = (t, s) => {
+      const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.warn("[Maxel Shader]", gl.getShaderInfoLog(sh)); gl.deleteShader(sh); return null; }
+      return sh;
+    };
+    const v = comp(gl.VERTEX_SHADER, VS), f = comp(gl.FRAGMENT_SHADER, FS);
+    if (!v || !f) return;
+    const prog = gl.createProgram(); gl.attachShader(prog, v); gl.attachShader(prog, f); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn("[Maxel Shader link]", gl.getProgramInfoLog(prog)); return; }
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(2, Math.floor(host.clientWidth * dpr));
+      const h = Math.max(2, Math.floor(host.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    };
+    new ResizeObserver(resize).observe(host); resize();
+    const draw = (now) => {
+      const api = window.__MAXEL__ || { state: {}, signals: { scroll: 0, px: 0, py: 0 } };
+      const c = hexRgb(cfg.color(api.state, api.signals));
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      if (cfg.alpha) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      gl.useProgram(prog);
+      gl.uniform1f(gl.getUniformLocation(prog, "uTime"), (now * 0.001) * (cfg.speed || 1));
+      gl.uniform1f(gl.getUniformLocation(prog, "uScroll"), api.signals.scroll || 0);
+      gl.uniform2f(gl.getUniformLocation(prog, "uMouse"), api.signals.px || 0, api.signals.py || 0);
+      gl.uniform2f(gl.getUniformLocation(prog, "uResolution"), canvas.width, canvas.height);
+      gl.uniform3f(gl.getUniformLocation(prog, "uColor"), c[0], c[1], c[2]);
+      gl.bindVertexArray(vao);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  };
+  const boot = () => SHADERS.forEach(initShader);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
 "##;
