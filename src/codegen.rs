@@ -516,7 +516,13 @@ impl<'a> Codegen<'a> {
                 if let Some(rv) = &reveal {
                     mot.push_str(&format!(" data-sc-reveal=\"{}\"", html_escape(rv)));
                 }
-                let mut sdecls = vec!["width:100%".to_string(), "margin:0 auto".to_string(), "display:flex".to_string(), "flex-direction:column".to_string(), "justify-content:center".to_string(), "position:relative".to_string(), "z-index:2".to_string()];
+                let mut sdecls = vec!["width:100%".to_string(), "margin:0 auto".to_string(), "display:flex".to_string(), "flex-direction:column".to_string(), "justify-content:center".to_string(), "position:relative".to_string()];
+                let layer_z = match self.prop(node, "layer") {
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "behind" || s == "back" => "0",
+                    Some(Expr::Ident(s)) | Some(Expr::Str(s)) if s == "front" || s == "top" => "3",
+                    _ => "2",
+                };
+                sdecls.push(format!("z-index:{layer_z}"));
                 if self.prop(node, "maxWidth").is_none() && !is_full {
                     sdecls.push("max-width:1180px".to_string());
                 } else if is_full && self.prop(node, "maxWidth").is_none() {
@@ -531,7 +537,7 @@ impl<'a> Codegen<'a> {
                     let h_attr = if is_horiz { " data-sc-horiz=\"1\"" } else { "" };
                     let track_cls = format!("{cls}-tr");
                     self.css_rules.push(format!(
-                        ".{pin_cls}{{position:relative;width:100%;min-height:{pin_h};--sc-pin-p:0}}.{inner_cls}{{position:sticky;top:0;width:100%;height:100vh;overflow:hidden;display:flex;align-items:center}}.{cls}{{{};position:relative;z-index:2}}{extra_css}",
+                        ".{pin_cls}{{position:relative;z-index:{layer_z};width:100%;min-height:{pin_h};--sc-pin-p:0}}.{inner_cls}{{position:sticky;top:0;width:100%;height:100vh;overflow:hidden;display:flex;align-items:center}}.{cls}{{{};position:relative;z-index:{layer_z}}}{extra_css}",
                         sdecls.join(";")
                     ));
                     if is_horiz {
@@ -1723,7 +1729,7 @@ impl<'a> Codegen<'a> {
                     self.has_fullscreen_stage = true;
                     decls.push("position:fixed;inset:0;width:100vw;height:100vh;z-index:1;overflow:hidden".into());
                 } else if backdrop {
-                    decls.push("position:fixed;inset:0;width:100vw;height:100vh;z-index:0;overflow:hidden;pointer-events:none;background:transparent".into());
+                    decls.push("position:fixed;inset:0;width:100vw;height:100vh;z-index:1;overflow:hidden;pointer-events:none;background:transparent".into());
                 } else {
                     let ratio = match self.prop(node, "ratio") {
                         Some(Expr::Str(s)) => s.clone(),
@@ -3500,41 +3506,56 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
   }}
   const SMOOTH_SCROLL = {smooth_scroll_js};
   SIG.sections = {{}};
-  let targetScrollY = window.scrollY, curScrollY = window.scrollY, smoothRaf = 0;
-  const updatePinSections = () => {{
-    const vh = Math.max(1, window.innerHeight);
-    document.querySelectorAll("[data-sc-pin]").forEach((pin) => {{
-      const r = pin.getBoundingClientRect();
-      const span = Math.max(1, r.height - vh);
-      const p = Math.min(1, Math.max(0, -r.top / span));
-      pin.style.setProperty("--sc-pin-p", p.toFixed(4));
-      if (pin.id) SIG.sections[pin.id] = p;
-      const track = pin.querySelector("[data-sc-horiz]");
-      if (track) {{
-        const maxShift = Math.max(0, track.scrollWidth - pin.clientWidth + 48);
-        track.style.transform = `translate3d(${{(-p * maxShift).toFixed(1)}}px,0,0)`;
-      }}
+  let targetScrollY = window.scrollY, curScrollY = window.scrollY, smoothRaf = 0, smoothLast = 0;
+  // Cache layout geometry (offsetTop / offsetHeight) — invalidated only on resize/load (zero getBoundingClientRect per scroll tick!)
+  let pinCache = [], secCache = [], revealCache = [], cachedMaxScroll = 1;
+  const rebuildScrollCache = () => {{
+    const docY = window.scrollY;
+    cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    pinCache = Array.from(document.querySelectorAll("[data-sc-pin]")).map((el) => {{
+      const r = el.getBoundingClientRect();
+      const track = el.querySelector("[data-sc-horiz]");
+      const maxShift = track ? Math.max(0, track.scrollWidth - el.clientWidth + 48) : 0;
+      return {{ el, id: el.id, top: r.top + docY, height: r.height, track, maxShift, lastP: -1 }};
     }});
-    document.querySelectorAll("section[id]").forEach((sec) => {{
-      const r = sec.getBoundingClientRect();
-      const p = Math.min(1, Math.max(0, (vh - r.top) / Math.max(1, vh + r.height)));
-      SIG.sections[sec.id] = p;
+    secCache = Array.from(document.querySelectorAll("section[id]")).map((el) => {{
+      const r = el.getBoundingClientRect();
+      return {{ id: el.id, top: r.top + docY, height: r.height }};
+    }});
+    revealCache = Array.from(document.querySelectorAll("[data-sc-reveal]")).map((el) => {{
+      const r = el.getBoundingClientRect();
+      return {{ el, top: r.top + docY }};
     }});
   }};
-  const revealEls = Array.from(document.querySelectorAll("[data-sc-reveal]"));
+  const updatePinSections = () => {{
+    const sy = window.scrollY;
+    const vh = Math.max(1, window.innerHeight);
+    for (const c of pinCache) {{
+      const span = Math.max(1, c.height - vh);
+      const p = Math.min(1, Math.max(0, (sy - c.top) / span));
+      if (Math.abs(p - c.lastP) > 0.0005) {{
+        c.lastP = p;
+        c.el.style.setProperty("--sc-pin-p", p.toFixed(4));
+        if (c.track) c.track.style.transform = `translate3d(${{(-p * c.maxShift).toFixed(1)}}px,0,0)`;
+      }}
+      if (c.id) SIG.sections[c.id] = p;
+    }}
+    for (const s of secCache) {{
+      SIG.sections[s.id] = Math.min(1, Math.max(0, (vh + sy - s.top) / Math.max(1, vh + s.height)));
+    }}
+  }};
   const checkReveals = () => {{
-    const vh = window.innerHeight || 800;
-    for (const el of revealEls) {{
-      if (el.classList.contains("sc-revealed")) continue;
-      if (el.getBoundingClientRect().top < vh * 1.15) el.classList.add("sc-revealed");
+    const limit = window.scrollY + (window.innerHeight || 800) * 1.15;
+    for (const item of revealCache) {{
+      if (item.el.classList.contains("sc-revealed")) continue;
+      if (item.top < limit) item.el.classList.add("sc-revealed");
     }}
   }};
   let scrollDirty = false;
   const runScrollWork = () => {{
     scrollDirty = false;
-    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    SIG.scroll = Math.min(1, Math.max(0, window.scrollY / max));
-    if (revealEls.length) checkReveals();
+    SIG.scroll = Math.min(1, Math.max(0, window.scrollY / cachedMaxScroll));
+    if (revealCache.length) checkReveals();
     updatePinSections();
     if (typeof window.__MAXEL_SCROLL_CB__ === "function") window.__MAXEL_SCROLL_CB__();
   }};
@@ -3542,23 +3563,28 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
     if (SMOOTH_SCROLL && !smoothRaf) {{ curScrollY = window.scrollY; targetScrollY = window.scrollY; }}
     if (!scrollDirty) {{ scrollDirty = true; requestAnimationFrame(runScrollWork); }}
   }};
+  const onResize = () => {{ rebuildScrollCache(); onScroll(); }};
   if (SMOOTH_SCROLL && !reduced && !("ontouchstart" in window)) {{
     window.addEventListener("wheel", (e) => {{
       if (e.ctrlKey || e.target.closest("[data-sc-no-smooth]")) return;
-      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const max = Math.max(0, cachedMaxScroll);
       if (max <= 0) return;
       e.preventDefault();
       targetScrollY = Math.max(0, Math.min(max, targetScrollY + e.deltaY));
       if (!smoothRaf) {{
-        const step = () => {{
+        smoothLast = performance.now();
+        const step = (now) => {{
+          const dt = Math.min(0.05, Math.max(0.001, (now - smoothLast) / 1000));
+          smoothLast = now;
           const diff = targetScrollY - curScrollY;
-          if (Math.abs(diff) < 0.6) {{
+          if (Math.abs(diff) < 0.5) {{
             curScrollY = targetScrollY;
             window.scrollTo(0, curScrollY);
             smoothRaf = 0;
             return;
           }}
-          curScrollY += diff * 0.14;
+          // Frame-rate independent exponential damping (identical feel on 60/120/144 Hz!)
+          curScrollY += diff * (1 - Math.exp(-10.5 * dt));
           window.scrollTo(0, curScrollY);
           smoothRaf = requestAnimationFrame(step);
         }};
@@ -3566,9 +3592,11 @@ fn build_bundle_with_backend(program: &Program, backend: &str) -> Result<(Vec<(S
       }}
     }}, {{ passive: false }});
   }}
-  if (revealEls.length) requestAnimationFrame(checkReveals);
+  rebuildScrollCache();
+  window.addEventListener("load", onResize, {{ once: true }});
+  if (revealCache.length) requestAnimationFrame(checkReveals);
   window.addEventListener("scroll", onScroll, {{ passive: true }});
-  window.addEventListener("resize", onScroll, {{ passive: true }});
+  window.addEventListener("resize", onResize, {{ passive: true }});
   window.addEventListener("pointermove", (e) => {{
     SIG.px = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
     SIG.py = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
@@ -4685,10 +4713,11 @@ __STAGES__
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     return t;
   }
-  function createGlTexFromImage(gl, img, sampler) {
+  function createGlTexFromImage(gl, img, sampler, isSrgb) {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    const fmt = isSrgb ? (gl.SRGB8_ALPHA8 || gl.RGBA) : gl.RGBA;
+    gl.texImage2D(gl.TEXTURE_2D, 0, fmt, gl.RGBA, gl.UNSIGNED_BYTE, img);
     const pot = isPot(img.width) && isPot(img.height);
     if (pot) {
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -4701,6 +4730,11 @@ __STAGES__
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const aniso = gl.getExtension("EXT_texture_filter_anisotropic") || gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+    if (aniso) {
+      const maxA = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+      gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxA));
+    }
     return t;
   }
   function matchPartRule(ruleName, partName) {
@@ -4961,7 +4995,7 @@ __STAGES__
       vec3 R = reflect(-V, N);
       vec3 baseCol = vCol;
       if (uHasBaseTex > 0.5) {
-        baseCol *= pow(texture(uBaseTex, vUv).rgb, vec3(2.2));
+        baseCol *= texture(uBaseTex, vUv).rgb;
       }
       if (uHasPartTint > 0.5) {
         float lum = dot(baseCol, vec3(0.299, 0.587, 0.114));
@@ -5137,13 +5171,24 @@ __STAGES__
     const pBlur = makeProgram(gl, QUAD_VS, BLUR_FS);
     const pComp = makeProgram(gl, QUAD_VS, COMP_FS);
     if (!pScene) return;
-    let useFbo = !cfg.alpha && !!(pBlur && pComp);
+    const uCache = new Map();
+    const uLoc = (prog, name) => {
+      let m = uCache.get(prog);
+      if (!m) { m = new Map(); uCache.set(prog, m); }
+      if (m.has(name)) return m.get(name);
+      const l = gl.getUniformLocation(prog, name);
+      m.set(name, l);
+      return l;
+    };
+    const needPost = (cfg.bloom > 0.001 || cfg.vignette > 0.001 || cfg.grain > 0.001);
+    let useFbo = !cfg.alpha && needPost && !!(pBlur && pComp);
     const PALETTE = readSwatches();
 
     const fallbackWhite = makeSolidTex(gl, [255, 255, 255, 255]);
     const fallbackNormal = makeSolidTex(gl, [128, 128, 255, 255]);
     const texCache = new Map();
-    const loadShapeTex = (url, fallback) => {
+    let texDirty = false;
+    const loadShapeTex = (url, fallback, isSrgb) => {
       if (!url) return null;
       const hit = texCache.get(url);
       if (hit) return hit;
@@ -5152,7 +5197,7 @@ __STAGES__
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => {
-        try { rec.tex = createGlTexFromImage(gl, img, null); rec.ready = true; } catch (_) {}
+        try { rec.tex = createGlTexFromImage(gl, img, null, isSrgb); rec.ready = true; texDirty = true; } catch (_) {}
       };
       img.src = url;
       return rec;
@@ -5309,7 +5354,9 @@ __STAGES__
 
     const hudTxt = document.querySelector("[data-sc-hud-text]");
     let explodeVal = 0, explodeVel = 0, autoFitDone = false;
-    const mat4Trans = (x, y, z) => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
+    let sX = 0, sY = 0, sZ = 0, sScale = 1, lastSigKey = "";
+    const mat4MulScene = (a, b) => mat4Mul(a, b);
+    const makeStageModel = (tx, ty, tz, sc) => new Float32Array([sc,0,0,0, 0,sc,0,0, 0,0,sc,0, tx,ty,tz,1]);
     let last = performance.now();
     const frame = (now) => {
       if (document.hidden) { last = now; requestAnimationFrame(frame); return; }
@@ -5329,6 +5376,7 @@ __STAGES__
         const key = `${cfg.mesh}:${paintHex}:${lightsOn}`;
         if (key !== builtKey) {
           builtKey = key;
+          texDirty = true;
           if (cfg.shapes && cfg.shapes.length > 0) {
             assemblyParts = buildAssembly(cfg.shapes, rgb, S, SIG).map((pt) => ({ ...pt, gpu: makeMeshVao(pt) }));
             heroMesh = null;
@@ -5341,8 +5389,8 @@ __STAGES__
 
       const mt = (api.motion && api.motion.targets && (api.motion.targets[cfg.mesh] || api.motion.targets["stage"])) || null;
       if (!dragging && spinning && !reduced && !(mt && mt.rotY !== undefined)) yaw += dt * 0.28;
-      if (mt && mt.rotY !== undefined && !dragging) yaw = (mt.rotY * Math.PI) / 180;
-      if (mt && mt.rotX !== undefined && !dragging) pitch = Math.max(0.06, Math.min(1.1, (mt.rotX * Math.PI) / 180));
+      if (mt && mt.rotY !== undefined && !dragging) yaw += (((mt.rotY * Math.PI) / 180) - yaw) * (1 - Math.exp(-10 * dt));
+      if (mt && mt.rotX !== undefined && !dragging) pitch += (Math.max(0.06, Math.min(1.1, (mt.rotX * Math.PI) / 180)) - pitch) * (1 - Math.exp(-10 * dt));
       // Spring-driven explode teardown value (0 = assembled, 1 = exploded)
       const mtExplode = (mt && mt.explode !== undefined) ? (Number(mt.explode) || 0) : 0;
       const stExplode = cfg.explode ? (Number(cfg.explode(S, SIG)) || 0) : 0;
@@ -5350,6 +5398,21 @@ __STAGES__
       explodeVel += ((targetExplode - explodeVal) * 140 - explodeVel * 18) * dt;
       explodeVal += explodeVel * dt;
       if (Math.abs(targetExplode - explodeVal) < 0.001 && Math.abs(explodeVel) < 0.001) explodeVal = targetExplode;
+      // Smoothly lerp stage-level x/y/z/scale between motion chapters (zero snaps across boundaries!)
+      const tX = (mt && mt.x !== undefined) ? (Number(mt.x) || 0) : 0;
+      const tY = (mt && mt.y !== undefined) ? (Number(mt.y) || 0) : 0;
+      const tZ = (mt && mt.z !== undefined) ? (Number(mt.z) || 0) : 0;
+      const tSc = (mt && mt.scale !== undefined) ? Math.max(0.05, Number(mt.scale) || 1) : 1;
+      const kLerp = 1 - Math.exp(-9.0 * dt);
+      sX += (tX - sX) * kLerp; sY += (tY - sY) * kLerp; sZ += (tZ - sZ) * kLerp; sScale += (tSc - sScale) * kLerp;
+      const hasMovingMt = Math.abs(tX - sX) > 0.002 || Math.abs(tY - sY) > 0.002 || Math.abs(tZ - sZ) > 0.002 || Math.abs(tSc - sScale) > 0.002 || Math.abs(explodeVel) > 0.001 || Math.abs(tDist - dist) > 0.002;
+      const sigKey = `${yaw.toFixed(3)}:${pitch.toFixed(3)}:${dist.toFixed(3)}:${SIG.scroll.toFixed(4)}:${SIG.px.toFixed(3)}:${SIG.py.toFixed(3)}:${gradeIdx}:${paintHex}:${lightsOn}:${explodeVal.toFixed(3)}:${partTag}`;
+      if (!spinning && !dragging && !hasMovingMt && !texDirty && sigKey === lastSigKey) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      lastSigKey = sigKey;
+      texDirty = false;
       // Auto-frame camera distance to fit the entire assembly or loaded .glb
       if (cfg.fitAuto && !autoFitDone && (assemblyParts || customParts)) {
         const list = customParts || assemblyParts;
@@ -5367,20 +5430,14 @@ __STAGES__
       dist += (tDist - dist) * Math.min(1, dt * 8);
       void vyaw; void vpitch; void MODES;
 
-      const mtX = (mt && mt.x !== undefined) ? (Number(mt.x) || 0) : 0;
-      const mtY = (mt && mt.y !== undefined) ? (Number(mt.y) || 0) : 0;
-      const mtZ = (mt && mt.z !== undefined) ? (Number(mt.z) || 0) : 0;
-      const mtScale = (mt && mt.scale !== undefined) ? Math.max(0.05, Number(mt.scale) || 1) : 1;
+      const stageXf = makeStageModel(sX, sY, sZ, sScale);
       const camX = Math.sin(yaw) * Math.cos(pitch) * dist;
       const camY = Math.max(0.32, Math.sin(pitch) * dist + 0.35);
       const camZ = Math.cos(yaw) * Math.cos(pitch) * dist;
-      const vpBase = mat4Mul(mat4Persp(cfg.fov, canvas.width / Math.max(1, canvas.height), 0.1, 60), mat4Look([camX, camY, camZ], [0, 0.52, 0]));
-      const vp = (mtX !== 0 || mtY !== 0 || mtZ !== 0 || mtScale !== 1)
-        ? mat4Mul(vpBase, new Float32Array([mtScale,0,0,0, 0,mtScale,0,0, 0,0,mtScale,0, mtX,mtY,mtZ,1]))
-        : vpBase;
+      const vp = mat4Mul(mat4Persp(cfg.fov, canvas.width / Math.max(1, canvas.height), 0.1, 60), mat4Look([camX, camY, camZ], [0, 0.52, 0]));
 
       resize();
-      // Pass 1: HDR scene (or direct screen pass when FBOs are unsupported on mobile/VM GPUs)
+      // Pass 1: HDR scene (or direct screen pass when FBOs aren't needed / alpha mode)
       gl.bindFramebuffer(gl.FRAMEBUFFER, useFbo && fboScene ? fboScene.fbo : null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.enable(gl.DEPTH_TEST);
@@ -5391,46 +5448,46 @@ __STAGES__
       }
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(pScene);
-      gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uVP"), false, vp);
-      gl.uniform3f(gl.getUniformLocation(pScene, "uCamPos"), camX, camY, camZ);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uInt"), cfg.intensity);
-      gl.uniform3fv(gl.getUniformLocation(pScene, "uAccent"), rgb);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uLightsOn"), lightsOn);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uFloorMode"), cfg.floorMode ?? 0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uEnvMode"), cfg.envMode ? 1.0 : 0.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), 1.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), 0.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uIsCar"), (!customParts && !(cfg.shapes && cfg.shapes.length > 0)) ? 1.0 : 0.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uGrade"), gradeIdx);
+      gl.uniformMatrix4fv(uLoc(pScene, "uVP"), false, vp);
+      gl.uniform3f(uLoc(pScene, "uCamPos"), camX, camY, camZ);
+      gl.uniform1f(uLoc(pScene, "uInt"), cfg.intensity);
+      gl.uniform3fv(uLoc(pScene, "uAccent"), rgb);
+      gl.uniform1f(uLoc(pScene, "uLightsOn"), lightsOn);
+      gl.uniform1f(uLoc(pScene, "uFloorMode"), cfg.floorMode ?? 0);
+      gl.uniform1f(uLoc(pScene, "uEnvMode"), cfg.envMode ? 1.0 : 0.0);
+      gl.uniform1f(uLoc(pScene, "uOpacity"), 1.0);
+      gl.uniform1f(uLoc(pScene, "uHoverGlow"), 0.0);
+      gl.uniform1f(uLoc(pScene, "uIsCar"), (!customParts && !(cfg.shapes && cfg.shapes.length > 0)) ? 1.0 : 0.0);
+      gl.uniform1f(uLoc(pScene, "uGrade"), gradeIdx);
 
       // Bind fallback textures helper
       const bindTexUnit = (unit, name, tex) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.uniform1i(gl.getUniformLocation(pScene, name), unit);
+        gl.uniform1i(uLoc(pScene, name), unit);
       };
       bindTexUnit(0, "uBaseTex", fallbackWhite);
       bindTexUnit(1, "uMRTex", fallbackWhite);
       bindTexUnit(2, "uNrmTex", fallbackNormal);
       bindTexUnit(3, "uEmTex", fallbackWhite);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uHasBaseTex"), 0.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uHasMRTex"), 0.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uHasNrmTex"), 0.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uNrmScale"), 1.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uHasEmTex"), 0.0);
-      gl.uniform3f(gl.getUniformLocation(pScene, "uEmFactor"), 0.0, 0.0, 0.0);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uHasPartTint"), 0.0);
-      gl.uniform3f(gl.getUniformLocation(pScene, "uPartTint"), rgb[0], rgb[1], rgb[2]);
-      gl.uniform1f(gl.getUniformLocation(pScene, "uUsePartMat"), 0.0);
-      gl.uniform3f(gl.getUniformLocation(pScene, "uPartMat"), -1.0, -1.0, -1.0);
+      gl.uniform1f(uLoc(pScene, "uHasBaseTex"), 0.0);
+      gl.uniform1f(uLoc(pScene, "uHasMRTex"), 0.0);
+      gl.uniform1f(uLoc(pScene, "uHasNrmTex"), 0.0);
+      gl.uniform1f(uLoc(pScene, "uNrmScale"), 1.0);
+      gl.uniform1f(uLoc(pScene, "uHasEmTex"), 0.0);
+      gl.uniform3f(uLoc(pScene, "uEmFactor"), 0.0, 0.0, 0.0);
+      gl.uniform1f(uLoc(pScene, "uHasPartTint"), 0.0);
+      gl.uniform3f(uLoc(pScene, "uPartTint"), rgb[0], rgb[1], rgb[2]);
+      gl.uniform1f(uLoc(pScene, "uUsePartMat"), 0.0);
+      gl.uniform3f(uLoc(pScene, "uPartMat"), -1.0, -1.0, -1.0);
 
       // Draw reflective showroom floor
-      gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uModel"), false, mat4RotY(0));
-      gl.uniform1f(gl.getUniformLocation(pScene, "uIsFloor"), 1.0);
+      gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4RotY(0));
+      gl.uniform1f(uLoc(pScene, "uIsFloor"), 1.0);
       gl.bindVertexArray(floorMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, floorMesh.count);
 
       // Draw hero car or multi-part textured Blender .glb
-      gl.uniform1f(gl.getUniformLocation(pScene, "uIsFloor"), 0.0);
+      gl.uniform1f(uLoc(pScene, "uIsFloor"), 0.0);
       const partsDraw = (p, rule) => {
         const mt = (api.motion && api.motion.targets && api.motion.targets[p.name]) || null;
         const fw = (rule && rule.follow) || p.follow || null;
@@ -5544,16 +5601,16 @@ __STAGES__
         };
         gl.disable(gl.BLEND); gl.depthMask(true);
         const bindShapeMaps = (pt) => {
-          const bRec = loadShapeTex(pt.mapUrl, fallbackWhite);
-          const rRec = loadShapeTex(pt.roughMapUrl, fallbackWhite);
-          const nRec = loadShapeTex(pt.bumpMapUrl, fallbackNormal);
+          const bRec = loadShapeTex(pt.mapUrl, fallbackWhite, true);
+          const rRec = loadShapeTex(pt.roughMapUrl, fallbackWhite, false);
+          const nRec = loadShapeTex(pt.bumpMapUrl, fallbackNormal, false);
           bindTexUnit(0, "uBaseTex", bRec && bRec.ready ? bRec.tex : fallbackWhite);
           bindTexUnit(1, "uMRTex", rRec && rRec.ready ? rRec.tex : fallbackWhite);
           bindTexUnit(2, "uNrmTex", nRec && nRec.ready ? nRec.tex : fallbackNormal);
-          gl.uniform1f(gl.getUniformLocation(pScene, "uHasBaseTex"), bRec && bRec.ready ? 1.0 : 0.0);
-          gl.uniform1f(gl.getUniformLocation(pScene, "uHasMRTex"), rRec && rRec.ready ? 1.0 : 0.0);
-          gl.uniform1f(gl.getUniformLocation(pScene, "uHasNrmTex"), nRec && nRec.ready ? 1.0 : 0.0);
-          gl.uniform1f(gl.getUniformLocation(pScene, "uNrmScale"), pt.bumpScale ?? 0.65);
+          gl.uniform1f(uLoc(pScene, "uHasBaseTex"), bRec && bRec.ready ? 1.0 : 0.0);
+          gl.uniform1f(uLoc(pScene, "uHasMRTex"), rRec && rRec.ready ? 1.0 : 0.0);
+          gl.uniform1f(uLoc(pScene, "uHasNrmTex"), nRec && nRec.ready ? 1.0 : 0.0);
+          gl.uniform1f(uLoc(pScene, "uNrmScale"), pt.bumpScale ?? 0.65);
         };
         for (let i = 0; i < assemblyParts.length; i++) {
           const pt = assemblyParts[i];
@@ -5561,9 +5618,9 @@ __STAGES__
           const off = exOffsets[i];
           const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
           bindShapeMaps(pt);
-          gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uModel"), false, makeShapeModel(pt, off, i));
-          gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), 1.0);
-          gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), hl);
+          gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4MulScene(stageXf, makeShapeModel(pt, off, i)));
+          gl.uniform1f(uLoc(pScene, "uOpacity"), 1.0);
+          gl.uniform1f(uLoc(pScene, "uHoverGlow"), hl);
           gl.bindVertexArray(pt.gpu.vao); gl.drawArrays(gl.TRIANGLES, 0, pt.gpu.count);
         }
         // Transparent glass pass (real Fresnel see-through blending!)
@@ -5576,14 +5633,15 @@ __STAGES__
           const off = exOffsets[i];
           const hl = (pt.name === hoveredPart || pt.name === selectedPart) ? 0.85 : 0.0;
           bindShapeMaps(pt);
-          gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uModel"), false, makeShapeModel(pt, off, i));
-          gl.uniform1f(gl.getUniformLocation(pScene, "uOpacity"), pt.opacity);
-          gl.uniform1f(gl.getUniformLocation(pScene, "uHoverGlow"), hl);
+          gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4MulScene(stageXf, makeShapeModel(pt, off, i)));
+          gl.uniform1f(uLoc(pScene, "uOpacity"), pt.opacity);
+          gl.uniform1f(uLoc(pScene, "uHoverGlow"), hl);
           gl.bindVertexArray(pt.gpu.vao); gl.drawArrays(gl.TRIANGLES, 0, pt.gpu.count);
         }
-        gl.uniformMatrix4fv(gl.getUniformLocation(pScene, "uModel"), false, mat4RotY(0));
+        gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, mat4RotY(0));
         gl.depthMask(true); gl.disable(gl.BLEND);
       } else if (heroMesh) {
+        gl.uniformMatrix4fv(uLoc(pScene, "uModel"), false, stageXf);
         gl.bindVertexArray(heroMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, heroMesh.count);
       }
 
@@ -5888,6 +5946,7 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
       return st;
     };
 
+    const uM = gl.getUniformLocation(prog, "uModel"), uMVP = gl.getUniformLocation(prog, "uMVP"), uCol = gl.getUniformLocation(prog, "uColor"), uMat = gl.getUniformLocation(prog, "uMat"), uAl = gl.getUniformLocation(prog, "uAlpha"), uLi = gl.getUniformLocation(prog, "uLight");
     const draw = (now) => {
       if (document.hidden) { requestAnimationFrame(draw); return; }
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -5933,13 +5992,13 @@ const MINI3D_RUNTIME_JS: &str = r##"(() => {
         else if (fw === "scroll") { ry += SIG.scroll * Math.PI * 2; rx += SIG.scroll * 0.8; }
         const model = mat4Model(ry, rx, hasModal ? 1.15 : 1.0);
         const mvp = mat4Mul(mat4Persp(38, w / Math.max(1, h)), model);
-        gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uModel"), false, model);
-        gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, mvp);
-        gl.uniform3fv(gl.getUniformLocation(prog, "uColor"), col);
-        gl.uniform3f(gl.getUniformLocation(prog, "uMat"), mp[0], mp[1], mp[2]);
+        gl.uniformMatrix4fv(uM, false, model);
+        gl.uniformMatrix4fv(uMVP, false, mvp);
+        gl.uniform3fv(uCol, col);
+        gl.uniform3f(uMat, mp[0], mp[1], mp[2]);
         const isLightTheme = (document.documentElement.getAttribute("data-maxel-theme") || document.documentElement.dataset.scDefaultTheme) === "light";
-        gl.uniform1f(gl.getUniformLocation(prog, "uAlpha"), mp[3]);
-        gl.uniform1f(gl.getUniformLocation(prog, "uLight"), isLightTheme ? 1.0 : 0.0);
+        gl.uniform1f(uAl, mp[3]);
+        gl.uniform1f(uLi, isLightTheme ? 1.0 : 0.0);
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
@@ -6000,6 +6059,7 @@ __SHADERS__
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     };
     new ResizeObserver(resize).observe(host); resize();
+    const uT = gl.getUniformLocation(prog, "uTime"), uS = gl.getUniformLocation(prog, "uScroll"), uMs = gl.getUniformLocation(prog, "uMouse"), uR = gl.getUniformLocation(prog, "uResolution"), uC = gl.getUniformLocation(prog, "uColor");
     let shVisible = { on: true };
     if ("IntersectionObserver" in window) {
       new IntersectionObserver((es) => { shVisible.on = es[0].isIntersecting; }, { rootMargin: "120px" }).observe(host);
@@ -6011,11 +6071,11 @@ __SHADERS__
       gl.viewport(0, 0, canvas.width, canvas.height);
       if (cfg.alpha) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       gl.useProgram(prog);
-      gl.uniform1f(gl.getUniformLocation(prog, "uTime"), (now * 0.001) * (cfg.speed || 1));
-      gl.uniform1f(gl.getUniformLocation(prog, "uScroll"), api.signals.scroll || 0);
-      gl.uniform2f(gl.getUniformLocation(prog, "uMouse"), api.signals.px || 0, api.signals.py || 0);
-      gl.uniform2f(gl.getUniformLocation(prog, "uResolution"), canvas.width, canvas.height);
-      gl.uniform3f(gl.getUniformLocation(prog, "uColor"), c[0], c[1], c[2]);
+      gl.uniform1f(uT, (now * 0.001) * (cfg.speed || 1));
+      gl.uniform1f(uS, api.signals.scroll || 0);
+      gl.uniform2f(uMs, api.signals.px || 0, api.signals.py || 0);
+      gl.uniform2f(uR, canvas.width, canvas.height);
+      gl.uniform3f(uC, c[0], c[1], c[2]);
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       requestAnimationFrame(draw);

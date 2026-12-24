@@ -636,7 +636,7 @@ fn print_stats(prog: &Program, file: &Path, json: bool) {
 
 fn usage() {
     println!(
-        "maxel v1.6.1 — universal AI-native web language (fixed UV lathe, stage x/y/z/scale motion, unified rAF/scroll, zero-blur perf, accurate dev stats)\n\n\
+        "maxel v1.6.2 — universal AI-native web language (dt smooth scroll, offsetTop cache, z-layers, cached WebGL uniforms, FBO skip, aniso sRGB, model-matrix motion)\n\n\
          USAGE:\n  \
            maxel init  <dir> [--template web|bootstrap|blog|3d]\n  \
            maxel check <file.maxel> [--json]\n  \
@@ -1811,6 +1811,12 @@ page "/" {
         assert!(css.contains("max-width:none"));
         assert!(css.contains("pointer-events:none"));
         assert!(js.contains("SMOOTH_SCROLL = true"));
+        assert!(js.contains("rebuildScrollCache"));
+        assert!(js.contains("Math.exp(-10.5 * dt)"));
+        assert!(stage.contains("uLoc("));
+        assert!(stage.contains("EXT_texture_filter_anisotropic"));
+        assert!(stage.contains("SRGB8_ALPHA8"));
+        assert!(stage.contains("stageXf"));
         assert!(js.contains("\"scrollSection\":\"chapter\""));
         assert!(stage.contains("mapUrl:\"assets/label.jpg\""));
         assert!(stage.contains("roughMapUrl:\"assets/mr.jpg\""));
@@ -1823,12 +1829,14 @@ page "/" {
         assert!(mini.contains("uLight"));
         assert!(shader.contains("frag = vec4(uColor, 0.5);"));
         assert!(html.contains("sc-js"));
-        assert!(stage.contains("mtX"));
+        assert!(stage.contains("stageXf"));
+        assert!(stage.contains("kLerp"));
         assert!(stage.contains("0.5 - u0"));
         assert!(stage.contains("if (!cfg.backdrop)"));
         assert!(mini.contains("anyVisible"));
         assert!(shader.contains("shVisible"));
         assert!(!shader.contains("anyVisible"));
+        assert!(!shader.contains("uModel"));
         let _ = fs::remove_dir_all(&tmp);
     }
 }

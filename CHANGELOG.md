@@ -2,6 +2,19 @@
 
 All notable changes to **Maxel** are documented here.
 
+## v1.6.2 — 2026-12-24
+- **Frame-rate-independent smooth scroll & cached layout geometry**:
+  - Replaced fixed `0.14` lerp in `SMOOTH_SCROLL` with exponential `dt`-dependent damping (`1 - Math.exp(-10.5 * dt)`) so 60/120/144 Hz monitors scroll identically.
+  - Cached `pin`, `section`, and `reveal` offsets (`rebuildScrollCache` on load/resize only) — **zero `getBoundingClientRect()` calls per scroll tick**.
+- **WebGL2 GPU & CPU optimizations**:
+  - Cached all uniform locations (`uLoc` Map in `stage.js`, hoisted uniforms in `mini3d.js` and `shader.js`) — zero string lookups per frame.
+  - Skipped offscreen HDR `fboScene` render-target pass whenever `bloom == 0 && vignette == 0 && grain == 0` (direct screen rendering even outside `alpha: true`).
+  - Enabled `EXT_texture_filter_anisotropic` (up to `8×`) and hardware `SRGB8_ALPHA8` color space in `createGlTexFromImage` (removed manual double `pow(rgb, 2.2)` in `SCENE_FS`).
+  - Added idle-frame skip in `stage.js` when `!spinning && !dragging && !hasMovingMt && !texDirty` and signals are unchanged.
+- **Correct model-matrix motion & layered poster z-index**:
+  - Applied `mt.x / mt.y / mt.z / mt.scale` directly to `uModel` (`stageXf`) instead of distorting `vp` (keeps `uCamPos` highlights accurate), with smooth exponential `lerp` across motion chapter boundaries to eliminate snaps.
+  - Added `section (layer: behind | front)` (`z-index: 0` behind `stage "backdrop"` at `z-index: 1`, normal sections at `z-index: 2`, `front` at `z-index: 3`) and explicit `z-index` on `pin` wrappers.
+
 ## v1.6.1 — 2026-12-24
 - **Perf & Scroll Consolidation**:
   - Removed unnecessary `backdrop-filter: blur(12px)` from every `badge` node (eliminates heavy Chromium compositor stalls over live WebGL canvases during scroll).
